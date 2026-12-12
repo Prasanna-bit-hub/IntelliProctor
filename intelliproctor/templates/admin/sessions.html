@@ -89,4 +89,9 @@
     <button class="button button--small" type="button" id="retry">Try again</button>
   </div>
 </div>
+
+<div class="retention">
+  <p id="retention-text" role="status">Snapshots are deleted {{ retention_days }} days after the event.</p>
+  <button class="button button--quiet button--small" type="button" id="retention-run">Delete expired snapshots now</button>
+</div>
 {% endblock %}

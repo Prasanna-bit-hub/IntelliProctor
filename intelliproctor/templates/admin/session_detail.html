@@ -1,8 +1,172 @@
-{% extends "base.html" %}
-{% block title %}{{ session.candidate_name }} · IntelliProctor admin{% endblock %}
-{% block head %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endblock %}
-{% block body %}
-<main data-session-id="{{ session.id }}">
-  <h1>{{ session.candidate_name }}</h1>
-</main>
+{% extends "admin/_layout.html" %}
+{% set active = 'sessions' %}
+{% block title %}{{ session.candidate_name }} – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<script defer src="{{ url_for('static', filename='vendor/chart.js@4.6.3/chart.umd.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/admin/session.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="detail" id="detail" data-session-id="{{ session.id }}" aria-busy="true">
+  <a class="back" href="{{ url_for('admin.sessions_page') }}">All sessions</a>
+  <div class="page-head">
+    <div>
+      <h1>{{ session.candidate_name }}</h1>
+      <p class="facts">
+        <span class="mono">{{ session.candidate_id }}</span>
+        <span>{{ session.exam_name }}</span>
+        <span id="fact-status">Loading…</span>
+        <span id="fact-when"></span>
+        <span id="fact-length" class="mono"></span>
+      </p>
+    </div>
+    <div class="toolbar">
+      <button class="button button--quiet button--small" type="button" id="end-session" hidden>End session</button>
+      <button class="button button--quiet button--small" type="button" id="delete-session">Delete session</button>
+      <a class="button button--small" id="download-pdf" href="{{ url_for('admin.session_report', session_id=session.id) }}" download>Download PDF report</a>
+    </div>
+  </div>
+
+  <div class="state state--boxed" id="state-error" role="alert" hidden>
+    <h2 id="error-title">This session didn’t load</h2>
+    <p class="muted" id="error-detail"></p>
+    <button class="button button--small" type="button" id="retry">Try again</button>
+  </div>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <div id="content">
+    <div class="band band--score">
+      <section class="score" aria-labelledby="score-h">
+        <h2 id="score-h">Integrity score</h2>
+        <p class="score__figure"><span class="mono" id="score">––</span> <span class="muted">out of 100</span></p>
+        <div class="gauge" aria-hidden="true">
+          <div class="integrity__bar"><span class="integrity__fill" id="score-fill"></span></div>
+          <span class="gauge__tick gauge__tick--70 mono">70</span>
+          <span class="gauge__tick gauge__tick--90 mono">90</span>
+        </div>
+        <div class="score__verdict">
+          <span class="verdict" id="verdict">…</span>
+          <button class="button button--quiet button--small" type="button" id="change-verdict" disabled>Change verdict</button>
+        </div>
+        <p class="score__rule muted" id="verdict-rule"></p>
+        <blockquote class="override" id="override" hidden>
+          <p id="override-note"></p>
+          <footer class="muted" id="override-meta"></footer>
+        </blockquote>
+      </section>
+
+      <section class="why" aria-labelledby="why-h">
+        <h2 id="why-h">Why this score</h2>
+        <p class="muted" id="why-summary">Loading the events…</p>
+        <div class="why__body" id="why-body" hidden>
+          <ul class="why__list" id="why-list"></ul>
+          <figure class="breakdown">
+            <figcaption>Points lost by event type</figcaption>
+            <div class="breakdown__canvas" id="breakdown-box"><canvas id="breakdown" role="img" aria-label="Bar chart of points lost by event type. The list next to it has the same figures."></canvas></div>
+            <p class="legend" aria-hidden="true"><span class="sev sev--high">High</span> <span class="sev sev--medium">Medium</span> <span class="sev sev--low">Low</span></p>
+          </figure>
+        </div>
+      </section>
+    </div>
+
+    <section class="band" aria-labelledby="timeline-h">
+      <div class="band__head">
+        <h2 id="timeline-h">Timeline</h2>
+        <p class="muted" id="timeline-help" hidden>Each bar starts when the event began and is as long as it lasted. Select one to see its snapshot; arrow keys move between events.</p>
+      </div>
+      <div id="timeline" class="tl"><span class="skeleton sk-timeline"></span></div>
+    </section>
+
+    <div class="band band--evidence">
+      <section aria-labelledby="log-h">
+        <h2 id="log-h">Event log</h2>
+        <p class="muted" id="log-empty" hidden></p>
+        <div class="table-shell log-shell" id="log-shell" tabindex="-1">
+          <table class="sessions log">
+            <thead>
+              <tr>
+                <th scope="col">At</th>
+                <th scope="col">Event</th>
+                <th scope="col">Severity</th>
+                <th scope="col" class="num">Lasted</th>
+                <th scope="col">Snapshot</th>
+              </tr>
+            </thead>
+            <tbody id="log"></tbody>
+          </table>
+        </div>
+      </section>
+      <section aria-labelledby="gallery-h">
+        <h2 id="gallery-h">Snapshots</h2>
+        <p class="muted" id="gallery-empty" hidden></p>
+        <ul class="gallery" id="gallery"></ul>
+      </section>
+    </div>
+
+    <div class="band band--context">
+      <section aria-labelledby="answers-h">
+        <h2 id="answers-h">Answers</h2>
+        <p class="muted" id="answers-note"></p>
+        <ol class="answers" id="answers"></ol>
+      </section>
+      <section aria-labelledby="device-h">
+        <h2 id="device-h">Candidate’s device</h2>
+        <dl class="device" id="device"></dl>
+      </section>
+    </div>
+  </div>
+</article>
+
+<dialog class="dialog lightbox" id="lightbox" aria-labelledby="lightbox-title">
+  <div class="lightbox__head">
+    <h2 id="lightbox-title"></h2>
+    <button class="button button--quiet button--small" type="button" id="lightbox-close">Close</button>
+  </div>
+  <div class="lightbox__stage">
+    <img id="lightbox-img" alt="">
+    <p class="lightbox__error" id="lightbox-error" hidden>This snapshot didn’t load. It may have been deleted, or storage isn’t reachable.</p>
+  </div>
+  <div class="lightbox__foot">
+    <p id="lightbox-meta" class="muted"></p>
+    <div class="toolbar">
+      <span class="mono muted" id="lightbox-count"></span>
+      <button class="button button--quiet button--small" type="button" id="lightbox-prev">Previous</button>
+      <button class="button button--quiet button--small" type="button" id="lightbox-next">Next</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="verdict-dialog" aria-labelledby="verdict-title">
+  <form id="verdict-form" novalidate>
+    <h2 id="verdict-title">Change verdict</h2>
+    <p class="muted" id="verdict-calculated"></p>
+    <fieldset class="choices">
+      <legend>Your verdict</legend>
+      <label><input type="radio" name="verdict" value="CLEAN"> <span class="verdict verdict--CLEAN">Clean</span></label>
+      <label><input type="radio" name="verdict" value="REVIEW"> <span class="verdict verdict--REVIEW">Review</span></label>
+      <label><input type="radio" name="verdict" value="FLAGGED"> <span class="verdict verdict--FLAGGED">Flagged</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="verdict-note">Why?</label>
+      <textarea class="input" id="verdict-note" rows="4" maxlength="1000" aria-describedby="verdict-hint verdict-error"></textarea>
+      <p class="hint" id="verdict-hint">Other reviewers see this note, and it’s printed in the PDF report.</p>
+      <p class="field-error" id="verdict-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="verdict-reset" hidden>Use the calculated verdict</button>
+      <button class="button button--quiet" type="button" id="verdict-cancel">Cancel</button>
+      <button class="button" type="submit" id="verdict-save">Save verdict</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <p class="field-error" id="confirm-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="confirm-no"></button>
+    <button class="button button--strong" type="button" id="confirm-yes"></button>
+  </div>
+</dialog>
 {% endblock %}

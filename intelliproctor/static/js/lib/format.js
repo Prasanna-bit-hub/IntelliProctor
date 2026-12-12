@@ -12,18 +12,28 @@ export function formatDuration(ms) {
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-/** Seconds as words for explanations: 8000 -> "8 s", 95000 -> "1 min 35 s". */
+/** Seconds as words, to a tenth like the server's explanations: 5416 -> "5.4 s", 95000 -> "1 min 35 s". */
 export function formatSeconds(ms) {
+  const tenths = Math.round(ms / 100) / 10;
+  if (tenths < 60) return `${tenths} s`;
   const s = Math.round(ms / 1000);
-  if (s < 60) return `${s} s`;
-  const m = Math.floor(s / 60);
-  return s % 60 ? `${m} min ${s % 60} s` : `${m} min`;
+  return s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`;
+}
+
+/** How long an event went on, in words: "lasted 8 s", "still happening", "instant". */
+export function lasted(event) {
+  if (event.ongoing) return `still happening, ${formatSeconds(event.duration_ms)} so far`;
+  return event.duration_ms ? `lasted ${formatSeconds(event.duration_ms)}` : "instant";
 }
 
 export function formatClock(iso) {
   if (!iso) return "–";
   const d = new Date(iso);
   return `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export function formatClockSeconds(iso) {
+  return iso ? `${formatClock(iso)}:${pad(new Date(iso).getSeconds())}` : "–";
 }
 
 export function formatDay(iso) {

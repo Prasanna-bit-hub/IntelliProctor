@@ -821,36 +821,6 @@
   }
 }
 
-.dialog {
-  width: min(28rem, 100% - 2rem);
-  padding: var(--space-6);
-  border: 0;
-  border-radius: var(--radius-l);
-  background: var(--surface);
-  color: var(--text);
-}
-
-.dialog::backdrop {
-  background: rgb(35 37 42 / 0.45);
-}
-
-.dialog h2 {
-  font-size: var(--step-2);
-}
-
-.dialog p {
-  margin-top: var(--space-3);
-  color: var(--text-muted);
-}
-
-.dialog__actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-3);
-  margin-top: var(--space-5);
-}
-
 /* ------------------------------------------------------------------ done */
 
 .step--done {

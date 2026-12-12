@@ -313,3 +313,9 @@ def test_start_sends_the_server_clock_and_keeps_the_original_deadline(client):
     assert first["server_now"].endswith("Z")
     assert first["started_at"] <= first["server_now"] < first["ends_at"]
     assert again["ends_at"] == first["ends_at"]
+
+
+def test_favicon_is_served(client):
+    resp = client.get("/favicon.ico")
+    assert resp.status_code == 200
+    assert resp.mimetype == "image/svg+xml"

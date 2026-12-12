@@ -36,9 +36,11 @@ class TypeBreakdown:
 
     @property
     def explanation(self) -> str:
+        lead = f"−{format_points(self.penalty)}: {self.label}, "
+        if not self.total_ms:  # instant events, such as a paste attempt
+            return lead + ("once" if self.count == 1 else f"{self.count} times")
         times = "" if self.count == 1 else f" ({self.count} times)"
-        seconds = format_seconds(self.total_ms)
-        return f"−{format_points(self.penalty)}: {self.label}, {seconds} total{times}"
+        return f"{lead}{format_seconds(self.total_ms)} total{times}"
 
     def to_dict(self) -> dict:
         return {

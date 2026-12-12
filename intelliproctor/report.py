@@ -1,0 +1,450 @@
+"""PDF report for one session.
+
+The score, verdict and explanations come from :func:`services.score_session`, the same call the
+dashboard makes, and are printed as-is, so the two can't disagree. Layout mirrors the dashboard:
+score, why, timeline, event log, snapshots.
+"""
+
+from __future__ import annotations
+
+import io
+import logging
+import unicodedata
+from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
+from pathlib import Path
+from xml.sax.saxutils import escape
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+from flask import current_app
+from reportlab.lib.colors import HexColor, white
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+from reportlab.pdfgen.canvas import Canvas
+from reportlab.platypus import (
+    BaseDocTemplate,
+    CondPageBreak,
+    Flowable,
+    Frame,
+    KeepTogether,
+    PageTemplate,
+    Paragraph,
+    Spacer,
+    Table,
+    TableStyle,
+)
+
+from .models import Event, ExamSession, utcnow
+from .rules import load_rules
+from .scoring import ScoreResult, format_points, format_seconds
+from .services import score_session
+from .storage import StorageError
+
+log = logging.getLogger(__name__)
+
+FONT_DIR = Path(__file__).parent / "assets" / "fonts"
+SANS, BOLD, MONO = "InstrumentSans-Regular", "InstrumentSans-SemiBold", "JetBrainsMono-Regular"
+
+INK = HexColor("#23252a")
+MUTED = HexColor("#5c5f66")
+LINE = HexColor("#dcdbd7")
+TRACK = HexColor("#ecebe8")
+ACCENT = HexColor("#2f48d4")
+# Darker steps than the dashboard's, checked for contrast and colour blindness on white paper.
+SEVERITY = {"high": HexColor("#b3152a"), "medium": HexColor("#c98300"), "low": HexColor("#56657a")}
+RANK = {"high": 0, "medium": 1, "low": 2}
+STATUS = {"live": "Still in progress", "completed": "Submitted", "terminated": "Ended early"}
+
+MARGIN = 18 * mm
+WIDTH = A4[0] - 2 * MARGIN
+SNAPSHOT_COLUMNS = 3
+MAX_SNAPSHOTS = 60
+TICK_STEPS = (5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200)
+
+BODY = ParagraphStyle("body", fontName=SANS, fontSize=9.5, leading=13.5, textColor=INK)
+SMALL = ParagraphStyle("small", parent=BODY, fontSize=8, leading=11, textColor=MUTED)
+TITLE = ParagraphStyle("title", parent=BODY, fontName=BOLD, fontSize=22, leading=26)
+HEADING = ParagraphStyle("heading", parent=BODY, fontName=BOLD, fontSize=12, leading=16,
+                         spaceBefore=16, spaceAfter=6)
+NOTE = ParagraphStyle("note", parent=BODY, leftIndent=8, borderPadding=(2, 0, 2, 0))
+HEAD = ParagraphStyle("head", parent=SMALL, fontName=BOLD)
+
+
+def _register_fonts() -> None:
+    if SANS not in pdfmetrics.getRegisteredFontNames():
+        for name in (SANS, BOLD, MONO):
+            pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / f"{name}.ttf")))
+
+
+def printable(text: str, font: str = SANS) -> str:
+    """Swap characters the embedded font can't draw for "?", so nothing prints as a blank box."""
+    glyphs = pdfmetrics.getFont(font).face.charToGlyph
+    return "".join(c if ord(c) in glyphs or c.isspace() else "?"
+                   for c in unicodedata.normalize("NFC", text or ""))
+
+
+def clock(ms: float) -> str:
+    total = int(ms // 1000)
+    hours, rest = divmod(total, 3600)
+    tail = f"{rest // 60:02d}:{rest % 60:02d}"
+    return f"{hours}:{tail}" if hours else f"{rest // 60}:{rest % 60:02d}"
+
+
+def resolve_tz(name: str | None) -> ZoneInfo | None:
+    """The reviewer's time zone, or None (meaning UTC) when it's missing or unknown."""
+    try:
+        return ZoneInfo(name) if name else None
+    except (ZoneInfoNotFoundError, ValueError, OSError):
+        return None
+
+
+# --------------------------------------------------------------------------- drawing
+
+def draw_glyph(canvas: Canvas, level: str, x: float, y: float, size: float = 5.5) -> None:
+    """Severity shape: square = high, triangle = medium, ring = low (as on the dashboard)."""
+    canvas.saveState()
+    canvas.setFillColor(SEVERITY[level])
+    canvas.setStrokeColor(SEVERITY[level])
+    if level == "high":
+        canvas.rect(x, y, size, size, stroke=0, fill=1)
+    elif level == "medium":
+        path = canvas.beginPath()
+        path.moveTo(x, y)
+        path.lineTo(x + size, y)
+        path.lineTo(x + size / 2, y + size)
+        path.close()
+        canvas.drawPath(path, stroke=0, fill=1)
+    else:
+        canvas.setLineWidth(1.2)
+        canvas.circle(x + size / 2, y + size / 2, size / 2 - 0.6, stroke=1, fill=0)
+    canvas.restoreState()
+
+
+class SeverityLabel(Flowable):
+    def __init__(self, level: str):
+        super().__init__()
+        self.level = level
+        self.width, self.height = 48, 10
+
+    def draw(self):
+        draw_glyph(self.canv, self.level, 0, 1.5)
+        self.canv.setFillColor(INK)
+        self.canv.setFont(SANS, 8.5)
+        self.canv.drawString(9, 1.5, self.level.capitalize())
+
+
+class ScoreBlock(Flowable):
+    """The score, its 0-100 bar with ticks at the verdict thresholds, and the verdict."""
+
+    def __init__(self, result: ScoreResult):
+        super().__init__()
+        self.result = result
+        self.width, self.height = WIDTH, 58
+
+    def draw(self):
+        c, score = self.canv, self.result.score
+        thresholds = load_rules()["scoring"]["verdict"]
+        c.setFillColor(INK)
+        c.setFont(BOLD, 44)
+        c.drawString(0, 18, str(score))
+        number = pdfmetrics.stringWidth(str(score), BOLD, 44)
+        c.setFont(SANS, 9)
+        c.setFillColor(MUTED)
+        c.drawString(number + 5, 18, "out of 100")
+
+        left, width, y = 150, WIDTH - 150 - 110, 26
+        c.setFillColor(TRACK)
+        c.rect(left, y, width, 8, stroke=0, fill=1)
+        c.setFillColor(INK)
+        c.rect(left, y, width * score / 100, 8, stroke=0, fill=1)
+        c.setStrokeColor(MUTED)
+        c.setLineWidth(0.8)
+        c.setFont(MONO, 7)
+        c.setFillColor(MUTED)
+        for tick in (thresholds["review_min"], thresholds["clean_min"]):
+            x = left + width * tick / 100
+            c.line(x, y - 4, x, y + 12)
+            c.drawCentredString(x, y - 12, str(tick))
+
+        c.setFont(SANS, 8)
+        c.drawRightString(WIDTH, 38, "Verdict")
+        c.setFillColor(INK)
+        c.setFont(BOLD, 17)
+        c.drawRightString(WIDTH, 19, self.result.verdict.capitalize())
+
+
+class Timeline(Flowable):
+    """One lane per event type; bars are placed by start time and as wide as they lasted."""
+
+    LABEL, LANE, AXIS = 128, 17, 16
+
+    def __init__(self, events: list[Event], start: datetime, total_ms: float):
+        super().__init__()
+        rules = load_rules()["rules"]
+        lanes: dict[str, list[Event]] = {}
+        for event in events:
+            lanes.setdefault(event.type, []).append(event)
+        self.lanes = sorted(lanes.items(), key=lambda i: (RANK[i[1][0].severity],
+                                                          i[1][0].started_at))
+        self.labels = {t: rules.get(t, {}).get("label", t) for t in lanes}
+        self.start, self.total = start, total_ms
+        self.width, self.height = WIDTH, len(self.lanes) * self.LANE + self.AXIS
+
+    def draw(self):
+        c, left, span = self.canv, self.LABEL, WIDTH - self.LABEL
+        step = next((s for s in TICK_STEPS if self.total / 1000 / s <= 8), TICK_STEPS[-1])
+        c.setLineWidth(0.5)
+        c.setFont(MONO, 6.5)
+        for second in range(0, int(self.total // 1000) + 1, step):
+            x = left + span * second * 1000 / self.total
+            c.setStrokeColor(LINE)
+            c.line(x, self.AXIS, x, self.height)
+            c.setFillColor(MUTED)
+            draw = c.drawString if second == 0 else c.drawCentredString
+            draw(x, 4, clock(second * 1000))
+        c.setStrokeColor(MUTED)
+        c.line(left, self.AXIS, WIDTH, self.AXIS)
+        for i, (etype, events) in enumerate(self.lanes):
+            y = self.height - (i + 1) * self.LANE
+            draw_glyph(c, events[0].severity, 0, y + 5.5)
+            c.setFillColor(INK)
+            c.setFont(SANS, 8)
+            c.drawString(10, y + 5.5, self.labels[etype])
+            for event in events:
+                at = max((event.started_at - self.start).total_seconds() * 1000, 0)
+                x = left + span * min(at / self.total, 1)
+                w = max(span * min(event.duration_ms, self.total - at) / self.total, 1.8)
+                c.setFillColor(SEVERITY[event.severity])
+                c.setStrokeColor(white)
+                c.setLineWidth(0.6)
+                c.rect(min(x, WIDTH - w), y + 4, w, 8, stroke=1, fill=1)
+
+
+class Snapshot(Flowable):
+    def __init__(self, data: bytes | None, caption: str, detail: str, level: str, width: float):
+        super().__init__()
+        self.data, self.caption, self.detail, self.level = data, caption, detail, level
+        self.width, self.image_h = width, width * 3 / 4
+        self.height = self.image_h + 27
+
+    def draw(self):
+        c, base = self.canv, 27
+        c.setFillColor(TRACK)
+        c.rect(0, base, self.width, self.image_h, stroke=0, fill=1)
+        try:
+            if not self.data:
+                raise ValueError("no image")
+            c.drawImage(ImageReader(io.BytesIO(self.data)), 0, base, self.width, self.image_h,
+                        preserveAspectRatio=True, anchor="c")
+        except Exception:  # a broken image must not cost the reviewer the whole report
+            c.setFillColor(MUTED)
+            c.setFont(SANS, 8)
+            c.drawCentredString(self.width / 2, base + self.image_h / 2,
+                                "Snapshot couldn’t be loaded")
+        draw_glyph(c, self.level, 0, 14.5)
+        c.setFillColor(INK)
+        c.setFont(BOLD, 8)
+        c.drawString(9, 14.5, self.caption)
+        c.setFillColor(MUTED)
+        c.setFont(SANS, 7.5)
+        c.drawString(9, 4, self.detail)
+
+
+class NumberedCanvas(Canvas):
+    """Buffers pages so the footer can say "Page 2 of 5"."""
+
+    footer = ""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._pages: list[dict] = []
+
+    def showPage(self):  # noqa: N802 (reportlab API)
+        self._pages.append(dict(self.__dict__))
+        self._startPage()
+
+    def save(self):
+        for i, page in enumerate(self._pages, 1):
+            self.__dict__.update(page)
+            self.setFont(SANS, 7.5)
+            self.setFillColor(MUTED)
+            self.drawString(MARGIN, 10 * mm, self.footer)
+            self.drawRightString(A4[0] - MARGIN, 10 * mm, f"Page {i} of {len(self._pages)}")
+            super().showPage()
+        super().save()
+
+
+# --------------------------------------------------------------------------- content
+
+def _load_snapshots(events: list[Event]) -> dict[str, bytes | None]:
+    storage = current_app.extensions["snapshot_storage"]
+
+    def read(event: Event) -> bytes | None:
+        try:
+            return storage.read(event.snapshot_url)
+        except (StorageError, OSError):
+            log.warning("report: snapshot for event %s unavailable", event.id)
+            return None
+
+    keys = [(e.id, e) for e in events]
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return dict(zip((i for i, _ in keys), pool.map(read, (e for _, e in keys)), strict=True))
+
+
+def _table(rows: list[list], widths: list[float], numeric: tuple[int, ...] = ()) -> Table:
+    table = Table(rows, colWidths=widths, repeatRows=1)
+    style = [
+        ("FONT", (0, 1), (-1, -1), SANS, 8.5),
+        ("FONT", (0, 0), (-1, 0), BOLD, 8),
+        ("TEXTCOLOR", (0, 0), (-1, 0), MUTED),
+        ("TEXTCOLOR", (0, 1), (-1, -1), INK),
+        ("LINEBELOW", (0, 0), (-1, -1), 0.5, LINE),
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+        ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("RIGHTPADDING", (0, 0), (-1, -1), 8),
+        ("TOPPADDING", (0, 0), (-1, -1), 3.5),
+        ("BOTTOMPADDING", (0, 0), (-1, -1), 4.5),
+    ]
+    for column in numeric:
+        style.append(("FONT", (column, 1), (column, -1), MONO, 8))
+    table.setStyle(TableStyle(style))
+    return table
+
+
+def _facts(session: ExamSession, when, length_ms: float | None) -> Table:
+    pairs = [
+        ("Candidate ID", printable(session.candidate_id)),
+        ("Exam", printable(f"{session.exam_name} ({session.exam_code})")),
+        ("Started", when(session.started_at)),
+        ("Ended", when(session.ended_at) if session.ended_at else "Not yet"),
+        ("Length", clock(length_ms) if length_ms is not None else "Not started"),
+        ("Status", STATUS.get(session.status, session.status)),
+    ]
+    cells = [[Paragraph(escape(k), SMALL), Paragraph(escape(v), BODY)] for k, v in pairs]
+    rows = [cells[i] + cells[i + 1] for i in range(0, len(cells), 2)]
+    table = Table(rows, colWidths=[62, WIDTH / 2 - 62, 50, WIDTH / 2 - 50])
+    table.setStyle(TableStyle([
+        ("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 1), ("BOTTOMPADDING", (0, 0), (-1, -1), 1),
+    ]))
+    return table
+
+
+def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
+    _register_fonts()
+    tz = resolve_tz(tz_name)
+    tz_label = tz.key.replace("_", " ") if tz else "UTC"
+    result = score_session(session)
+    rules = load_rules()["rules"]
+    events = sorted(session.events, key=lambda e: e.started_at)
+    start = session.started_at or session.created_at
+    end = session.ended_at or (utcnow() if session.started_at else None)
+    length_ms = (end - start).total_seconds() * 1000 if session.started_at and end else None
+
+    def local(value: datetime) -> datetime:
+        return value.replace(tzinfo=UTC).astimezone(tz or UTC)
+
+    def when(value: datetime | None) -> str:
+        return f"{local(value):%d %b %Y, %H:%M}" if value else "Not started"
+
+    def at(event: Event) -> str:
+        return clock(max((event.started_at - start).total_seconds() * 1000, 0))
+
+    def lasted(event: Event) -> str:
+        return format_seconds(event.duration_ms) if event.duration_ms else "–"
+
+    name = printable(session.candidate_name, BOLD)
+    story: list = [Paragraph("IntelliProctor session report", SMALL),
+                   Paragraph(escape(name), TITLE)]
+    if "?" in name and "?" not in session.candidate_name:
+        story.append(Paragraph("Some characters in this name can’t be printed here. "
+                               "Match it by candidate ID.", SMALL))
+    story += [Spacer(1, 8), _facts(session, when, length_ms), Spacer(1, 14), ScoreBlock(result)]
+
+    if session.verdict_override:
+        set_on = f" on {when(session.overridden_at)}" if session.overridden_at else ""
+        story.append(Paragraph(
+            f"A reviewer set this verdict{set_on}. The score alone says "
+            f"{result.computed_verdict.lower()}.", BODY))
+        note = escape(printable(session.override_note or "")).replace("\n", "<br/>")
+        story += [Spacer(1, 4), Paragraph(f"“{note}”", NOTE)]
+
+    story.append(Paragraph("Why this score", HEADING))
+    if result.breakdown:
+        rows = [["Points and reason", "Severity"]]
+        rows += [[b.explanation, SeverityLabel(b.severity)] for b in result.breakdown]
+        total = format_points(result.total_penalty)
+        lost = f"{total} {'point' if total == '1' else 'points'}"
+        floor = ", so the score stops at 0" if result.total_penalty > 100 else ""
+        story += [
+            Paragraph(f"Every session starts at 100. This one lost {lost}{floor}.", BODY),
+            Spacer(1, 4), _table(rows, [WIDTH - 70, 70]),
+        ]
+    else:
+        story.append(Paragraph("Nothing was recorded, so no points were lost.", BODY))
+
+    if events:
+        last = max((e.started_at - start).total_seconds() * 1000 + e.duration_ms for e in events)
+        story.append(KeepTogether([Paragraph("Timeline", HEADING),
+                                   Timeline(events, start, max(length_ms or 0, last, 30000))]))
+        rows = [["At", "Clock", "Event", "Severity", "Lasted"]]
+        rows += [[at(e), f"{local(e.started_at):%H:%M:%S}",
+                  rules.get(e.type, {}).get("label", e.type),
+                  SeverityLabel(e.severity), lasted(e)] for e in events]
+        story += [CondPageBreak(90), Paragraph("Event log", HEADING),
+                  _table(rows, [56, 70, WIDTH - 266, 70, 70], numeric=(0, 1, 4))]
+
+    story += _snapshot_section(events, rules, at, lasted)
+    story += [Spacer(1, 18), Paragraph(
+        "These events are signals detected in the candidate’s browser. They can be wrong and "
+        "can be bypassed, so treat them as prompts for a human review, not as proof.", SMALL)]
+
+    buffer = io.BytesIO()
+    canvas_class = type("ReportCanvas", (NumberedCanvas,), {
+        "footer": f"Session {session.id}. Generated {when(utcnow())}. Times are {tz_label}."})
+    # A frame without padding, so text and tables share one left edge.
+    frame = Frame(MARGIN, 20 * mm, WIDTH, A4[1] - 36 * mm,
+                  leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
+    BaseDocTemplate(
+        buffer, pagesize=A4, pageTemplates=[PageTemplate(frames=[frame])],
+        title=f"Session report: {session.candidate_name}", author="IntelliProctor",
+        subject=f"{session.exam_name}, {session.candidate_id}",
+    ).build(story, canvasmaker=canvas_class)
+    return buffer.getvalue()
+
+
+def _snapshot_section(events: list[Event], rules: dict, at, lasted) -> list:
+    with_images = [e for e in events if e.snapshot_url]
+    purged = sum(1 for e in events if (e.meta or {}).get("snapshot_purged"))
+    if not with_images:
+        if not purged:
+            return []
+        return [Paragraph("Snapshots", HEADING),
+                Paragraph("The snapshots passed their retention period and were deleted.", BODY)]
+
+    # Very long sessions: keep the most serious ones, still shown in the order they happened.
+    chosen = sorted(with_images, key=lambda e: (RANK[e.severity], e.started_at))[:MAX_SNAPSHOTS]
+    chosen.sort(key=lambda e: e.started_at)
+    images = _load_snapshots(chosen)
+    gap = 10
+    width = (WIDTH - gap * (SNAPSHOT_COLUMNS - 1)) / SNAPSHOT_COLUMNS
+    cells = [Snapshot(images[e.id], rules.get(e.type, {}).get("label", e.type),
+                      f"{e.severity.capitalize()} severity, at {at(e)}, lasted {lasted(e)}",
+                      e.severity, width) for e in chosen]
+    cells += [""] * (-len(cells) % SNAPSHOT_COLUMNS)
+    rows = [cells[i:i + SNAPSHOT_COLUMNS] for i in range(0, len(cells), SNAPSHOT_COLUMNS)]
+    grid = Table(rows, colWidths=[width + gap] * (SNAPSHOT_COLUMNS - 1) + [width])
+    grid.setStyle(TableStyle([
+        ("LEFTPADDING", (0, 0), (-1, -1), 0), ("RIGHTPADDING", (0, 0), (-1, -1), 0),
+        ("TOPPADDING", (0, 0), (-1, -1), 0), ("BOTTOMPADDING", (0, 0), (-1, -1), 8),
+        ("VALIGN", (0, 0), (-1, -1), "TOP"),
+    ]))
+    section = [CondPageBreak(200), Paragraph("Snapshots", HEADING)]
+    if len(with_images) > len(chosen):
+        section += [Paragraph(f"Showing the {len(chosen)} most serious of {len(with_images)}. "
+                              "The rest are on the dashboard.", BODY), Spacer(1, 4)]
+    return [*section, grid]

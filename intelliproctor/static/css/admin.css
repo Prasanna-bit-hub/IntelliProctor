@@ -466,6 +466,16 @@
   margin-top: var(--space-4);
 }
 
+.retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
 .exam-links {
   display: grid;
   gap: var(--space-2);
@@ -541,6 +551,25 @@
   .col-opt {
     display: none;
   }
+
+  .sessions .integrity__bar {
+    width: 64px;
+  }
+
+  .sessions .legend {
+    display: none;
+  }
+}
+
+/* Below this the table may not fit, so it scrolls sideways (which unsticks its header). */
+@media (max-width: 900px) {
+  .table-shell {
+    overflow-x: auto;
+  }
+
+  .sessions th {
+    top: 0;
+  }
 }
 
 @media (max-width: 760px) {
@@ -557,14 +586,6 @@
 
   .admin-main {
     padding: var(--space-5) var(--space-3);
-  }
-
-  .table-shell {
-    overflow-x: auto;
-  }
-
-  .sessions th {
-    top: 0;
   }
 
   .sessions {

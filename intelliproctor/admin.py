@@ -24,11 +24,13 @@ from flask_wtf import FlaskForm
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
 from .extensions import db, limiter, login_manager, socketio
 from .models import VERDICTS, Admin, Event, ExamSession, iso, utcnow
+from .report import build_report
 from .services import (
     cleanup_snapshots,
     delete_session,
@@ -137,7 +139,8 @@ def sessions_page():
         {"name": exam["name"], "code": code, "url": f"{origin}/?code={code}"}
         for code, exam in current_app.config["EXAMS"].items()
     ]
-    return render_template("admin/sessions.html", logout_form=LogoutForm(), exam_links=exam_links)
+    return render_template("admin/sessions.html", logout_form=LogoutForm(), exam_links=exam_links,
+                           retention_days=current_app.config["RETENTION_DAYS"])
 
 
 @bp.get("/sessions/<session_id>")
@@ -146,6 +149,18 @@ def session_page(session_id: str):
     session = _get_session(session_id, with_events=False)
     return render_template("admin/session_detail.html", session=session,
                            logout_form=LogoutForm())
+
+
+@bp.get("/sessions/<session_id>/report.pdf")
+@login_required
+def session_report(session_id: str):
+    session = _get_session(session_id)
+    pdf = build_report(session, request.args.get("tz"))
+    who = secure_filename(session.candidate_id) or session.id[:8]
+    resp = send_file(io.BytesIO(pdf), mimetype="application/pdf", as_attachment=True,
+                     download_name=f"session-report-{who}.pdf")
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # --------------------------------------------------------------------------- JSON API
@@ -240,7 +255,11 @@ def api_delete(session_id: str):
 @bp.post("/api/retention/cleanup")
 @login_required
 def api_retention_cleanup():
-    purged = cleanup_snapshots()
+    try:
+        purged = cleanup_snapshots()
+    except StorageError:
+        return jsonify({"error": "storage_unavailable",
+                        "message": "Couldn't reach snapshot storage; nothing was deleted."}), 502
     return jsonify({"purged": purged, "days": current_app.config["RETENTION_DAYS"]})
 
 

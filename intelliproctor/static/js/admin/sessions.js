@@ -190,6 +190,22 @@ for (const button of $$("[data-copy]")) {
   });
 }
 
+// Only removes snapshots already past the retention period; the server does this on startup too.
+$("#retention-run").addEventListener("click", async (event) => {
+  const button = event.target;
+  button.disabled = true;
+  try {
+    const { purged } = await adminFetch("/admin/api/retention/cleanup", { method: "POST" });
+    setText($("#retention-text"), purged
+      ? `Deleted ${purged} expired ${purged === 1 ? "snapshot" : "snapshots"}.`
+      : "Nothing to delete: no snapshots are past the retention period.");
+  } catch (err) {
+    if (err.status !== 401) setText($("#retention-text"), err.message);
+  } finally {
+    button.disabled = false;
+  }
+});
+
 connectLive({
   onUpdate: (session) => {
     if (!state.loaded) return;

@@ -12,5 +12,6 @@ Flask-Limiter==4.1.1
 python-dotenv==1.2.4
 Pillow==12.2.0
 reportlab==4.5.1
+tzdata==2026.2
 requests==2.34.2
 gunicorn==27.0.1; sys_platform != "win32"

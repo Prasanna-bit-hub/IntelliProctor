@@ -14,3 +14,9 @@ def index():
         exam_code=code,
         retention_days=current_app.config["RETENTION_DAYS"],
     )
+
+
+@bp.get("/favicon.ico")
+def favicon():
+    """Pages link the SVG themselves; this is for tools that only ask for /favicon.ico."""
+    return current_app.send_static_file("img/mark.svg")

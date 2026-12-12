@@ -18,7 +18,10 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
     setText(text, STATUS_TEXT[state]);
   };
 
-  const socket = io("/admin", { withCredentials: true });
+  // WebSocket first: a long-polling session goes stale when the browser freezes a background tab.
+  const socket = io("/admin", {
+    withCredentials: true, transports: ["websocket", "polling"], tryAllTransports: true,
+  });
   let connectedBefore = false;
   show("connecting");
   socket.on("connect", () => {
