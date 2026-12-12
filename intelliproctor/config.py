@@ -1,0 +1,130 @@
+"""Configuration, read from the environment (and a local .env file in development).
+
+Every secret and deployment-specific value comes from here; nothing is hardcoded in
+the app. See .env.example for the full list.
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+from collections.abc import Mapping
+from pathlib import Path
+
+PACKAGE_DIR = Path(__file__).resolve().parent
+ROOT_DIR = PACKAGE_DIR.parent
+
+DEFAULT_EXAM_MINUTES = 20
+DEV_EXAM_CODES = "DEMO-101=Sample Exam:20"
+
+log = logging.getLogger(__name__)
+
+
+def _bool(value: str | None, default: bool = False) -> bool:
+    if value is None or value == "":
+        return default
+    return value.strip().lower() in {"1", "true", "yes", "on"}
+
+
+def _int(value: str | None, default: int) -> int:
+    try:
+        return int(value) if value not in (None, "") else default
+    except ValueError:
+        return default
+
+
+def normalize_database_url(url: str) -> str:
+    """Point postgres URLs (as Supabase/Render print them) at the psycopg 3 driver."""
+    if url.startswith("postgres://"):
+        url = "postgresql://" + url[len("postgres://"):]
+    if url.startswith("postgresql://"):
+        url = "postgresql+psycopg://" + url[len("postgresql://"):]
+    return url
+
+
+def parse_exam_codes(raw: str) -> dict[str, dict]:
+    """Parse ``CODE=Name[:minutes]`` pairs separated by commas.
+
+    >>> parse_exam_codes("DEMO-101=Sample Exam:20")["DEMO-101"]["duration_min"]
+    20
+    """
+    exams: dict[str, dict] = {}
+    for part in (raw or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        code, _, rest = part.partition("=")
+        code = code.strip().upper()
+        if not code:
+            continue
+        name = rest.strip() or code
+        minutes = DEFAULT_EXAM_MINUTES
+        head, sep, tail = name.rpartition(":")
+        if sep and tail.strip().isdigit():
+            name, minutes = head.strip() or code, max(1, int(tail))
+        exams[code] = {"code": code, "name": name, "duration_min": minutes}
+    return exams
+
+
+def build_config(env: Mapping[str, str] | None = None) -> dict:
+    env = os.environ if env is None else env
+    app_env = (env.get("APP_ENV") or "development").strip().lower()
+    production = app_env == "production"
+
+    default_db = f"sqlite:///{(ROOT_DIR / 'instance' / 'intelliproctor.db').as_posix()}"
+    database_url = env.get("DATABASE_URL") or default_db
+
+    exam_codes = env.get("EXAM_CODES")
+    if exam_codes is None and not production:
+        exam_codes = DEV_EXAM_CODES
+
+    return {
+        "APP_ENV": app_env,
+        "PRODUCTION": production,
+        "SECRET_KEY": env.get("SECRET_KEY") or None,
+        "SQLALCHEMY_DATABASE_URI": normalize_database_url(database_url),
+        "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True},
+        # Storage: "local" (uploads/ folder) or "supabase" (private bucket + signed URLs)
+        "STORAGE_BACKEND": (env.get("STORAGE_BACKEND") or "local").strip().lower(),
+        "UPLOAD_DIR": env.get("UPLOAD_DIR") or str(ROOT_DIR / "uploads"),
+        "SUPABASE_URL": (env.get("SUPABASE_URL") or "").rstrip("/"),
+        "SUPABASE_SECRET_KEY": env.get("SUPABASE_SECRET_KEY") or "",
+        "SUPABASE_BUCKET": env.get("SUPABASE_BUCKET") or "snapshots",
+        "SIGNED_URL_TTL": _int(env.get("SIGNED_URL_TTL"), 300),
+        # Admin seeded on boot from env
+        "ADMIN_EMAIL": (env.get("ADMIN_EMAIL") or "").strip().lower(),
+        "ADMIN_PASSWORD": env.get("ADMIN_PASSWORD") or "",
+        # Public origin, e.g. https://intelliproctor.onrender.com (locks Socket.IO CORS)
+        "APP_ORIGIN": (env.get("APP_ORIGIN") or "").rstrip("/"),
+        "EXAMS": parse_exam_codes(exam_codes or ""),
+        "RETENTION_DAYS": _int(env.get("RETENTION_DAYS"), 30),
+        "RETENTION_ON_STARTUP": _bool(env.get("RETENTION_ON_STARTUP"), True),
+        "STALE_SESSION_MINUTES": _int(env.get("STALE_SESSION_MINUTES"), 10),
+        "MAX_SNAPSHOT_BYTES": _int(env.get("MAX_SNAPSHOT_BYTES"), 750_000),
+        "MAX_CONTENT_LENGTH": 1_000_000,
+        "TRUSTED_PROXIES": _int(env.get("TRUSTED_PROXIES"), 1 if production else 0),
+        # Rate limiting (single worker, so in-memory storage is consistent)
+        "RATELIMIT_ENABLED": _bool(env.get("RATELIMIT_ENABLED"), True),
+        "RATELIMIT_STORAGE_URI": env.get("RATELIMIT_STORAGE_URI") or "memory://",
+        "RATELIMIT_HEADERS_ENABLED": True,
+        # Cookies
+        "SESSION_COOKIE_HTTPONLY": True,
+        "SESSION_COOKIE_SAMESITE": "Lax",
+        "SESSION_COOKIE_SECURE": production,
+        "REMEMBER_COOKIE_HTTPONLY": True,
+        "REMEMBER_COOKIE_SECURE": production,
+        "PREFERRED_URL_SCHEME": "https" if production else "http",
+        "WTF_CSRF_TIME_LIMIT": None,
+        "TEMPLATES_AUTO_RELOAD": not production,
+    }
+
+
+def finalize_secret_key(config: dict) -> None:
+    """Require SECRET_KEY in production; generate a throwaway one in development."""
+    if config.get("SECRET_KEY"):
+        return
+    if config.get("PRODUCTION"):
+        raise RuntimeError("SECRET_KEY must be set when APP_ENV=production")
+    config["SECRET_KEY"] = secrets.token_urlsafe(32)
+    log.warning("SECRET_KEY not set; using a random key (sessions reset on restart).")

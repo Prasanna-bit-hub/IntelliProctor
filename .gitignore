@@ -1,7 +1,25 @@
+# Python
 __pycache__/
 *.pyc
+.pytest_cache/
+.ruff_cache/
 venv/
+.venv/
+
+# Local config & secrets
 .env
+
+# Local data (dev uses SQLite + local uploads; prod uses Postgres + object storage)
+instance/
+uploads/
 *.db
-snapshots/*.jpg
-logs/*.log
+snapshots/
+reports/*.pdf
+logs/
+
+# ML export scratch (the browser copy lives in intelliproctor/static/models/)
+models/*.onnx
+
+# Tooling
+node_modules/
+.github/modernize/

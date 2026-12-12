@@ -1,0 +1,3 @@
+# Offline tooling only: exports models/yolov8n.pt to ONNX for the browser detector.
+# Not needed to run or deploy the app.
+ultralytics==8.4.52

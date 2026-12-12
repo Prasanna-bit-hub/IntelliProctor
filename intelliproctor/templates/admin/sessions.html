@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Sessions · IntelliProctor admin{% endblock %}
+{% block head %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endblock %}
+{% block body %}
+<main>
+  <h1>Sessions</h1>
+  <form method="post" action="{{ url_for('admin.logout') }}">{{ logout_form.csrf_token }}<button type="submit">Sign out</button></form>
+</main>
+{% endblock %}

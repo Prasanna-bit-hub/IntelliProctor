@@ -1,0 +1,300 @@
+"""Candidate-facing JSON API.
+
+The browser does all detection locally and sends only events and JPEG snapshots.
+Every call after session creation carries a signed per-session bearer token, so the
+API uses no cookies and is exempt from CSRF.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import uuid
+from datetime import timedelta
+
+from flask import Blueprint, abort, current_app, jsonify, make_response, request
+from flask_limiter.util import get_remote_address
+
+from .extensions import csrf, db, limiter
+from .models import Event, ExamSession, iso, utcnow
+from .rules import load_rules
+from .services import (
+    SnapshotError,
+    clean_snapshot,
+    end_session,
+    make_session_token,
+    notify_admins,
+    read_session_token,
+    score_session,
+    store_snapshot,
+)
+from .storage import StorageError
+
+bp = Blueprint("api", __name__, url_prefix="/api")
+csrf.exempt(bp)
+
+MAX_EVENT_MS = 6 * 3600 * 1000
+CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _session_key() -> str:
+    return (request.view_args or {}).get("session_id") or get_remote_address()
+
+
+def fail(http_status: int, error: str, message: str | None = None, **extra):
+    body = {"error": error, "message": message or error.replace("_", " ")}
+    body.update(extra)
+    abort(make_response(jsonify(body), http_status))
+
+
+def json_body() -> dict:
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        fail(400, "invalid_json", "Expected a JSON object.")
+    return data
+
+
+def clean_text(value, field: str, max_len: int, required: bool = True) -> str:
+    if value is None:
+        value = ""
+    if not isinstance(value, str):
+        fail(400, "invalid_field", f"{field} must be text.", field=field)
+    value = CONTROL_CHARS.sub("", value).strip()
+    if required and not value:
+        fail(400, "missing_field", f"{field} is required.", field=field)
+    if len(value) > max_len:
+        fail(400, "invalid_field", f"{field} is too long.", field=field)
+    return value
+
+
+def small_dict(value, field: str, max_chars: int = 2000) -> dict:
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        fail(400, "invalid_field", f"{field} must be an object.", field=field)
+    try:
+        encoded = json.dumps(value)
+    except (TypeError, ValueError):
+        fail(400, "invalid_field", f"{field} is not serialisable.", field=field)
+    if len(encoded) > max_chars:
+        fail(400, "invalid_field", f"{field} is too large.", field=field)
+    return value
+
+
+def number(value, field: str, lo: float, hi: float, required: bool = True) -> float | None:
+    if value is None and not required:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        fail(400, "invalid_field", f"{field} must be a number.", field=field)
+    if not lo <= value <= hi:
+        fail(400, "invalid_field", f"{field} is out of range.", field=field)
+    return float(value)
+
+
+def authed_session(session_id: str, allow_closed: bool = False) -> ExamSession:
+    header = request.headers.get("Authorization", "")
+    token = header[7:].strip() if header.startswith("Bearer ") else ""
+    token_session = read_session_token(token) if token else None
+    if not token_session:
+        fail(401, "invalid_token", "Missing or expired session token.")
+    if token_session != session_id:
+        fail(403, "wrong_session", "Token does not match this session.")
+    session = db.session.get(ExamSession, session_id)
+    if session is None:
+        fail(404, "session_not_found")
+    if session.status != "live" and not allow_closed:
+        fail(409, "session_closed", "This session has ended.", status=session.status)
+    session.last_seen_at = utcnow()
+    return session
+
+
+# --------------------------------------------------------------------------- rules
+
+@bp.get("/rules")
+def rules():
+    resp = make_response(jsonify(load_rules()))
+    resp.headers["Cache-Control"] = "no-cache"
+    resp.add_etag()
+    return resp.make_conditional(request)
+
+
+# --------------------------------------------------------------------------- sessions
+
+@bp.post("/sessions")
+@limiter.limit("5 per minute; 30 per hour")
+def create_session():
+    data = json_body()
+    name = clean_text(data.get("candidate_name"), "candidate_name", 120)
+    candidate_id = clean_text(data.get("candidate_id"), "candidate_id", 64)
+    code = clean_text(data.get("exam_code"), "exam_code", 32).upper()
+    if data.get("consent") is not True:
+        fail(400, "consent_required", "Please confirm the monitoring notice to continue.")
+    exam = current_app.config["EXAMS"].get(code)
+    if exam is None:
+        fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.")
+
+    session = ExamSession(
+        candidate_name=name,
+        candidate_id=candidate_id,
+        exam_code=exam["code"],
+        exam_name=exam["name"],
+        duration_min=exam["duration_min"],
+        client_info=small_dict(data.get("client_info"), "client_info"),
+    )
+    db.session.add(session)
+    db.session.flush()
+    score_session(session)
+    db.session.commit()
+    notify_admins(session)
+    return jsonify({
+        "session_id": session.id,
+        "token": make_session_token(session.id),
+        "exam": exam,
+        "rules_version": load_rules()["version"],
+    }), 201
+
+
+@bp.post("/sessions/<session_id>/start")
+@limiter.limit("10 per minute", key_func=_session_key)
+def start_exam(session_id: str):
+    session = authed_session(session_id)
+    data = json_body()
+    calibration = small_dict(data.get("calibration"), "calibration", 1000)
+    for key, value in calibration.items():
+        if isinstance(value, bool) or not isinstance(value, int | float):
+            fail(400, "invalid_field", f"calibration.{key} must be a number.", field="calibration")
+    if session.started_at is None:
+        session.started_at = utcnow()
+        session.calibration = calibration
+        checks = small_dict(data.get("checks"), "checks", 2000)
+        if checks:
+            session.client_info = {**(session.client_info or {}), "checks": checks}
+    db.session.commit()
+    notify_admins(session)
+    ends_at = session.started_at + timedelta(minutes=session.duration_min)
+    return jsonify({
+        "started_at": iso(session.started_at),
+        "ends_at": iso(ends_at),
+        "duration_min": session.duration_min,
+    })
+
+
+@bp.post("/sessions/<session_id>/heartbeat")
+@limiter.limit("30 per minute", key_func=_session_key)
+def heartbeat(session_id: str):
+    session = authed_session(session_id, allow_closed=True)
+    db.session.commit()
+    return jsonify({"status": session.status})
+
+
+@bp.post("/sessions/<session_id>/finish")
+@limiter.limit("10 per minute", key_func=_session_key)
+def finish(session_id: str):
+    session = authed_session(session_id, allow_closed=True)
+    if session.status != "live":
+        db.session.commit()
+        return jsonify({"status": session.status})
+    data = json_body()
+    answers = small_dict(data.get("answers"), "answers", 4000)
+    session.answers = answers
+    result = end_session(session, "completed")
+    db.session.commit()
+    notify_admins(session, result=result)
+    return jsonify({"status": session.status})
+
+
+# --------------------------------------------------------------------------- events
+
+@bp.post("/sessions/<session_id>/events")
+@limiter.limit("240 per minute", key_func=_session_key)
+def upsert_event(session_id: str):
+    """Create or update one event. The client sends it when a rule's persistence window
+    is crossed (ongoing=true) and again when the condition clears (ongoing=false)."""
+    session = authed_session(session_id)
+    if session.started_at is None:
+        fail(409, "exam_not_started", "Events are only accepted once the exam has started.")
+    data = json_body()
+
+    try:
+        event_id = str(uuid.UUID(str(data.get("id"))))
+    except ValueError:
+        fail(400, "invalid_field", "id must be a UUID.", field="id")
+    event_type = data.get("type")
+    rule = load_rules()["rules"].get(event_type) if isinstance(event_type, str) else None
+    if rule is None:
+        fail(400, "unknown_event_type", field="type")
+
+    client_started = number(data.get("started_at"), "started_at", 0, 1e14)
+    client_now = number(data.get("client_now"), "client_now", 0, 1e14)
+    duration = int(number(data.get("duration_ms"), "duration_ms", 0, MAX_EVENT_MS))
+    ongoing = data.get("ongoing")
+    if not isinstance(ongoing, bool):
+        fail(400, "invalid_field", "ongoing must be true or false.", field="ongoing")
+    confidence = number(data.get("confidence"), "confidence", 0, 1, required=False)
+    meta = small_dict(data.get("meta"), "meta")
+
+    # Re-anchor the client's timestamps on the server clock to cancel clock skew.
+    now = utcnow()
+    age_ms = int(min(max(client_now - client_started, 0), MAX_EVENT_MS))
+    started_at = max(now - timedelta(milliseconds=age_ms), session.started_at)
+    max_duration = int((now - started_at).total_seconds() * 1000) + 2000
+    duration = min(duration, max_duration)
+
+    event = db.session.get(Event, event_id)
+    created = event is None
+    if created:
+        event = Event(
+            id=event_id,
+            session_id=session.id,
+            type=event_type,
+            severity=rule["severity"],
+            started_at=started_at,
+            duration_ms=duration,
+            ongoing=ongoing,
+            confidence=confidence,
+            meta=meta or None,
+        )
+        # Append through the relationship only: adding to the db session first would let the
+        # lazy load autoflush it and the collection would then hold the event twice.
+        session.events.append(event)
+    else:
+        if event.session_id != session.id or event.type != event_type:
+            fail(409, "event_conflict", "Event id already used for something else.")
+        event.duration_ms = max(event.duration_ms, duration)
+        event.ongoing = event.ongoing and ongoing
+        if confidence is not None:
+            event.confidence = max(event.confidence or 0.0, confidence)
+        if meta:
+            event.meta = {**(event.meta or {}), **meta}
+
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, event, result)
+    return jsonify({"id": event.id, "severity": event.severity, "created": created}), (
+        201 if created else 200
+    )
+
+
+@bp.post("/sessions/<session_id>/events/<event_id>/snapshot")
+@limiter.limit("30 per minute", key_func=_session_key)
+def upload_snapshot(session_id: str, event_id: str):
+    session = authed_session(session_id)
+    event = db.session.get(Event, event_id)
+    if event is None or event.session_id != session.id:
+        fail(404, "event_not_found")
+    if event.snapshot_url:
+        fail(409, "snapshot_exists", "This event already has a snapshot.")
+    if (request.mimetype or "") != "image/jpeg":
+        fail(415, "unsupported_media_type", "Snapshots must be sent as image/jpeg.")
+    try:
+        data = clean_snapshot(request.get_data(cache=False),
+                              current_app.config["MAX_SNAPSHOT_BYTES"])
+    except SnapshotError as exc:
+        fail(400, "invalid_snapshot", str(exc))
+    try:
+        store_snapshot(event, data)
+    except StorageError:
+        fail(502, "storage_unavailable", "Couldn't store the snapshot. It will be retried.")
+    db.session.commit()
+    notify_admins(session, event)
+    return jsonify({"ok": True}), 201

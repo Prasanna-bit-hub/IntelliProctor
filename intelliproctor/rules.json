@@ -1,0 +1,174 @@
+{
+  "version": 1,
+  "scoring": {
+    "base": 100,
+    "points_per_second": { "low": 0.25, "medium": 0.5, "high": 1.5 },
+    "verdict": { "clean_min": 90, "review_min": 70 }
+  },
+  "calibration": {
+    "duration_ms": 3000,
+    "min_samples": 15
+  },
+  "detection": {
+    "face_interval_ms": 100,
+    "yolo_interval_ms": 500,
+    "yolo_interval_mobile_ms": 1000,
+    "yolo_input_size": 320,
+    "yolo_score_threshold": 0.45,
+    "yolo_iou_threshold": 0.45,
+    "yolo_person_class": 0,
+    "yolo_phone_class": 67,
+    "head_yaw_deg": 25,
+    "head_pitch_down_deg": 20,
+    "gaze_away_threshold": 0.45,
+    "talk_window_ms": 1500,
+    "talk_jaw_std": 0.06,
+    "audio_band_hz": [300, 3400],
+    "audio_voice_ratio": 0.55,
+    "audio_rms_over_floor": 2.5,
+    "devtools_gap_px": 160,
+    "event_end_grace_ms": 600
+  },
+  "rules": {
+    "no_face": {
+      "label": "No face visible",
+      "severity": "high",
+      "persist_ms": 3000,
+      "cooldown_ms": 5000,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "We can't see your face. Please move back into view."
+    },
+    "multiple_faces": {
+      "label": "More than one face",
+      "severity": "high",
+      "persist_ms": 2000,
+      "cooldown_ms": 10000,
+      "min_seconds": 2,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "It looks like someone else is in view. Please make sure you're alone."
+    },
+    "multiple_people": {
+      "label": "More than one person",
+      "severity": "high",
+      "persist_ms": 2000,
+      "cooldown_ms": 10000,
+      "min_seconds": 2,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "It looks like someone else is in view. Please make sure you're alone."
+    },
+    "phone_detected": {
+      "label": "Phone detected",
+      "severity": "high",
+      "persist_ms": 1000,
+      "cooldown_ms": 15000,
+      "min_seconds": 5,
+      "max_points": 15,
+      "snapshot": true,
+      "toast": "Please put any phones or other devices away."
+    },
+    "gaze_away": {
+      "label": "Looking away from screen",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please keep your eyes on the screen."
+    },
+    "head_turned": {
+      "label": "Head turned away",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please face the screen."
+    },
+    "head_down": {
+      "label": "Head down",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please keep your head up and face the screen."
+    },
+    "talking": {
+      "label": "Talking",
+      "severity": "low",
+      "persist_ms": 2000,
+      "cooldown_ms": 8000,
+      "min_seconds": 2,
+      "max_points": 5,
+      "snapshot": true,
+      "toast": "Please avoid talking during the exam."
+    },
+    "speech_audio": {
+      "label": "Speech-like audio",
+      "severity": "low",
+      "persist_ms": 2000,
+      "cooldown_ms": 8000,
+      "min_seconds": 2,
+      "max_points": 5,
+      "snapshot": false,
+      "toast": "We're picking up voices. Please make sure your room is quiet."
+    },
+    "tab_hidden": {
+      "label": "Left the exam tab",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "You left the exam tab. Please stay on this page until you submit."
+    },
+    "fullscreen_exit": {
+      "label": "Exited fullscreen",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please return to fullscreen to continue."
+    },
+    "copy_paste": {
+      "label": "Copy / paste attempt",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 3000,
+      "min_seconds": 4,
+      "max_points": 4,
+      "snapshot": false,
+      "toast": "Copying and pasting is turned off during the exam."
+    },
+    "context_menu": {
+      "label": "Right-click attempt",
+      "severity": "low",
+      "persist_ms": 0,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 1,
+      "snapshot": false,
+      "toast": "Right-click is turned off during the exam."
+    },
+    "devtools_open": {
+      "label": "Developer tools suspected",
+      "severity": "medium",
+      "persist_ms": 1000,
+      "cooldown_ms": 10000,
+      "min_seconds": 4,
+      "max_points": 10,
+      "snapshot": false,
+      "toast": "Please close any developer tools or side panels."
+    }
+  }
+}

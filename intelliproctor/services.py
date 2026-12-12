@@ -1,0 +1,228 @@
+"""Session lifecycle helpers shared by the candidate API, admin views, CLI and PDF."""
+
+from __future__ import annotations
+
+import io
+import logging
+from datetime import datetime, timedelta
+
+from flask import current_app
+from itsdangerous import BadSignature, URLSafeTimedSerializer
+from PIL import Image, UnidentifiedImageError
+from sqlalchemy import func, select
+
+from .extensions import db, socketio
+from .models import Event, ExamSession, iso, utcnow
+from .rules import load_rules
+from .scoring import ScoreResult, compute_score
+from .storage import StorageError
+
+log = logging.getLogger(__name__)
+
+TOKEN_SALT = "intelliproctor.candidate-session"  # noqa: S105 (namespace, not a secret)
+TOKEN_MAX_AGE = 12 * 3600
+JPEG_MAGIC = b"\xff\xd8\xff"
+MAX_SNAPSHOT_SIDE = 1280
+
+
+# --------------------------------------------------------------------------- tokens
+
+def _serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(current_app.config["SECRET_KEY"], salt=TOKEN_SALT)
+
+
+def make_session_token(session_id: str) -> str:
+    return _serializer().dumps(session_id)
+
+
+def read_session_token(token: str) -> str | None:
+    try:
+        value = _serializer().loads(token, max_age=TOKEN_MAX_AGE)
+    except BadSignature:
+        return None
+    return value if isinstance(value, str) else None
+
+
+# --------------------------------------------------------------------------- scoring
+
+def score_session(session: ExamSession) -> ScoreResult:
+    """Compute and cache the score. Every caller (UI, socket, PDF) goes through here."""
+    result = compute_score(session.events, load_rules(), override=session.verdict_override)
+    session.integrity_score = result.score
+    session.final_verdict = result.verdict
+    return result
+
+
+# --------------------------------------------------------------------------- serialisers
+
+def session_summary(session: ExamSession, result: ScoreResult | None = None) -> dict:
+    result = result or score_session(session)
+    return {
+        "id": session.id,
+        "candidate_name": session.candidate_name,
+        "candidate_id": session.candidate_id,
+        "exam_code": session.exam_code,
+        "exam_name": session.exam_name,
+        "status": session.status,
+        "phase": phase_of(session),
+        "created_at": iso(session.created_at),
+        "started_at": iso(session.started_at),
+        "ended_at": iso(session.ended_at),
+        "last_seen_at": iso(session.last_seen_at),
+        "integrity_score": result.score,
+        "verdict": result.verdict,
+        "computed_verdict": result.computed_verdict,
+        "verdict_override": session.verdict_override,
+        "event_count": len(session.events),
+        "high_count": sum(1 for e in session.events if e.severity == "high"),
+    }
+
+
+def phase_of(session: ExamSession) -> str:
+    if session.status != "live":
+        return session.status
+    return "exam" if session.started_at else "setup"
+
+
+def event_dict(event: ExamSession | Event) -> dict:
+    rule = load_rules()["rules"].get(event.type, {})
+    return {
+        "id": event.id,
+        "session_id": event.session_id,
+        "type": event.type,
+        "label": rule.get("label", event.type),
+        "severity": event.severity,
+        "started_at": iso(event.started_at),
+        "duration_ms": event.duration_ms,
+        "ongoing": event.ongoing,
+        "confidence": event.confidence,
+        "has_snapshot": bool(event.snapshot_url),
+        "snapshot_url": f"/admin/snapshots/{event.id}" if event.snapshot_url else None,
+        "meta": event.meta or {},
+    }
+
+
+# --------------------------------------------------------------------------- realtime
+
+def notify_admins(session: ExamSession, event: Event | None = None,
+                  result: ScoreResult | None = None) -> None:
+    """Push a live update to every authenticated admin socket."""
+    payload = {"session": session_summary(session, result)}
+    if event is not None:
+        payload["event"] = event_dict(event)
+    try:
+        socketio.emit("session:update", payload, namespace="/admin")
+    except Exception:  # never let a socket hiccup fail the candidate's request
+        log.exception("socket emit failed")
+
+
+# --------------------------------------------------------------------------- lifecycle
+
+def close_open_events(session: ExamSession, at: datetime) -> None:
+    for event in session.events:
+        if event.ongoing:
+            elapsed = int((at - event.started_at).total_seconds() * 1000)
+            event.duration_ms = max(event.duration_ms, min(max(elapsed, 0), 6 * 3600 * 1000))
+            event.ongoing = False
+
+
+def end_session(session: ExamSession, status: str, at: datetime | None = None) -> ScoreResult:
+    at = at or utcnow()
+    close_open_events(session, at)
+    session.status = status
+    session.ended_at = session.ended_at or at
+    return score_session(session)
+
+
+def sweep_stale_sessions() -> list[ExamSession]:
+    """Mark live sessions that stopped sending heartbeats as terminated."""
+    minutes = current_app.config["STALE_SESSION_MINUTES"]
+    cutoff = utcnow() - timedelta(minutes=minutes)
+    stale = db.session.scalars(
+        select(ExamSession).where(ExamSession.status == "live",
+                                  ExamSession.last_seen_at < cutoff)
+    ).all()
+    for session in stale:
+        end_session(session, "terminated", at=session.last_seen_at)
+    if stale:
+        db.session.commit()
+        for session in stale:
+            notify_admins(session)
+    return stale
+
+
+def delete_session(session: ExamSession) -> int:
+    keys = [e.snapshot_url for e in session.events if e.snapshot_url]
+    removed = current_app.extensions["snapshot_storage"].delete_many(keys) if keys else 0
+    db.session.delete(session)
+    db.session.commit()
+    return removed
+
+
+def cleanup_snapshots(days: int | None = None, dry_run: bool = False) -> int:
+    """Delete evidence snapshots older than the retention window. Returns the count."""
+    days = current_app.config["RETENTION_DAYS"] if days is None else days
+    cutoff = utcnow() - timedelta(days=days)
+    events = db.session.scalars(
+        select(Event).where(Event.snapshot_url.is_not(None), Event.started_at < cutoff)
+    ).all()
+    if dry_run or not events:
+        return len(events)
+    storage = current_app.extensions["snapshot_storage"]
+    storage.delete_many([e.snapshot_url for e in events])
+    for event in events:
+        event.snapshot_url = None
+        event.meta = {**(event.meta or {}), "snapshot_purged": True}
+    db.session.commit()
+    log.info("retention: purged %d snapshots older than %d days", len(events), days)
+    return len(events)
+
+
+def session_counts() -> dict:
+    rows = db.session.execute(
+        select(ExamSession.final_verdict, func.count()).group_by(ExamSession.final_verdict)
+    ).all()
+    return {verdict: count for verdict, count in rows}
+
+
+# --------------------------------------------------------------------------- snapshots
+
+class SnapshotError(ValueError):
+    pass
+
+
+def clean_snapshot(data: bytes, max_bytes: int) -> bytes:
+    """Validate an uploaded JPEG and re-encode it (drops metadata and any payload)."""
+    if not data:
+        raise SnapshotError("empty upload")
+    if len(data) > max_bytes:
+        raise SnapshotError("snapshot too large")
+    if not data.startswith(JPEG_MAGIC):
+        raise SnapshotError("not a JPEG")
+    try:
+        with Image.open(io.BytesIO(data)) as probe:
+            if probe.format != "JPEG":
+                raise SnapshotError("not a JPEG")
+            probe.verify()
+        with Image.open(io.BytesIO(data)) as img:
+            if img.width < 16 or img.height < 16 or img.width * img.height > 4096 * 4096:
+                raise SnapshotError("unreasonable image size")
+            img = img.convert("RGB")
+            img.thumbnail((MAX_SNAPSHOT_SIDE, MAX_SNAPSHOT_SIDE))
+            out = io.BytesIO()
+            img.save(out, "JPEG", quality=80, optimize=True)
+            return out.getvalue()
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
+        raise SnapshotError("corrupt image") from exc
+
+
+def store_snapshot(event: Event, data: bytes) -> None:
+    from .storage import snapshot_key
+
+    key = snapshot_key(event.session_id, event.id)
+    try:
+        current_app.extensions["snapshot_storage"].save(key, data)
+    except StorageError:
+        log.exception("snapshot upload failed")
+        raise
+    event.snapshot_url = key
