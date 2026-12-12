@@ -1,3 +1,6 @@
-# Offline tooling only: exports models/yolov8n.pt to ONNX for the browser detector.
-# Not needed to run or deploy the app.
+# Offline tooling only: exports models/yolov8n.pt to ONNX for the browser detector
+# (scripts/export_yolo.py). Not needed to run or deploy the app.
 ultralytics==8.4.52
+onnx==1.23.2
+onnxslim==0.1.99
+onnxruntime==1.32.0

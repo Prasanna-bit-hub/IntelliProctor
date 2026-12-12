@@ -1,0 +1,16 @@
+// Pinned third-party runtimes. The big WASM binaries come from jsDelivr (version-pinned,
+// immutable URLs); the models are served by this app from /static/models.
+export const MEDIAPIPE_VERSION = "1.4.0";
+export const ORT_VERSION = "1.31.1";
+
+export const MEDIAPIPE_BUNDLE_URL =
+  `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/vision_bundle.mjs`;
+export const MEDIAPIPE_WASM_BASE =
+  `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MEDIAPIPE_VERSION}/wasm`;
+
+export const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERSION}/dist/`;
+export const ORT_WASM_BUNDLE_URL = `${ORT_BASE}ort.wasm.min.mjs`;
+export const ORT_WEBGPU_BUNDLE_URL = `${ORT_BASE}ort.webgpu.min.mjs`;
+
+export const FACE_MODEL_URL = "/static/models/face_landmarker.task";
+export const YOLO_MODEL_URL = "/static/models/yolov8n-320.onnx";

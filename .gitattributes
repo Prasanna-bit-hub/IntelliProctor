@@ -1,0 +1,6 @@
+* text=auto
+*.onnx binary
+*.task binary
+*.jpg binary
+*.png binary
+*.pdf binary

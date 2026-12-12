@@ -60,6 +60,10 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(pages.bp)
+    if not app.config["PRODUCTION"]:
+        from . import devtools
+
+        app.register_blueprint(devtools.bp)
     register_cli(app)
     _register_error_handlers(app)
     _register_security_headers(app)

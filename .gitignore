@@ -23,3 +23,6 @@ models/*.onnx
 # Tooling
 node_modules/
 .github/modernize/
+
+# Local Claude Code preview config (machine-specific paths)
+.claude/

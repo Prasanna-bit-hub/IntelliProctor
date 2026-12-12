@@ -288,3 +288,18 @@ def test_security_headers_present(client):
     assert resp.headers["X-Content-Type-Options"] == "nosniff"
     assert "camera=(self)" in resp.headers["Permissions-Policy"]
 
+
+
+def test_dev_pages_are_not_registered_in_production(tmp_path):
+    prod = make_app(tmp_path, APP_ENV="production", PRODUCTION=True)
+    assert prod.test_client().get("/dev/detectors").status_code == 404
+
+
+def test_models_and_vendor_files_get_long_cache_headers(client):
+    resp = client.get("/static/models/yolov8n-320.onnx")
+    assert resp.status_code == 200
+    assert resp.headers["Cache-Control"] == "public, max-age=31536000, immutable"
+    resp.close()
+    vendor = client.get("/static/vendor/chart.js@4.6.3/chart.umd.min.js")
+    assert "immutable" in vendor.headers["Cache-Control"]
+    vendor.close()

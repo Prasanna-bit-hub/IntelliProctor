@@ -2,8 +2,15 @@
   "version": 1,
   "scoring": {
     "base": 100,
-    "points_per_second": { "low": 0.25, "medium": 0.5, "high": 1.5 },
-    "verdict": { "clean_min": 90, "review_min": 70 }
+    "points_per_second": {
+      "low": 0.25,
+      "medium": 0.5,
+      "high": 1.5
+    },
+    "verdict": {
+      "clean_min": 90,
+      "review_min": 70
+    }
   },
   "calibration": {
     "duration_ms": 3000,
@@ -23,11 +30,19 @@
     "gaze_away_threshold": 0.45,
     "talk_window_ms": 1500,
     "talk_jaw_std": 0.06,
-    "audio_band_hz": [300, 3400],
+    "audio_band_hz": [
+      300,
+      3400
+    ],
     "audio_voice_ratio": 0.55,
     "audio_rms_over_floor": 2.5,
     "devtools_gap_px": 160,
-    "event_end_grace_ms": 600
+    "event_end_grace_ms": 600,
+    "talk_min_crossings": 3,
+    "devtools_height_gap_px": 260,
+    "face_center_tolerance": 0.18,
+    "min_brightness": 60,
+    "max_brightness": 220
   },
   "rules": {
     "no_face": {
