@@ -12,6 +12,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .config import ROOT_DIR, build_config, finalize_secret_key
+from .database import prepare_database
 from .extensions import csrf, db, limiter, login_manager, socketio
 from .storage import build_storage
 
@@ -42,7 +43,7 @@ def create_app(test_config: dict | None = None) -> Flask:
 
     proxies = app.config["TRUSTED_PROXIES"]
     if proxies:
-        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies)
 
     db.init_app(app)
     csrf.init_app(app)
@@ -69,13 +70,20 @@ def create_app(test_config: dict | None = None) -> Flask:
     _register_security_headers(app)
 
     with app.app_context():
-        db.create_all()
+        prepare_database()
         seed_admin(app.config["ADMIN_EMAIL"], app.config["ADMIN_PASSWORD"])
 
-    if app.config["RETENTION_ON_STARTUP"] and not app.config.get("TESTING"):
-        threading.Thread(target=_startup_cleanup, args=(app,), daemon=True).start()
-
     return app
+
+
+def start_background_jobs(app: Flask) -> None:
+    """Start the retention cleanup in the process that serves requests.
+
+    Not called from create_app(): under ``gunicorn --preload`` that runs in the parent
+    process, and threads don't survive the fork. See gunicorn.conf.py and app.py.
+    """
+    if app.config["RETENTION_ON_STARTUP"]:
+        threading.Thread(target=_startup_cleanup, args=(app,), daemon=True).start()
 
 
 def _startup_cleanup(app: Flask) -> None:

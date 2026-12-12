@@ -13,9 +13,8 @@ import uuid
 from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, make_response, request
-from flask_limiter.util import get_remote_address
 
-from .extensions import csrf, db, limiter
+from .extensions import client_ip, csrf, db, limiter
 from .models import Event, ExamSession, iso, utcnow
 from .rules import load_rules
 from .services import (
@@ -38,7 +37,7 @@ CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def _session_key() -> str:
-    return (request.view_args or {}).get("session_id") or get_remote_address()
+    return (request.view_args or {}).get("session_id") or client_ip()
 
 
 def fail(http_status: int, error: str, message: str | None = None, **extra):
@@ -121,7 +120,8 @@ def rules():
 # --------------------------------------------------------------------------- sessions
 
 @bp.post("/sessions")
-@limiter.limit("5 per minute; 30 per hour")
+# Generous on purpose: a whole exam room can share one address.
+@limiter.limit("60 per minute; 600 per hour")
 def create_session():
     data = json_body()
     name = clean_text(data.get("candidate_name"), "candidate_name", 120)

@@ -43,6 +43,17 @@ def normalize_database_url(url: str) -> str:
     return url
 
 
+def engine_options(url: str) -> dict:
+    """Connection pool settings for the given (normalised) database URL."""
+    options: dict = {"pool_pre_ping": True}
+    if url.startswith("postgresql"):
+        # Supabase's session pooler gives a small project only a few connections, and a
+        # deploy briefly runs the old and the new server side by side.
+        options.update(pool_size=4, max_overflow=2, pool_recycle=300,
+                       connect_args={"connect_timeout": 10})
+    return options
+
+
 def parse_exam_codes(raw: str) -> dict[str, dict]:
     """Parse ``CODE=Name[:minutes]`` pairs separated by commas.
 
@@ -73,7 +84,7 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
     production = app_env == "production"
 
     default_db = f"sqlite:///{(ROOT_DIR / 'instance' / 'intelliproctor.db').as_posix()}"
-    database_url = env.get("DATABASE_URL") or default_db
+    database_url = normalize_database_url((env.get("DATABASE_URL") or default_db).strip())
 
     exam_codes = env.get("EXAM_CODES")
     if exam_codes is None and not production:
@@ -83,8 +94,8 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         "APP_ENV": app_env,
         "PRODUCTION": production,
         "SECRET_KEY": env.get("SECRET_KEY") or None,
-        "SQLALCHEMY_DATABASE_URI": normalize_database_url(database_url),
-        "SQLALCHEMY_ENGINE_OPTIONS": {"pool_pre_ping": True},
+        "SQLALCHEMY_DATABASE_URI": database_url,
+        "SQLALCHEMY_ENGINE_OPTIONS": engine_options(database_url),
         # Storage: "local" (uploads/ folder) or "supabase" (private bucket + signed URLs)
         "STORAGE_BACKEND": (env.get("STORAGE_BACKEND") or "local").strip().lower(),
         "UPLOAD_DIR": env.get("UPLOAD_DIR") or str(ROOT_DIR / "uploads"),
@@ -95,8 +106,9 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         # Admin seeded on boot from env
         "ADMIN_EMAIL": (env.get("ADMIN_EMAIL") or "").strip().lower(),
         "ADMIN_PASSWORD": env.get("ADMIN_PASSWORD") or "",
-        # Public origin, e.g. https://intelliproctor.onrender.com (locks Socket.IO CORS)
-        "APP_ORIGIN": (env.get("APP_ORIGIN") or "").rstrip("/"),
+        # Public origin, e.g. https://intelliproctor.onrender.com (locks Socket.IO CORS).
+        # Render provides its own URL, so this is only needed for a custom domain.
+        "APP_ORIGIN": (env.get("APP_ORIGIN") or env.get("RENDER_EXTERNAL_URL") or "").rstrip("/"),
         "EXAMS": parse_exam_codes(exam_codes or ""),
         "RETENTION_DAYS": _int(env.get("RETENTION_DAYS"), 30),
         "RETENTION_ON_STARTUP": _bool(env.get("RETENTION_ON_STARTUP"), True),
@@ -104,6 +116,9 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         "MAX_SNAPSHOT_BYTES": _int(env.get("MAX_SNAPSHOT_BYTES"), 750_000),
         "MAX_CONTENT_LENGTH": 1_000_000,
         "TRUSTED_PROXIES": _int(env.get("TRUSTED_PROXIES"), 1 if production else 0),
+        # Header holding the visitor's address, e.g. CF-Connecting-IP behind Cloudflare. Only
+        # set it when the host in front always overwrites it; otherwise visitors can fake it.
+        "CLIENT_IP_HEADER": (env.get("CLIENT_IP_HEADER") or "").strip(),
         # Rate limiting (single worker, so in-memory storage is consistent)
         "RATELIMIT_ENABLED": _bool(env.get("RATELIMIT_ENABLED"), True),
         "RATELIMIT_STORAGE_URI": env.get("RATELIMIT_STORAGE_URI") or "memory://",

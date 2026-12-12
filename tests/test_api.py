@@ -274,10 +274,40 @@ def test_session_creation_is_rate_limited(tmp_path):
     reset_limits()
     client = app.test_client()
     body = {"candidate_name": "A", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True}
-    codes = [client.post("/api/sessions", json=body).status_code for _ in range(6)]
-    assert codes[:5] == [201] * 5
-    assert codes[5] == 429
+    codes = [client.post("/api/sessions", json=body).status_code for _ in range(61)]
+    assert codes[:60] == [201] * 60
+    assert codes[60] == 429
     assert client.post("/api/sessions", json=body).get_json()["error"] == "too_many_requests"
+    reset_limits()
+
+
+def test_rate_limits_follow_the_visitor_not_the_proxy(tmp_path):
+    """Behind Cloudflare every request has the same peer; the header tells visitors apart."""
+    app = make_app(tmp_path, RATELIMIT_ENABLED=True, WTF_CSRF_ENABLED=False,
+                   CLIENT_IP_HEADER="CF-Connecting-IP")
+    reset_limits()
+    client = app.test_client()
+
+    def status(address):
+        return client.post("/admin/login", data={}, headers={"CF-Connecting-IP": address}
+                           ).status_code
+
+    assert [status("203.0.113.7") for _ in range(11)][-1] == 429
+    assert status("203.0.113.8") != 429
+    assert [status("2001:db8::1") for _ in range(10)][-1] != 429
+    assert status("2001:db8::2") == 429  # same /64, so the same visitor
+    assert status("2001:db8:1::2") != 429
+    reset_limits()
+
+
+def test_visitor_address_header_is_ignored_unless_configured(tmp_path):
+    app = make_app(tmp_path, RATELIMIT_ENABLED=True, WTF_CSRF_ENABLED=False)
+    reset_limits()
+    client = app.test_client()
+    codes = [client.post("/admin/login", data={},
+                         headers={"CF-Connecting-IP": f"203.0.113.{i}"}).status_code
+             for i in range(11)]
+    assert codes[-1] == 429
     reset_limits()
 
 

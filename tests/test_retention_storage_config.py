@@ -1,11 +1,16 @@
+import runpy
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+import requests
 from conftest import event_body, jpeg_bytes
 
 from intelliproctor.config import (
+    ROOT_DIR,
     build_config,
+    engine_options,
     finalize_secret_key,
     normalize_database_url,
     parse_exam_codes,
@@ -130,12 +135,54 @@ def test_supabase_errors_raise():
         store.save(snapshot_key(SID, EID), b"x")
 
 
+def test_supabase_being_unreachable_is_a_storage_error():
+    class Offline(FakeHTTP):
+        def _record(self, *args, **kw):
+            raise requests.ConnectionError("no route to host")
+
+    store = SupabaseStorage("https://abc.supabase.co", "sb_secret_x", "b", http=Offline())
+    key = snapshot_key(SID, EID)
+    for call in (lambda: store.save(key, b"x"), lambda: store.read(key),
+                 lambda: store.signed_url(key), lambda: store.delete_many([key])):
+        with pytest.raises(StorageError):
+            call()
+
+
 # --------------------------------------------------------------------------- config
 
 def test_database_url_normalisation():
     assert normalize_database_url("postgres://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_database_url("postgresql://u:p@h/db") == "postgresql+psycopg://u:p@h/db"
     assert normalize_database_url("sqlite:///x.db") == "sqlite:///x.db"
+
+
+def test_postgres_pool_stays_small_and_sqlite_is_left_alone():
+    options = engine_options("postgresql+psycopg://u:p@h/db")
+    assert options["pool_size"] + options["max_overflow"] <= 6
+    assert engine_options("sqlite:///x.db") == {"pool_pre_ping": True}
+    config = build_config({"DATABASE_URL": " postgres://u:p@h/db\n"})
+    assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://u:p@h/db"
+    assert config["SQLALCHEMY_ENGINE_OPTIONS"]["pool_size"]
+
+
+def test_origin_defaults_to_the_render_url():
+    render = {"RENDER_EXTERNAL_URL": "https://app.onrender.com"}
+    assert build_config(render)["APP_ORIGIN"] == "https://app.onrender.com"
+    custom = {**render, "APP_ORIGIN": "https://exams.example.org/"}
+    assert build_config(custom)["APP_ORIGIN"] == "https://exams.example.org"
+
+
+def test_gunicorn_worker_drops_inherited_connections_and_starts_cleanup(app, monkeypatch):
+    """Render preloads the app; a worker must not reuse the parent's connections."""
+    hooks = runpy.run_path(str(ROOT_DIR / "gunicorn.conf.py"))
+    started = []
+    monkeypatch.setattr("intelliproctor.start_background_jobs", started.append)
+    with app.app_context():
+        pool = db.engine.pool
+        hooks["post_worker_init"](SimpleNamespace(wsgi=app))
+        assert db.engine.pool is not pool
+        assert db.session.scalar(db.select(db.func.count()).select_from(Event)) == 0
+    assert started == [app]
 
 
 def test_exam_code_parsing():

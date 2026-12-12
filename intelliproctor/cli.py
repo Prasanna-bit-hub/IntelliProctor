@@ -7,6 +7,7 @@ from flask import current_app
 from flask.cli import with_appcontext
 from sqlalchemy import select
 
+from .database import prepare_database
 from .extensions import db
 from .models import Admin
 from .services import cleanup_snapshots
@@ -32,7 +33,7 @@ def seed_admin(email: str, password: str) -> Admin | None:
 @with_appcontext
 def init_db_command():
     """Create all tables (safe to run repeatedly)."""
-    db.create_all()
+    prepare_database()
     click.echo("Database ready.")
 
 

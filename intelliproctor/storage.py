@@ -104,24 +104,29 @@ class SupabaseStorage:
     def _object_url(self, key: str, prefix: str = "object") -> str:
         return f"{self.base}/{prefix}/{quote(self.bucket)}/{quote(check_key(key))}"
 
-    def _check(self, resp: requests.Response, action: str) -> requests.Response:
+    def _send(self, method: str, url: str, action: str, *, missing_ok: bool = False,
+              headers: dict | None = None, **kwargs) -> requests.Response | None:
+        """One request; every failure, network trouble included, becomes a StorageError."""
+        try:
+            resp = getattr(self.http, method)(url, headers={**self.headers, **(headers or {})},
+                                              timeout=self.timeout, **kwargs)
+        except requests.RequestException as exc:
+            raise StorageError(f"supabase {action} failed: {type(exc).__name__}") from exc
+        if missing_ok and resp.status_code in (400, 404):
+            return None
         if resp.status_code >= 400:
             raise StorageError(f"supabase {action} failed: {resp.status_code} {resp.text[:200]}")
         return resp
 
     def save(self, key: str, data: bytes, content_type: str = "image/jpeg") -> None:
-        headers = {**self.headers, "Content-Type": content_type, "x-upsert": "true",
-                   "Cache-Control": "private, max-age=3600"}
-        resp = self.http.post(self._object_url(key), data=data, headers=headers,
-                              timeout=self.timeout)
-        self._check(resp, "upload")
+        self._send("post", self._object_url(key), "upload", data=data, headers={
+            "Content-Type": content_type, "x-upsert": "true",
+            "Cache-Control": "private, max-age=3600"})
 
     def read(self, key: str) -> bytes | None:
-        resp = self.http.get(self._object_url(key, "object/authenticated"),
-                             headers=self.headers, timeout=self.timeout)
-        if resp.status_code in (400, 404):
-            return None
-        return self._check(resp, "download").content
+        resp = self._send("get", self._object_url(key, "object/authenticated"), "download",
+                          missing_ok=True)
+        return resp.content if resp is not None else None
 
     def delete_many(self, keys: list[str]) -> int:
         valid = [k for k in keys if KEY_RE.match(k or "")]
@@ -130,19 +135,14 @@ class SupabaseStorage:
         removed = 0
         for start in range(0, len(valid), 100):
             chunk = valid[start:start + 100]
-            resp = self.http.delete(f"{self.base}/object/{quote(self.bucket)}",
-                                    json={"prefixes": chunk}, headers=self.headers,
-                                    timeout=self.timeout)
-            self._check(resp, "delete")
+            self._send("delete", f"{self.base}/object/{quote(self.bucket)}", "delete",
+                       json={"prefixes": chunk})
             removed += len(chunk)
         return removed
 
     def signed_url(self, key: str) -> str | None:
-        resp = self.http.post(self._object_url(key, "object/sign"),
-                              json={"expiresIn": self.ttl}, headers=self.headers,
-                              timeout=self.timeout)
-        self._check(resp, "sign")
-        body = resp.json()
+        body = self._send("post", self._object_url(key, "object/sign"), "sign",
+                          json={"expiresIn": self.ttl}).json()
         path = body.get("signedURL") or body.get("signedUrl")
         if not path:
             raise StorageError("supabase sign response had no URL")

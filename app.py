@@ -6,12 +6,13 @@ Production:  gunicorn -w 1 --threads 32 app:app
 
 import os
 
-from intelliproctor import create_app
+from intelliproctor import create_app, start_background_jobs
 from intelliproctor.extensions import socketio
 
 app = create_app()
 
 if __name__ == "__main__":
+    start_background_jobs(app)
     socketio.run(
         app,
         host=os.environ.get("HOST", "127.0.0.1"),

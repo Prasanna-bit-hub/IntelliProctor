@@ -1,4 +1,5 @@
 import io
+import os
 import re
 import time
 import uuid
@@ -6,8 +7,10 @@ from datetime import timedelta
 
 import pytest
 from PIL import Image
+from sqlalchemy import create_engine, text
 
 from intelliproctor import create_app
+from intelliproctor.config import engine_options, normalize_database_url
 from intelliproctor.extensions import db, limiter
 from intelliproctor.models import ExamSession
 
@@ -16,15 +19,33 @@ ADMIN_PASSWORD = "correct-horse-battery"
 ENV_VARS = (
     "APP_ENV", "SECRET_KEY", "DATABASE_URL", "STORAGE_BACKEND", "UPLOAD_DIR", "SUPABASE_URL",
     "SUPABASE_SECRET_KEY", "ADMIN_EMAIL", "ADMIN_PASSWORD", "APP_ORIGIN", "EXAM_CODES",
-    "RETENTION_DAYS",
+    "RETENTION_DAYS", "RENDER_EXTERNAL_URL", "CLIENT_IP_HEADER", "TRUSTED_PROXIES",
 )
 
 
+# Set to run the whole suite on Postgres instead of SQLite (CI does). It is wiped for each
+# app, so only a database on this machine is accepted.
+TEST_DATABASE_URL = normalize_database_url(os.environ.get("TEST_DATABASE_URL", ""))
+
+
+def empty_postgres(url):
+    engine = create_engine(url)
+    assert engine.url.host in ("localhost", "127.0.0.1"), "TEST_DATABASE_URL must be local"
+    with engine.begin() as conn:
+        conn.execute(text("DROP SCHEMA public CASCADE"))
+        conn.execute(text("CREATE SCHEMA public"))
+    engine.dispose()
+
+
 def make_app(tmp_path, **overrides):
+    if TEST_DATABASE_URL:
+        empty_postgres(TEST_DATABASE_URL)
+    database_url = TEST_DATABASE_URL or f"sqlite:///{(tmp_path / 'test.db').as_posix()}"
     config = {
         "TESTING": True,
         "SECRET_KEY": "test-secret",
-        "SQLALCHEMY_DATABASE_URI": f"sqlite:///{(tmp_path / 'test.db').as_posix()}",
+        "SQLALCHEMY_DATABASE_URI": database_url,
+        "SQLALCHEMY_ENGINE_OPTIONS": engine_options(database_url),
         "UPLOAD_DIR": str(tmp_path / "uploads"),
         "STORAGE_BACKEND": "local",
         "ADMIN_EMAIL": ADMIN_EMAIL,

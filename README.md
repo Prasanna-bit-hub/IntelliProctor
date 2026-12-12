@@ -1,66 +1,204 @@
-# IntelliProctor – AI Powered Online Examination Monitoring System
+# IntelliProctor
 
-## Overview
+Online exam proctoring that runs in the candidate's browser. It notices when someone looks away, leaves the tab, picks up a phone or isn't alone, saves one photo as evidence, and shows a reviewer a scored timeline of what happened.
 
-IntelliProctor is an AI-powered online examination monitoring system designed to ensure exam integrity without requiring human invigilators. The system uses real-time webcam and microphone analysis to monitor student behavior and automatically detect suspicious activities during online examinations.
+The detection models run on the candidate's own device. Video and sound never leave it: the server only receives events and single JPEG snapshots, so it can run on a free web host.
 
-## Features
+> **What this is not.** Everything the browser reports can be bypassed by someone determined enough. IntelliProctor is a deterrent and an evidence tool, not a lockdown browser. See [Limitations](#limitations).
 
-* Eye movement and gaze tracking
-* Head pose detection
-* Multiple person detection using YOLOv8
-* Face absence detection
-* Suspicious audio detection
-* Automatic alert generation with timestamps
-* Screenshot evidence capture
-* Integrity Score calculation
-* Real-time admin monitoring dashboard
+![Session review page with the score, its explanation, a timeline of events and the snapshots](docs/screenshots/session-detail.png)
 
-## Technologies Used
+## What it looks like
 
-* Python
-* OpenCV
-* MediaPipe
-* YOLOv8
-* Flask
-* SQLite
-* PyAudio
+| Candidate check-in | Exam, with a gentle reminder |
+| --- | --- |
+| ![Check-in form beside a notice of what is monitored and kept](docs/screenshots/check-in.png) | ![Exam question with a timer, self-view, answer sheet and a reminder to look at the screen](docs/screenshots/exam.png) |
 
-## Project Architecture
+![Admin list of sessions with live status, event counts, scores and verdicts](docs/screenshots/sessions.png)
 
-Input (Webcam + Microphone)
-↓
-AI Detection Modules
-↓
-Behavior Analysis
-↓
-Alert Generation
-↓
-Database Storage
-↓
-Admin Dashboard & Reports
+The names are invented and the camera pictures are drawings.
 
-## Future Improvements
+## How it works
 
-* Cloud deployment
-* User authentication
-* Face recognition verification
-* Advanced AI behavior analysis
-  
-## Screenshots
+```mermaid
+flowchart LR
+  subgraph browser["Candidate's browser"]
+    cam["Camera and microphone"] --> det["Detectors<br/>MediaPipe face landmarks<br/>YOLOv8n in a worker<br/>Web Audio"]
+    page["Tab, fullscreen, copy, right-click"] --> rules
+    det --> rules["Rule engine<br/>persistence, cooldown, one event per incident"]
+    rules --> queue["Upload queue with retry"]
+  end
+  subgraph server["Flask server"]
+    api["Candidate API"] --> score["compute_score()"]
+    score --> dash["Admin dashboard"]
+    score --> pdf["PDF report"]
+  end
+  queue -- "events and JPEG snapshots" --> api
+  api --> db[("SQLite or Postgres")]
+  api --> store[("uploads folder or private bucket")]
+  dash -- "live updates over WebSocket" --> admin["Admin's browser"]
+  pdf --> admin
+```
 
-### Dashboard
+1. The candidate checks in, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
+2. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
+3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts.
+4. The admin sees events arrive live, and can read the timeline, change the verdict with a note, and download a PDF.
 
-![Dashboard](screenshots/dashboard.png)
+Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/rules.json), which the browser and the server both read.
 
-### Alerts
+| Event | Severity | Counts after | Most points lost per event |
+| --- | --- | --- | --- |
+| No face visible | High | 3 s | 20 |
+| More than one face, or more than one person | High | 2 s | 20 |
+| Left the exam tab | High | at once | 20 |
+| Phone detected | High | 1 s | 15 |
+| Looking away, head turned, head down | Medium | 2 s | 10 |
+| Exited fullscreen | Medium | at once | 10 |
+| Developer tools suspected | Medium | 1 s | 10 |
+| Copy or paste attempt | Medium | at once | 4 |
+| Talking, speech-like audio | Low | 2 s | 5 |
+| Right-click attempt | Low | at once | 1 |
 
-![Alerts](screenshots/alerts.png)
+A session starts at 100 and loses points for each event by severity and length. 90 and above is clean, 70 to 89 needs review, below 70 is flagged. One function, `compute_score()`, produces the number on the dashboard, in live updates and in the PDF.
 
-### Report
+## Run it locally
 
-![Report](screenshots/report.png)
+You need Python 3.11 and a current Chrome or Edge. Node.js 22 is only needed for the browser engine's tests. These commands are for Windows PowerShell.
 
-## Developed By
+```powershell
+git clone https://github.com/Prasanna-bit-hub/IntelliProctor.git
+cd IntelliProctor
+py -3.11 -m venv venv
+.\venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+Copy-Item .env.example .env
+```
 
-Prasanna B
+Open `.env` and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then start the server:
+
+```powershell
+.\venv\Scripts\python.exe app.py
+```
+
+- Candidate: <http://127.0.0.1:5000>, exam code `DEMO-101`
+- Admin: <http://127.0.0.1:5000/admin>
+
+Locally it uses SQLite in `instance/` and saves snapshots in `uploads/`. Both are ignored by git.
+
+Useful commands:
+
+```powershell
+.\venv\Scripts\python.exe scripts\seed_demo.py            # add demo sessions (--remove takes them out)
+.\venv\Scripts\python.exe -m pytest                       # Python tests, plus the browser engine's tests
+.\venv\Scripts\python.exe -m ruff check .
+.\venv\Scripts\python.exe -m flask --app app cleanup-snapshots --dry-run
+.\venv\Scripts\python.exe scripts\smoke_test.py http://127.0.0.1:5000
+```
+
+The last one walks a whole exam through a running server. It works against a deployed one too.
+
+## Settings
+
+All settings come from environment variables, or from `.env` during development.
+
+| Variable | Needed in production | Meaning |
+| --- | --- | --- |
+| `APP_ENV` | yes | `production` turns on HTTPS-only cookies, removes the test pages, and requires `SECRET_KEY`. Default `development`. |
+| `SECRET_KEY` | yes | Signs sessions and candidate tokens. The app won't start in production without it. |
+| `DATABASE_URL` | yes | Postgres address. Empty means local SQLite. |
+| `STORAGE_BACKEND` | yes | `supabase` for a private bucket, `local` for the `uploads/` folder. |
+| `SUPABASE_URL` | yes | `https://<project-ref>.supabase.co` |
+| `SUPABASE_SECRET_KEY` | yes | Server-side key, starts with `sb_secret_`. |
+| `SUPABASE_BUCKET` | no | Default `snapshots`. |
+| `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The admin account. Created, or its password updated, at every start. |
+| `EXAM_CODES` | yes | `CODE=Name:minutes`, separated by commas. For example `CS-101=Algorithms:45,DEMO-101=Sample Exam:20`. |
+| `RETENTION_DAYS` | no | Snapshots older than this are deleted. Default 30. |
+| `APP_ORIGIN` | custom domain only | The site's public address. On Render it is filled in for you. |
+| `CLIENT_IP_HEADER` | behind Cloudflare | Header with the visitor's real address, used for rate limits. `render.yaml` sets it. |
+
+## Deploy for free: Render and Supabase
+
+The web service runs on Render. The database and the snapshots live in Supabase, because files on a free Render service disappear at every restart.
+
+### 1. Push to GitHub
+
+Push the repository. The workflow in `.github/workflows/ci.yml` checks it twice: once on SQLite, and once with Postgres and Gunicorn, the way production runs.
+
+### 2. Create the Supabase project
+
+1. At [supabase.com/dashboard](https://supabase.com/dashboard), create a project. Use **Generate a password** and save the password. Pick the region closest to your Render region (`render.yaml` uses Singapore).
+2. Turn the **Data API** off, during setup or later under **Integrations > Data API**. This app doesn't use it. As a second safeguard the app switches on row-level security for its tables.
+3. Open **Storage > New bucket**. Name it `snapshots` and leave **Public bucket** off.
+4. Collect three values:
+   - **Connect > Session pooler**: the address with port 5432. Replace `[YOUR-PASSWORD]`. This is `DATABASE_URL`. The direct connection won't work, because it needs IPv6 and Render doesn't have it.
+   - **Connect**, or the project settings: the project URL. This is `SUPABASE_URL`.
+   - **Settings > API Keys**: a secret key, starting with `sb_secret_`. This is `SUPABASE_SECRET_KEY`.
+
+### 3. Create the Render service
+
+1. At [dashboard.render.com](https://dashboard.render.com), choose **New > Blueprint**, connect the repository and pick the branch. Render reads [`render.yaml`](render.yaml).
+2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `EXAM_CODES`.
+3. Choose **Deploy Blueprint**. The first build takes a few minutes.
+
+### 4. Check it
+
+```powershell
+.\venv\Scripts\python.exe scripts\smoke_test.py https://your-app.onrender.com --exam-code DEMO-101
+```
+
+This checks in as "Smoke test", sends an event with a snapshot and submits. Then do it for real: open the site on another laptop or a phone, take an exam, and watch the dashboard.
+
+### What free hosting means in practice
+
+- Render stops the service after 15 minutes without visitors. The next visit waits about a minute. Open the site before an exam starts.
+- A first visit downloads about 16 MB of models from the server, and Render includes 5 GB a month. That's roughly 300 new candidates. Later visits use the browser's cache.
+- Supabase pauses a free project after about a week with little activity. Resume it from its dashboard. Until then the site won't start.
+
+## Privacy
+
+- Candidates see what is watched, what is saved, why, and for how long, and must agree before the camera starts.
+- Audio is measured on the device and never recorded or sent. Video isn't recorded either; an event saves one still photo.
+- Snapshots are private. Only a signed-in admin can open them. In production that is through a link that expires after five minutes.
+- Snapshots are deleted after `RETENTION_DAYS`. This runs when the server starts, from a button on the dashboard, and from the `cleanup-snapshots` command. Deleting a session deletes its snapshots.
+- Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
+
+You are responsible for having a lawful basis to proctor people where you are.
+
+## Limitations
+
+- **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
+- **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
+- **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often.
+- **Developer tools are only guessed at**, from the window size.
+- **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
+- **Answers are saved on submit.** If an admin ends a session early, unsubmitted answers are lost. The five questions are samples; this isn't an exam-writing tool.
+- **Phones are limited.** Some phone browsers don't allow fullscreen for web pages, and phones look for people and objects half as often.
+- **One server process.** Live updates and rate limits are kept in memory, so it can't be scaled to several workers without adding a message queue.
+- **PDF names.** The report's fonts cover Latin scripts. For other names it says so and prints the candidate ID.
+
+## Project layout
+
+```
+app.py                     entry point
+intelliproctor/
+  api.py                   candidate API: sessions, events, snapshots
+  admin.py                 admin pages and API
+  scoring.py, rules.json   the one score function and the rules it reads
+  report.py                PDF report
+  storage.py               local folder or Supabase bucket
+  static/js/detectors/     face, object, audio and browser-event detectors
+  static/js/engine/        rule engine (no DOM, tested under Node)
+  static/models/           models the browser downloads
+scripts/                   demo data, smoke test, YOLO export
+tests/                     pytest, plus tests/js for the engine
+```
+
+The YOLO model is exported with `scripts/export_yolo.py`, which needs `requirements-ml.txt`. You only need that to change the model.
+
+## Licences
+
+- YOLOv8n is from [Ultralytics](https://github.com/ultralytics/ultralytics) under AGPL-3.0, which also applies to network use. Read it before using this project commercially or in a closed-source product.
+- MediaPipe is Apache 2.0. ONNX Runtime Web, Chart.js and Socket.IO are MIT.
+- Instrument Sans and JetBrains Mono are under the SIL Open Font License.
+
+Developed by Prasanna B.
