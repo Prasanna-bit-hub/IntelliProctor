@@ -1,0 +1,581 @@
+/* Admin: a dark, dense, forensic control room. Condensed type (see --stretch in base.css),
+ * tight rows, numbers in mono so columns line up. The one bold element is the integrity bar:
+ * a 0-100 track with ticks at the verdict thresholds (70 review, 90 clean). */
+
+.theme-admin {
+  font-size: 0.9375rem;
+}
+
+/* ------------------------------------------------------------------ top bar */
+
+.admin-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 52px;
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+  letter-spacing: -0.01em;
+}
+
+.admin-brand__area {
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--line-strong);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.admin-nav {
+  display: flex;
+  gap: var(--space-4);
+  align-self: stretch;
+}
+
+.admin-nav a {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 500;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+
+.admin-nav a[aria-current="page"] {
+  color: var(--text);
+  border-bottom-color: var(--accent);
+}
+
+.admin-bar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+  min-width: 0;
+}
+
+.admin-user {
+  overflow: hidden;
+  max-width: 16rem;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Connection to the live feed. Accent dot = receiving updates; hollow = not (yet). */
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--step--1);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.conn__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+}
+
+.conn[data-state="live"] .conn__dot {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.conn[data-state="live"] {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ page */
+
+.admin-main {
+  padding: var(--space-6) var(--space-5) var(--space-7);
+}
+
+.admin-main:focus {
+  outline: none;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-5);
+}
+
+.page-head h1 {
+  font-size: var(--step-3);
+  letter-spacing: -0.02em;
+}
+
+.page-head__sub {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  color: var(--text);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.segmented .mono {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.input--small {
+  min-height: 38px;
+  width: 15rem;
+  font-size: var(--step--1);
+}
+
+/* ------------------------------------------------------------------ table */
+
+.table-shell {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  overflow: clip; /* clips the corners without trapping the sticky header */
+}
+
+.sessions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.sessions th {
+  position: sticky;
+  top: 52px;
+  z-index: 1;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sessions td {
+  height: 52px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+
+.sessions tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sessions .num {
+  text-align: right;
+}
+
+.sessions tbody tr {
+  position: relative;
+}
+
+.sessions tbody tr:not(.row--skeleton):hover {
+  background: var(--surface-2);
+}
+
+.legend {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: var(--space-2);
+  font-size: var(--step--2);
+  font-weight: 500;
+}
+
+.cell-candidate {
+  min-width: 11rem;
+}
+
+.cell-candidate a {
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--step-0);
+  text-decoration: none;
+}
+
+/* The whole row opens the session; the link stays the single focus target. */
+.cell-candidate a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cell-candidate a:focus-visible {
+  outline: none;
+}
+
+.cell-candidate a:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.sub {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+
+.status--live {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.status__pulse {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.status__pulse::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--accent);
+  opacity: 0;
+  animation: pulse 1.8s var(--ease-out) infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.status--ended {
+  color: var(--text-muted);
+}
+
+.events {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.events__total {
+  min-width: 2ch;
+  font-weight: 600;
+  text-align: right;
+}
+
+.events .sev {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--step--1);
+}
+
+.events__none {
+  color: var(--text-muted);
+}
+
+/* Integrity bar: track 0-100, fill = score, ticks at 70 and 90. */
+.integrity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.integrity__score {
+  min-width: 3ch;
+  font-size: var(--step-1);
+  font-weight: 600;
+  text-align: right;
+}
+
+.integrity__bar {
+  position: relative;
+  width: 104px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.integrity__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 1px;
+  background: var(--text);
+  transition: width 300ms var(--ease-out);
+}
+
+.integrity__bar::before,
+.integrity__bar::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--text-muted);
+}
+
+.integrity__bar::before {
+  left: 70%;
+}
+
+.integrity__bar::after {
+  left: 90%;
+}
+
+.verdict-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.override-mark {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+/* A row that just changed over the live feed glows once. */
+.row--updated td {
+  animation: row-flash 1.6s var(--ease-out);
+}
+
+@keyframes row-flash {
+  from {
+    background: var(--accent-soft);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+.row--skeleton td .skeleton {
+  height: 10px;
+}
+
+.sk-name {
+  width: 9rem;
+}
+
+.sk-id {
+  width: 5rem;
+  margin-top: 6px;
+}
+
+.sk-mid {
+  width: 7rem;
+}
+
+.sk-short {
+  width: 3.5rem;
+}
+
+.sk-bar {
+  width: 8rem;
+}
+
+/* ------------------------------------------------------------------ states */
+
+.state {
+  max-width: 44rem;
+  padding: var(--space-7) var(--space-6);
+}
+
+.state h2 {
+  font-size: var(--step-1);
+}
+
+.state p {
+  margin-top: var(--space-2);
+  max-width: 36rem;
+}
+
+.state .button {
+  margin-top: var(--space-4);
+}
+
+.exam-links {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.exam-links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+
+.exam-links__name {
+  font-weight: 600;
+}
+
+.exam-links code {
+  color: var(--accent);
+  font-size: var(--step--1);
+  word-break: break-all;
+}
+
+.exam-links .button {
+  margin: 0 0 0 auto;
+}
+
+/* ------------------------------------------------------------------ login */
+
+.login {
+  display: grid;
+  place-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--space-5);
+}
+
+.login__panel {
+  width: min(100%, 24rem);
+}
+
+.login h1 {
+  margin-top: var(--space-6);
+  font-size: var(--step-3);
+  letter-spacing: -0.02em;
+}
+
+.login__form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.login__form .button {
+  margin-top: var(--space-2);
+}
+
+.alert--error {
+  margin-top: var(--space-4);
+  border-color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ narrow screens */
+
+@media (max-width: 1080px) {
+  .col-opt {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-bar {
+    gap: var(--space-4);
+    padding: 0 var(--space-4);
+  }
+
+  .admin-user,
+  .admin-nav,
+  .admin-brand__area {
+    display: none;
+  }
+
+  .admin-main {
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .table-shell {
+    overflow-x: auto;
+  }
+
+  .sessions th {
+    top: 0;
+  }
+
+  .sessions {
+    min-width: 620px;
+  }
+
+  .input--small {
+    width: 100%;
+  }
+
+  .search {
+    flex: 1 1 12rem;
+  }
+}

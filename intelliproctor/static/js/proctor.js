@@ -45,6 +45,8 @@ export class Proctor {
 
   /** Load all models. onProgress(part, fraction) with part in face | objects. */
   async load(onProgress = () => {}) {
+    this.face?.close();
+    this.objects?.close();
     const objects = createObjectDetector(this.det, { onProgress: (f) => onProgress("objects", f) });
     const [face, backend] = await Promise.all([
       createFaceDetector({ onProgress: (f) => onProgress("face", f) }),
@@ -53,8 +55,16 @@ export class Proctor {
     this.face = face;
     this.objects = objects;
     this.backends = { face: face.delegate, objects: backend };
-    if (this.stream?.getAudioTracks().length) this.audio = createAudioMonitor(this.stream, this.det);
+    this.startAudio();
     return this.backends;
+  }
+
+  /** Start microphone analysis once a stream with an audio track is attached. */
+  startAudio() {
+    if (!this.audio && this.stream?.getAudioTracks().length) {
+      this.audio = createAudioMonitor(this.stream, this.det);
+    }
+    return this.audio;
   }
 
   /** One face measurement of the current frame (used by the system check too). */

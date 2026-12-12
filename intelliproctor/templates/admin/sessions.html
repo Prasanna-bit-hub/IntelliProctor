@@ -1,9 +1,92 @@
-{% extends "base.html" %}
-{% block title %}Sessions · IntelliProctor admin{% endblock %}
-{% block head %}<meta name="csrf-token" content="{{ csrf_token() }}">{% endblock %}
-{% block body %}
-<main>
-  <h1>Sessions</h1>
-  <form method="post" action="{{ url_for('admin.logout') }}">{{ logout_form.csrf_token }}<button type="submit">Sign out</button></form>
-</main>
+{% extends "admin/_layout.html" %}
+{% set active = 'sessions' %}
+{% block title %}Sessions – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<script type="module" src="{{ url_for('static', filename='js/admin/sessions.js') }}"></script>
+{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div>
+    <h1>Sessions</h1>
+    <p class="page-head__sub" id="summary">Loading sessions…</p>
+  </div>
+  <div class="toolbar">
+    <div class="segmented" role="group" aria-label="Show sessions" id="filters">
+      <button type="button" data-filter="all" aria-pressed="true">All <span class="mono" data-count="all"></span></button>
+      <button type="button" data-filter="live" aria-pressed="false">Live <span class="mono" data-count="live"></span></button>
+      <button type="button" data-filter="FLAGGED" aria-pressed="false">Flagged <span class="mono" data-count="FLAGGED"></span></button>
+      <button type="button" data-filter="REVIEW" aria-pressed="false">Review <span class="mono" data-count="REVIEW"></span></button>
+      <button type="button" data-filter="CLEAN" aria-pressed="false">Clean <span class="mono" data-count="CLEAN"></span></button>
+    </div>
+    <label class="search">
+      <span class="visually-hidden">Search by name, candidate ID or exam</span>
+      <input class="input input--small" type="search" id="search" placeholder="Search name, ID or exam" autocomplete="off" spellcheck="false">
+    </label>
+  </div>
+</div>
+
+<div class="table-shell">
+  <table class="sessions" id="sessions-table" aria-describedby="summary">
+    <caption class="visually-hidden">Exam sessions, newest first</caption>
+    <thead>
+      <tr>
+        <th scope="col">Candidate</th>
+        <th scope="col" class="col-opt">Exam</th>
+        <th scope="col">Started</th>
+        <th scope="col" class="num col-opt">Length</th>
+        <th scope="col">Status</th>
+        <th scope="col">
+          Events
+          <span class="legend" aria-hidden="true"><span class="sev sev--high">high</span> <span class="sev sev--medium">med</span> <span class="sev sev--low">low</span></span>
+        </th>
+        <th scope="col">Integrity</th>
+        <th scope="col">Verdict</th>
+      </tr>
+    </thead>
+    <tbody id="rows">
+      {% for _ in range(6) %}
+      <tr class="row--skeleton" aria-hidden="true">
+        <td><span class="skeleton sk-name"></span><span class="skeleton sk-id"></span></td>
+        <td class="col-opt"><span class="skeleton sk-mid"></span></td>
+        <td><span class="skeleton sk-short"></span></td>
+        <td class="col-opt"><span class="skeleton sk-short"></span></td>
+        <td><span class="skeleton sk-short"></span></td>
+        <td><span class="skeleton sk-mid"></span></td>
+        <td><span class="skeleton sk-bar"></span></td>
+        <td><span class="skeleton sk-short"></span></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="state" id="state-empty" hidden>
+    <h2>No sessions yet: share the exam link</h2>
+    <p class="muted">Candidates start a session when they open the link and check in. They appear here the moment they do.</p>
+    {% if exam_links %}
+    <ul class="exam-links">
+      {% for link in exam_links %}
+      <li>
+        <span class="exam-links__name">{{ link.name }}</span>
+        <code class="mono" id="exam-link-{{ loop.index }}">{{ link.url }}</code>
+        <button class="button button--quiet button--small" type="button" data-copy="exam-link-{{ loop.index }}">Copy link</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No exams are configured. Set <code class="mono">EXAM_CODES</code> in the server’s environment, for example <code class="mono">MATH-101=Algebra midterm:45</code>.</p>
+    {% endif %}
+  </div>
+
+  <div class="state" id="state-nomatch" hidden>
+    <h2>No sessions match</h2>
+    <p class="muted">Try another filter, or clear the search.</p>
+    <button class="button button--quiet button--small" type="button" id="clear-filters">Show all sessions</button>
+  </div>
+
+  <div class="state" id="state-error" role="alert" hidden>
+    <h2>Sessions didn’t load</h2>
+    <p class="muted" id="error-detail">The server didn’t respond.</p>
+    <button class="button button--small" type="button" id="retry">Try again</button>
+  </div>
+</div>
 {% endblock %}

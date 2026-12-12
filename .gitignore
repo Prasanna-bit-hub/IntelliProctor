@@ -26,3 +26,5 @@ node_modules/
 
 # Local Claude Code preview config (machine-specific paths)
 .claude/
+.playwright-mcp/
+docs/screenshots/checkpoint-b/

@@ -1,7 +1,203 @@
 {% extends "base.html" %}
+{% block title %}Exam check-in – IntelliProctor{% endblock %}
+{% block body_class %}theme-candidate{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/candidate.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/candidate/main.js') }}"></script>
+{% endblock %}
 {% block body %}
-<main>
-  <h1>IntelliProctor</h1>
-  <p>The candidate flow is being rebuilt.</p>
+<header class="topbar">
+  <a class="brand" href="{{ url_for('pages.index') }}">
+    <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="28" height="28">
+    <span>IntelliProctor</span>
+  </a>
+  <nav aria-label="Check-in progress">
+    <ol class="steps" id="steps">
+      <li data-step="details" aria-current="step"><span class="steps__n">1</span><span class="steps__label">Your details</span></li>
+      <li data-step="check"><span class="steps__n">2</span><span class="steps__label">Setup check</span></li>
+      <li data-step="calibrate"><span class="steps__n">3</span><span class="steps__label">Calibrate</span></li>
+      <li data-step="exam"><span class="steps__n">4</span><span class="steps__label">Exam</span></li>
+    </ol>
+    <p class="steps-compact" id="steps-compact">Step 1 of 4: Your details</p>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- 1. Details and consent -->
+  <section class="step step--details" id="step-details" data-step="details" aria-labelledby="details-title">
+    <div class="details">
+      <div class="details__form">
+        <h1 id="details-title" class="display" tabindex="-1">Let’s check you in.</h1>
+        <p class="lede">This exam is proctored in your browser. First we’ll check your camera,
+          microphone and lighting, which takes about a minute.</p>
+
+        <form id="details-form" class="form" novalidate>
+          <div class="field">
+            <label for="candidate-name">Full name</label>
+            <input class="input" id="candidate-name" name="candidate_name" autocomplete="name"
+                   maxlength="120" required aria-describedby="candidate-name-error">
+            <p class="field-error" id="candidate-name-error"></p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="candidate-id">Candidate ID</label>
+              <input class="input" id="candidate-id" name="candidate_id" autocomplete="off"
+                     maxlength="64" required spellcheck="false"
+                     aria-describedby="candidate-id-hint candidate-id-error">
+              <p class="hint" id="candidate-id-hint">As printed on your exam invitation</p>
+              <p class="field-error" id="candidate-id-error"></p>
+            </div>
+            <div class="field">
+              <label for="exam-code">Exam code</label>
+              <input class="input mono" id="exam-code" name="exam_code" autocomplete="off"
+                     maxlength="32" required spellcheck="false" autocapitalize="characters"
+                     value="{{ exam_code }}" aria-describedby="exam-code-error">
+              <p class="field-error" id="exam-code-error"></p>
+            </div>
+          </div>
+
+          <label class="checkbox consent">
+            <input type="checkbox" id="consent" name="consent" required aria-describedby="consent-error notice-title">
+            <span>I’ve read what’s monitored and kept, and I agree to be proctored during this exam.</span>
+          </label>
+          <p class="field-error" id="consent-error"></p>
+
+          <p class="alert" id="details-error" role="alert"></p>
+          <button class="button button--wide" type="submit" id="details-submit">Continue to setup check</button>
+        </form>
+      </div>
+
+      <aside class="notice" aria-labelledby="notice-title">
+        <h2 id="notice-title">What’s monitored, and what’s kept</h2>
+        <dl class="ledger">
+          <div>
+            <dt>Watched on this device</dt>
+            <dd>Whether your face is in view and where you’re looking, other people or a phone in
+              the frame, talking, and leaving the exam tab or fullscreen.</dd>
+          </div>
+          <div>
+            <dt>Saved</dt>
+            <dd>The time and length of each of those moments, usually with one still photo from
+              your camera.</dd>
+          </div>
+          <div>
+            <dt>Never saved</dt>
+            <dd>Video or sound. The microphone only measures whether someone is speaking.</dd>
+          </div>
+          <div>
+            <dt>Why</dt>
+            <dd>So your exam’s reviewers can see what happened. The flags help them review;
+              they don’t decide the outcome on their own.</dd>
+          </div>
+          <div>
+            <dt>How long</dt>
+            <dd>Photos are deleted after {{ retention_days }} days.</dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
+  </section>
+
+  <!-- 2. System check -->
+  <section class="step step--check" id="step-check" data-step="check" aria-labelledby="check-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="viewfinder" data-guide="idle">
+        <video id="camera" class="viewfinder__video" playsinline muted></video>
+        <svg class="viewfinder__guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="200" cy="142" rx="74" ry="98"></ellipse>
+        </svg>
+        <div class="viewfinder__empty" id="viewfinder-empty">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Starting your camera</span>
+        </div>
+        <figcaption class="viewfinder__caption" id="guide-caption">Your camera preview appears here.</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="check-title" tabindex="-1">Check your setup</h1>
+        <p class="lede lede--small">Everything here runs on your device. Fix anything marked
+          with a cross, and the button unlocks.</p>
+
+        <ul class="checklist" id="checklist">
+          <li class="check-item" data-check="browser" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Browser <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="camera" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Camera <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting for permission…</p>
+              <button class="button button--quiet button--small" type="button" data-retry hidden>Try again</button>
+            </div>
+          </li>
+          <li class="check-item" data-check="microphone" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Microphone <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting for permission…</p>
+              <div class="meter" aria-hidden="true"><span class="meter__fill" id="mic-meter"></span></div>
+            </div>
+          </li>
+          <li class="check-item" data-check="lighting" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Lighting <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Needs your camera.</p>
+              <div class="meter meter--band" aria-hidden="true">
+                <span class="meter__band" id="light-band"></span>
+                <span class="meter__pin" id="light-pin"></span>
+              </div>
+            </div>
+          </li>
+          <li class="check-item" data-check="models" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Detection models <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting to download…</p>
+              <div class="progress" role="progressbar" aria-label="Detection models downloaded"
+                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="models-progress">
+                <span class="progress__fill"></span>
+              </div>
+              <button class="button button--quiet button--small" type="button" data-retry hidden>Try again</button>
+            </div>
+          </li>
+          <li class="check-item" data-check="face" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Face in the frame <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Needs your camera and the models.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="fullscreen" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Fullscreen <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+        </ul>
+
+        <div class="check__actions">
+          <p class="check__summary" id="check-summary" aria-live="polite">0 of 7 checks done</p>
+          <button class="button button--wide" type="button" id="check-continue" disabled>Enter fullscreen and continue</button>
+          <p class="alert" id="check-error" role="alert"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Calibration (built after Checkpoint B) -->
+  <section class="step step--calibrate" id="step-calibrate" data-step="calibrate" aria-labelledby="calibrate-title" hidden>
+    <h1 id="calibrate-title" tabindex="-1">Look at the dot</h1>
+  </section>
+
+  <!-- 4. Exam (built after Checkpoint B) -->
+  <section class="step step--exam" id="step-exam" data-step="exam" aria-labelledby="exam-title" hidden>
+    <h1 id="exam-title" tabindex="-1">Exam</h1>
+  </section>
 </main>
 {% endblock %}

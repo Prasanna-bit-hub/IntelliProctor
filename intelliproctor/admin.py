@@ -132,7 +132,12 @@ def index():
 @bp.get("/sessions")
 @login_required
 def sessions_page():
-    return render_template("admin/sessions.html", logout_form=LogoutForm())
+    origin = current_app.config["APP_ORIGIN"] or request.host_url.rstrip("/")
+    exam_links = [
+        {"name": exam["name"], "code": code, "url": f"{origin}/?code={code}"}
+        for code, exam in current_app.config["EXAMS"].items()
+    ]
+    return render_template("admin/sessions.html", logout_form=LogoutForm(), exam_links=exam_links)
 
 
 @bp.get("/sessions/<session_id>")

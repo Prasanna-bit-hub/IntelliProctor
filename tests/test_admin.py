@@ -73,9 +73,10 @@ def test_sessions_list_shows_live_score_and_counts(admin_client, client, candida
     row = data["sessions"][0]
     assert row["id"] == session_id
     assert row["integrity_score"] == 88 and row["verdict"] == "REVIEW"
-    assert row["event_count"] == 1 and row["high_count"] == 1
+    assert row["event_count"] == 1
+    assert row["severity_counts"] == {"high": 1, "medium": 0, "low": 0}
     assert row["phase"] == "exam"
-    assert data["counts"] == {"REVIEW": 1}
+    assert data["counts"] == {"CLEAN": 0, "REVIEW": 1, "FLAGGED": 0, "live": 1, "all": 1}
     assert admin_client.get("/admin/api/sessions?verdict=CLEAN").get_json()["sessions"] == []
 
 

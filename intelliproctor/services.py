@@ -12,7 +12,7 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 
 from .extensions import db, socketio
-from .models import Event, ExamSession, iso, utcnow
+from .models import VERDICTS, Event, ExamSession, iso, utcnow
 from .rules import load_rules
 from .scoring import ScoreResult, compute_score
 from .storage import StorageError
@@ -74,7 +74,10 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,
         "event_count": len(session.events),
-        "high_count": sum(1 for e in session.events if e.severity == "high"),
+        "severity_counts": {
+            level: sum(1 for e in session.events if e.severity == level)
+            for level in ("high", "medium", "low")
+        },
     }
 
 
@@ -179,10 +182,17 @@ def cleanup_snapshots(days: int | None = None, dry_run: bool = False) -> int:
 
 
 def session_counts() -> dict:
+    """Totals for the filter bar: every verdict (zero-filled), live sessions and all."""
     rows = db.session.execute(
         select(ExamSession.final_verdict, func.count()).group_by(ExamSession.final_verdict)
     ).all()
-    return {verdict: count for verdict, count in rows}
+    counts = dict.fromkeys(VERDICTS, 0)
+    counts.update({verdict: n for verdict, n in rows if verdict in counts})
+    counts["live"] = db.session.scalar(
+        select(func.count()).select_from(ExamSession).where(ExamSession.status == "live")
+    ) or 0
+    counts["all"] = db.session.scalar(select(func.count()).select_from(ExamSession)) or 0
+    return counts
 
 
 # --------------------------------------------------------------------------- snapshots
