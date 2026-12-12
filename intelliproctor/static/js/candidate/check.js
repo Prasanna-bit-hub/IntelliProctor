@@ -139,6 +139,7 @@ export function createSystemCheck({ rules, onReady }) {
     }
     $("#viewfinder-empty").hidden = true;
     viewfinder.dataset.guide = "adjust";
+    setText(caption, "Getting ready to check your position");
     const settings = stream.getVideoTracks()[0]?.getSettings() || {};
     const size = settings.width ? ` (${settings.width}×${settings.height})` : "";
     set("camera", "pass", `Working${size}.`);
@@ -209,7 +210,7 @@ export function createSystemCheck({ rules, onReady }) {
       bar.setAttribute("aria-valuenow", String(pct));
       fill.style.width = `${pct}%`;
       setText(items.models.querySelector("[data-detail]"), pct >= 100
-        ? "Downloaded. Starting them up…"
+        ? "Downloaded. Starting up, which can take up to 20 seconds."
         : `Downloading, ${pct}%. This only happens once.`);
     };
     set("models", "running", "Downloading…");
@@ -265,12 +266,24 @@ export function createSystemCheck({ rules, onReady }) {
   continueBtn.addEventListener("click", async () => {
     if (done) return;
     continueBtn.disabled = true;
-    await proctor.audio?.resume().catch(() => {});
+    proctor.audio?.resume().catch(() => {}); // the click is the user gesture audio needs
     await enterFullscreen(); // the exam continues if the browser refuses; we just won't expect it
     done = true;
     for (const t of timers) clearInterval(t);
-    onReady({ proctor, stream });
+    onReady({ proctor, stream, checks: summary() });
   });
+
+  /** What the reviewer sees about this device, stored with the session. */
+  function summary() {
+    const settings = stream.getVideoTracks()[0]?.getSettings() || {};
+    return {
+      browser: browserName(),
+      camera: settings.width ? `${settings.width}x${settings.height}` : "unknown",
+      brightness: Math.round(proctor.brightness() ?? 0),
+      fullscreen: Boolean(document.fullscreenElement),
+      engine: proctor.backends,
+    };
+  }
 
   return {
     start() {

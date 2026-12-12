@@ -176,6 +176,7 @@ def start_exam(session_id: str):
         "started_at": iso(session.started_at),
         "ends_at": iso(ends_at),
         "duration_min": session.duration_min,
+        "server_now": iso(utcnow()),
     })
 
 

@@ -35,7 +35,7 @@ export function createAudioMonitor(stream, det) {
     sample,
     /** Measure the room's background level (median RMS) for `ms`. */
     async calibrate(ms = 2000) {
-      await this.resume();
+      this.resume().catch(() => {}); // never wait: resume() stays pending without a user gesture
       const levels = [];
       const end = performance.now() + ms;
       while (performance.now() < end) {

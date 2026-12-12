@@ -5,7 +5,7 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
-from flask import Blueprint, abort, render_template, send_file
+from flask import Blueprint, abort, current_app, render_template, send_file
 
 bp = Blueprint("dev", __name__, url_prefix="/dev")
 SAMPLES = {"zidane.jpg", "bus.jpg"}
@@ -22,6 +22,17 @@ def _sample_dir() -> Path | None:
 def detectors():
     """Runs FaceLandmarker and the YOLO worker on sample photos (no camera needed)."""
     return render_template("dev/detectors.html")
+
+
+@bp.get("/exam")
+def exam():
+    """The real candidate page with a simulated camera, microphone and fullscreen."""
+    return render_template(
+        "candidate/index.html",
+        exam_code=next(iter(current_app.config["EXAMS"]), ""),
+        retention_days=current_app.config["RETENTION_DAYS"],
+        fake_camera=True,
+    )
 
 
 @bp.get("/sample/<name>")

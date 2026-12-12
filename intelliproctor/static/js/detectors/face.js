@@ -1,7 +1,7 @@
 // Face, head pose, gaze and jaw signals with MediaPipe FaceLandmarker (runs on the main thread,
 // GPU delegate when available, CPU otherwise).
 import "../lib/quiet-mediapipe.js";
-import { FACE_MODEL_URL, MEDIAPIPE_BUNDLE_URL, MEDIAPIPE_WASM_BASE } from "../lib/config.js";
+import { FACE_MODEL_URL, MEDIAPIPE_BUNDLE_URL, MEDIAPIPE_WASM, MEDIAPIPE_WASM_BASE } from "../lib/config.js";
 import { fetchWithProgress, prefetch } from "../lib/net.js";
 import { blendshapeMap, faceBox, gazeFromBlendshapes, poseFromMatrix } from "../engine/signals.js";
 
@@ -18,7 +18,7 @@ export async function createFaceDetector({ onProgress = () => {} } = {}) {
     import(/* webpackIgnore: true */ MEDIAPIPE_BUNDLE_URL),
     fetchWithProgress(FACE_MODEL_URL, (f) => { modelPart = f; report(); }),
     // Warm the HTTP cache so the library's own fetch of the 15 MB runtime is instant.
-    prefetch(`${MEDIAPIPE_WASM_BASE}/vision_wasm_internal.wasm`, (f) => { wasmPart = f; report(); })
+    prefetch(MEDIAPIPE_WASM, (f) => { wasmPart = f; report(); })
       .catch(() => { wasmPart = 1; }),
   ]);
   const fileset = await vision.FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_BASE);

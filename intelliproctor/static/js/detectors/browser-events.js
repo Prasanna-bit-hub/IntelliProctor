@@ -76,12 +76,10 @@ export function createBrowserWatcher(det, { onState = () => {}, onInstant = () =
 export const fullscreenSupported = () =>
   Boolean(document.fullscreenEnabled && document.documentElement.requestFullscreen);
 
-export async function enterFullscreen() {
+/** Ask for fullscreen. Some embedded browsers never answer, so give up waiting after 3 s. */
+export async function enterFullscreen(timeoutMs = 3000) {
   if (!fullscreenSupported()) return false;
-  try {
-    await document.documentElement.requestFullscreen({ navigationUI: "hide" });
-    return true;
-  } catch {
-    return false;
-  }
+  const request = document.documentElement.requestFullscreen({ navigationUI: "hide" }).catch(() => {});
+  await Promise.race([request, new Promise((resolve) => setTimeout(resolve, timeoutMs))]);
+  return Boolean(document.fullscreenElement);
 }

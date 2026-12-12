@@ -1,10 +1,13 @@
 // Small networking helpers shared by the candidate pages.
 
-/** Fetch a binary asset, reporting progress as a 0..1 fraction (null when size unknown). */
-export async function fetchWithProgress(url, onProgress = () => {}, init = {}) {
+/**
+ * Fetch a binary asset, reporting progress as a 0..1 fraction. Pass `bytes` (the unpacked size)
+ * for files served compressed: the stream yields unpacked bytes but Content-Length is packed.
+ */
+export async function fetchWithProgress(url, onProgress = () => {}, { bytes = 0, ...init } = {}) {
   const resp = await fetch(url, init);
   if (!resp.ok) throw new Error(`Couldn't download ${url} (${resp.status})`);
-  const total = Number(resp.headers.get("Content-Length")) || 0;
+  const total = bytes || Number(resp.headers.get("Content-Length")) || 0;
   if (!resp.body || !total) {
     const buf = new Uint8Array(await resp.arrayBuffer());
     onProgress(1);
@@ -31,8 +34,8 @@ export async function fetchWithProgress(url, onProgress = () => {}, init = {}) {
 }
 
 /** Warm the HTTP cache for a file a library will fetch itself, with progress. */
-export async function prefetch(url, onProgress) {
-  await fetchWithProgress(url, onProgress, { mode: "cors", credentials: "omit" });
+export async function prefetch({ url, bytes }, onProgress) {
+  await fetchWithProgress(url, onProgress, { bytes, credentials: "same-origin" });
 }
 
 export function uuid() {

@@ -3,7 +3,8 @@
 {% block body_class %}theme-candidate{% endblock %}
 {% block head %}
 <link rel="stylesheet" href="{{ url_for('static', filename='css/candidate.css') }}">
-<script type="module" src="{{ url_for('static', filename='js/candidate/main.js') }}"></script>
+{% if fake_camera %}<script type="module" src="{{ url_for('static', filename='js/dev/fake-camera.js') }}"></script>
+{% endif %}<script type="module" src="{{ url_for('static', filename='js/candidate/main.js') }}"></script>
 {% endblock %}
 {% block body %}
 <header class="topbar">
@@ -190,14 +191,87 @@
     </div>
   </section>
 
-  <!-- 3. Calibration (built after Checkpoint B) -->
+  <!-- 3. Calibration -->
   <section class="step step--calibrate" id="step-calibrate" data-step="calibrate" aria-labelledby="calibrate-title" hidden>
-    <h1 id="calibrate-title" tabindex="-1">Look at the dot</h1>
+    <div class="calibrate">
+      <div class="calibrate__target" id="calibrate-target" data-state="idle" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+          <circle class="calibrate__track" cx="60" cy="60" r="46"></circle>
+          <circle class="calibrate__ring" id="calibrate-ring" cx="60" cy="60" r="46"></circle>
+          <circle class="calibrate__dot" cx="60" cy="60" r="9"></circle>
+        </svg>
+      </div>
+      <div aria-live="polite">
+        <h1 id="calibrate-title" tabindex="-1">Get comfortable, then look at the dot</h1>
+        <p class="lede" id="calibrate-text">Sit the way you’ll sit during the exam. We’ll take three
+          seconds to learn your normal position, so small movements aren’t flagged.</p>
+      </div>
+      <p class="alert" id="calibrate-error" role="alert"></p>
+      <button class="button" type="button" id="calibrate-begin">I’m looking at the dot</button>
+      <button class="button" type="button" id="calibrate-start" hidden>Start exam</button>
+      <video class="calibrate__video" id="calibrate-video" playsinline muted aria-hidden="true"></video>
+    </div>
   </section>
 
-  <!-- 4. Exam (built after Checkpoint B) -->
-  <section class="step step--exam" id="step-exam" data-step="exam" aria-labelledby="exam-title" hidden>
-    <h1 id="exam-title" tabindex="-1">Exam</h1>
+  <!-- 4. Exam -->
+  <section class="step step--exam" id="step-exam" data-step="exam" aria-labelledby="exam-name" hidden>
+    <div class="exam-bar">
+      <div class="exam-bar__who">
+        <h1 id="exam-name" tabindex="-1">Exam</h1>
+        <p class="muted" id="exam-candidate"></p>
+      </div>
+      <p class="timer" id="timer" role="timer"><span class="timer__value mono" id="time-left">--:--</span> <span class="timer__label">left</span></p>
+      <button class="button button--quiet" type="button" id="exam-submit">Submit exam</button>
+    </div>
+    <p class="visually-hidden" id="exam-announce" aria-live="polite"></p>
+
+    <div class="submitting" id="submitting" role="status" hidden>
+      <p id="submitting-text">Submitting your answers…</p>
+      <button class="button" type="button" id="submit-retry" hidden>Submit again</button>
+    </div>
+
+    <div class="exam" id="exam-body">
+      <div class="question">
+        <p class="muted" id="question-count">Question 1 of 5</p>
+        <h2 class="question__text" id="question-text" tabindex="-1"></h2>
+        <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
+        <div class="question__nav">
+          <button class="button button--quiet" type="button" id="question-prev">Previous</button>
+          <button class="button" type="button" id="question-next">Next question</button>
+        </div>
+      </div>
+      <aside class="exam__side" aria-label="Your camera and answer sheet">
+        <figure class="selfview">
+          <video id="selfview" playsinline muted aria-label="Your camera"></video>
+          <figcaption class="muted">Your camera is on</figcaption>
+        </figure>
+        <div class="sheet">
+          <h2>Answer sheet</h2>
+          <ol class="sheet__rows" id="sheet"></ol>
+          <p class="muted" id="sheet-summary"></p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+    <dialog class="dialog" id="submit-dialog" aria-labelledby="submit-dialog-title">
+      <h2 id="submit-dialog-title">Submit your exam?</h2>
+      <p id="submit-dialog-text"></p>
+      <div class="dialog__actions">
+        <button class="button button--quiet" type="button" id="submit-cancel">Keep working</button>
+        <button class="button" type="button" id="submit-confirm">Submit exam</button>
+      </div>
+    </dialog>
+  </section>
+
+  <!-- Finished: no score is ever shown to the candidate -->
+  <section class="step step--done" id="step-done" data-step="done" aria-labelledby="done-title" hidden>
+    <h1 id="done-title" class="display" tabindex="-1">That’s it, you’re done.</h1>
+    <p class="lede" id="done-text"></p>
+    <p class="done__note">Your camera and microphone are off and monitoring has stopped.
+      You can close this tab.</p>
   </section>
 </main>
+<noscript><p class="noscript">This exam needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
 {% endblock %}

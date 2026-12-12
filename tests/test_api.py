@@ -303,3 +303,13 @@ def test_models_and_vendor_files_get_long_cache_headers(client):
     vendor = client.get("/static/vendor/chart.js@4.6.3/chart.umd.min.js")
     assert "immutable" in vendor.headers["Cache-Control"]
     vendor.close()
+
+
+def test_start_sends_the_server_clock_and_keeps_the_original_deadline(client):
+    """The candidate's timer counts on the server's clock, and a refresh can't extend it."""
+    session_id, headers = new_candidate(client)
+    first = start_exam(client, session_id, headers)
+    again = start_exam(client, session_id, headers)
+    assert first["server_now"].endswith("Z")
+    assert first["started_at"] <= first["server_now"] < first["ends_at"]
+    assert again["ends_at"] == first["ends_at"]

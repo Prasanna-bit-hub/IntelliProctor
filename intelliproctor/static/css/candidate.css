@@ -317,8 +317,10 @@
   text-overflow: ellipsis;
 }
 
-.step--check {
-  margin-top: calc(var(--space-7) * -0.5);
+@media (min-width: 901px) {
+  .step--check {
+    margin-top: calc(var(--space-7) * -0.5);
+  }
 }
 
 .check__panel h1 {
@@ -493,5 +495,425 @@
 @media (max-width: 520px) {
   .check__actions {
     justify-items: stretch;
+  }
+}
+
+/* ------------------------------------------------------------------ 3. calibration */
+
+.calibrate {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-5);
+  max-width: 38rem;
+  margin: 0 auto;
+  padding-top: var(--space-5);
+  text-align: center;
+}
+
+.calibrate h1 {
+  font-size: var(--step-4);
+  letter-spacing: -0.02em;
+}
+
+.calibrate circle {
+  fill: none;
+  stroke-width: 3;
+}
+
+.calibrate__track {
+  stroke: var(--line);
+}
+
+.calibrate__ring {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dashoffset 120ms linear;
+}
+
+.calibrate .calibrate__dot {
+  fill: var(--accent);
+}
+
+/* Detection reads this element; it must stay rendered, so it is tiny rather than hidden. */
+.calibrate__video {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------ 4. exam */
+
+[data-step="exam"] .topbar {
+  display: none;
+}
+
+.exam-bar {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  margin-top: calc(var(--space-7) * -1);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.exam-bar__who {
+  min-width: 0;
+  margin-right: auto;
+}
+
+.exam-bar h1 {
+  overflow: hidden;
+  font-size: var(--step-1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.exam-bar .button {
+  flex: none;
+  white-space: nowrap;
+}
+
+.exam-bar__who p {
+  overflow: hidden;
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.timer {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+
+.timer__value {
+  color: var(--text);
+  font-size: var(--step-2);
+  font-weight: 500;
+}
+
+.timer[data-low] .timer__value {
+  font-weight: 700;
+}
+
+.exam {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 15rem;
+  gap: var(--space-8);
+  align-items: start;
+  margin-top: var(--space-7);
+}
+
+.exam[inert] {
+  opacity: 0.45;
+}
+
+.question__text {
+  max-width: 34rem;
+  margin-top: var(--space-2);
+  font-size: var(--step-3);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.question__text:focus {
+  outline: none;
+}
+
+.options {
+  display: grid;
+  max-width: 38rem;
+  margin-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.option {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: var(--space-4);
+  align-items: center;
+  min-height: 60px;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+  cursor: pointer;
+}
+
+.option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.bubble {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--text-muted);
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out);
+}
+
+.option:hover .bubble {
+  border-color: var(--accent);
+}
+
+.option input:checked + .bubble,
+.bubble[data-inked] {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.option input:checked ~ .option__text {
+  font-weight: 600;
+}
+
+.option:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+.question__nav {
+  display: flex;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.exam__side {
+  display: grid;
+  gap: var(--space-6);
+}
+
+.selfview video {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: var(--radius-m);
+  background: #2a2c31;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.selfview figcaption,
+.sheet p {
+  margin-top: var(--space-2);
+  font-size: var(--step--1);
+}
+
+.sheet h2 {
+  font-size: var(--step-0);
+}
+
+.sheet__rows {
+  display: grid;
+  margin: var(--space-2) calc(var(--space-2) * -1) 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  cursor: pointer;
+}
+
+.sheet__row:hover,
+.sheet__row[aria-current] {
+  background: var(--surface-2);
+}
+
+.sheet__n {
+  width: 1.5rem;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  text-align: left;
+}
+
+.bubble--s {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: var(--step--2);
+}
+
+.submitting {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.submitting p {
+  flex: 1 1 20rem;
+}
+
+/* Notices sit low and quiet; nothing flashes and nothing turns red. */
+.toasts {
+  position: fixed;
+  left: 50%;
+  bottom: var(--space-5);
+  z-index: 20;
+  display: grid;
+  gap: var(--space-2);
+  width: min(34rem, 100% - 2rem);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.toast {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-m);
+  background: var(--text);
+  color: var(--bg);
+  font-weight: 500;
+  pointer-events: auto;
+  animation: toast-in 240ms var(--ease-out);
+}
+
+.toast .button {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.toast .button:hover {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.toast[data-leaving] {
+  opacity: 0;
+  transition: opacity 200ms linear;
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+.dialog {
+  width: min(28rem, 100% - 2rem);
+  padding: var(--space-6);
+  border: 0;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(35 37 42 / 0.45);
+}
+
+.dialog h2 {
+  font-size: var(--step-2);
+}
+
+.dialog p {
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* ------------------------------------------------------------------ done */
+
+.step--done {
+  max-width: 40rem;
+  padding-top: var(--space-7);
+}
+
+.done__note {
+  margin-top: var(--space-5);
+  padding-top: var(--space-5);
+  border-top: 1px solid var(--line);
+}
+
+.noscript {
+  width: min(100% - 2.5rem, 70rem);
+  margin: 0 auto var(--space-7);
+  font-weight: 600;
+}
+
+@media (max-width: 900px) {
+  .exam {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+    margin-top: var(--space-5);
+  }
+
+  .exam__side {
+    grid-template-columns: 7rem 1fr;
+    gap: var(--space-5);
+    align-items: start;
+  }
+}
+
+@media (max-width: 520px) {
+  .exam-bar {
+    gap: var(--space-3);
+    margin-top: calc(var(--space-6) * -1);
+    padding: var(--space-3) 0;
+  }
+
+  .exam-bar .button {
+    padding: 0 var(--space-3);
+  }
+
+  .timer__label,
+  .exam-bar__who p {
+    display: none;
+  }
+
+  .question__text {
+    font-size: var(--step-2);
+  }
+
+  .question__nav .button {
+    flex: 1;
+    padding: 0 var(--space-3);
+  }
+
+  .exam__side {
+    grid-template-columns: 6rem 1fr;
+  }
+
+  .dialog__actions .button {
+    flex: 1 1 100%;
   }
 }

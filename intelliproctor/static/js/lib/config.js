@@ -12,5 +12,11 @@ export const ORT_BASE = `https://cdn.jsdelivr.net/npm/onnxruntime-web@${ORT_VERS
 export const ORT_WASM_BUNDLE_URL = `${ORT_BASE}ort.wasm.min.mjs`;
 export const ORT_WEBGPU_BUNDLE_URL = `${ORT_BASE}ort.webgpu.min.mjs`;
 
+// The runtime binaries each backend loads, with their unpacked sizes: they are served compressed,
+// so Content-Length can't be used for download progress.
+export const MEDIAPIPE_WASM = { url: `${MEDIAPIPE_WASM_BASE}/vision_wasm_internal.wasm`, bytes: 14754812 };
+export const ORT_WASM = { url: `${ORT_BASE}ort-wasm-simd-threaded.wasm`, bytes: 14848852 };
+export const ORT_WEBGPU_WASM = { url: `${ORT_BASE}ort-wasm-simd-threaded.asyncify.wasm`, bytes: 28747738 };
+
 export const FACE_MODEL_URL = "/static/models/face_landmarker.task";
 export const YOLO_MODEL_URL = "/static/models/yolov8n-320.onnx";

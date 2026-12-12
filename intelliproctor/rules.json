@@ -14,7 +14,9 @@
   },
   "calibration": {
     "duration_ms": 3000,
-    "min_samples": 15
+    "max_duration_ms": 9000,
+    "min_samples": 15,
+    "max_yaw_deg": 30
   },
   "detection": {
     "face_interval_ms": 100,

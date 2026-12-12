@@ -91,17 +91,20 @@ export class Proctor {
   /** Capture the neutral pose/gaze for `ms` and keep it as the baseline. */
   async calibrate(ms = this.rules.calibration.duration_ms, onSample = () => {}) {
     const samples = [];
-    const end = performance.now() + ms;
-    while (performance.now() < end) {
+    const { min_samples: needed, max_duration_ms: longest = ms } = this.rules.calibration;
+    const begin = performance.now();
+    const elapsed = () => performance.now() - begin;
+    // Slow machines measure fewer frames per second, so allow extra time to reach the minimum.
+    while (elapsed() < ms || (samples.length < needed && elapsed() < longest)) {
       const m = this.measureFace();
       if (m?.faces === 1 && m.pose) {
         samples.push({ yaw: m.pose.yaw, pitch: m.pose.pitch, roll: m.pose.roll,
                        gazeX: m.gaze.x, gazeY: m.gaze.y });
       }
-      onSample(samples.length, m);
+      onSample(Math.min(elapsed() / ms, samples.length / needed, 1), m);
       await sleep(this.det.face_interval_ms);
     }
-    this.baseline = computeBaseline(samples, this.rules.calibration.min_samples);
+    this.baseline = computeBaseline(samples, needed);
     return this.baseline;
   }
 
@@ -135,6 +138,14 @@ export class Proctor {
     this.engine?.flush(clock());
     window.removeEventListener("pagehide", this._onExit);
     if (this.uploader) await this.uploader.drain();
+  }
+
+  /** Switch detection to another <video> showing the same stream (each step has its own). */
+  async attachVideo(video) {
+    video.srcObject = this.stream;
+    await video.play().catch(() => {});
+    for (let i = 0; i < 40 && video.readyState < 2; i += 1) await sleep(50);
+    this.video = video;
   }
 
   close() {

@@ -5,8 +5,10 @@
 // Messages out: { type: "progress", value } | { type: "ready", backend }
 //               { type: "result", id, persons, phones, maxPersonScore, maxPhoneScore, ms }
 //               { type: "error", id?, message }
-import { ORT_BASE, ORT_WASM_BUNDLE_URL, ORT_WEBGPU_BUNDLE_URL } from "../lib/config.js";
-import { fetchWithProgress } from "../lib/net.js";
+import {
+  ORT_BASE, ORT_WASM, ORT_WASM_BUNDLE_URL, ORT_WEBGPU_BUNDLE_URL, ORT_WEBGPU_WASM,
+} from "../lib/config.js";
+import { fetchWithProgress, prefetch } from "../lib/net.js";
 import { letterbox, postprocess, toChwFloat } from "./yolo-post.js";
 
 let ort;
@@ -27,9 +29,19 @@ async function hasWebGPU() {
 async function init({ modelUrl, det: detection, preferWebGPU = true }) {
   det = detection;
   size = det.yolo_input_size || 320;
-  const model = await fetchWithProgress(modelUrl, (value) => postMessage({ type: "progress", value }));
+  const webgpu = preferWebGPU && (await hasWebGPU());
+  // Progress covers the model and the runtime binary; the runtime then loads it from HTTP cache.
+  const parts = { model: 0, runtime: 0 };
+  const report = (part) => (value) => {
+    parts[part] = value;
+    postMessage({ type: "progress", value: 0.5 * parts.model + 0.5 * parts.runtime });
+  };
+  const [model] = await Promise.all([
+    fetchWithProgress(modelUrl, report("model")),
+    prefetch(webgpu ? ORT_WEBGPU_WASM : ORT_WASM, report("runtime")).catch(() => {}),
+  ]);
 
-  const attempts = preferWebGPU && (await hasWebGPU())
+  const attempts = webgpu
     ? [[ORT_WEBGPU_BUNDLE_URL, ["webgpu", "wasm"], "webgpu"], [ORT_WASM_BUNDLE_URL, ["wasm"], "wasm"]]
     : [[ORT_WASM_BUNDLE_URL, ["wasm"], "wasm"]];
 
