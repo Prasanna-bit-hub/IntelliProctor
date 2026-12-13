@@ -201,4 +201,6 @@ The YOLO model is exported with `scripts/export_yolo.py`, which needs `requireme
 - MediaPipe is Apache 2.0. ONNX Runtime Web, Chart.js and Socket.IO are MIT.
 - Instrument Sans and JetBrains Mono are under the SIL Open Font License.
 
+What changed since version 1, bug by bug, is in [CHANGELOG.md](CHANGELOG.md).
+
 Developed by Prasanna B.
