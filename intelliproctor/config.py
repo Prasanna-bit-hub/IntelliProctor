@@ -34,6 +34,18 @@ def _int(value: str | None, default: int) -> int:
         return default
 
 
+def _float(value: str | None, default: float) -> float:
+    try:
+        return float(value) if value not in (None, "") else default
+    except ValueError:
+        return default
+
+
+# OpenCV's published cosine-similarity threshold for SFace (tuned on LFW). Webcam frames are
+# harder than LFW, so measure your own with scripts/identity_eval.py before tightening it.
+DEFAULT_IDENTITY_THRESHOLD = 0.363
+
+
 def normalize_database_url(url: str) -> str:
     """Point postgres URLs (as Supabase/Render print them) at the psycopg 3 driver."""
     if url.startswith("postgres://"):
@@ -45,7 +57,8 @@ def normalize_database_url(url: str) -> str:
 
 def engine_options(url: str) -> dict:
     """Connection pool settings for the given (normalised) database URL."""
-    options: dict = {"pool_pre_ping": True}
+    # hide_parameters: a failed query's values never reach a log (face embeddings, names).
+    options: dict = {"pool_pre_ping": True, "hide_parameters": True}
     if url.startswith("postgresql"):
         # Supabase's session pooler gives a small project only a few connections, and a
         # deploy briefly runs the old and the new server side by side.
@@ -112,6 +125,10 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         # Only read on the first start, to create exams; after that they live in the database.
         "EXAMS": parse_exam_codes(exam_codes or ""),
         "RETENTION_DAYS": _int(env.get("RETENTION_DAYS"), 30),
+        # Identity check: two faces whose embeddings' cosine similarity is below this aren't
+        # the same person. Kept on the server; the candidate's browser never sees it.
+        "IDENTITY_THRESHOLD": min(max(_float(env.get("IDENTITY_THRESHOLD"),
+                                             DEFAULT_IDENTITY_THRESHOLD), 0.05), 0.95),
         "RETENTION_ON_STARTUP": _bool(env.get("RETENTION_ON_STARTUP"), True),
         "STALE_SESSION_MINUTES": _int(env.get("STALE_SESSION_MINUTES"), 10),
         "MAX_SNAPSHOT_BYTES": _int(env.get("MAX_SNAPSHOT_BYTES"), 750_000),

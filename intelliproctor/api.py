@@ -25,6 +25,14 @@ from .exams import (
     result_summary,
 )
 from .extensions import client_ip, csrf, db, limiter
+from .identity import (
+    IdentityError,
+    attempts_left,
+    enroll,
+    judge_liveness,
+    record_check,
+    store_photo,
+)
 from .ladder import apply_ladder, in_exam, rearm_final_warning
 from .models import Event, ExamSession, iso, new_uuid, utcnow
 from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
@@ -368,7 +376,7 @@ def upsert_event(session_id: str):
         fail(400, "invalid_field", "id must be a UUID.", field="id")
     event_type = data.get("type")
     rule = load_rules()["rules"].get(event_type) if isinstance(event_type, str) else None
-    if rule is None:
+    if rule is None or rule.get("server_only"):
         fail(400, "unknown_event_type", field="type")
 
     client_started = number(data.get("started_at"), "started_at", 0, 1e14)
@@ -421,6 +429,86 @@ def upsert_event(session_id: str):
     notify_admins(session, event, result)
     return jsonify({"id": event.id, "severity": event.severity, "created": created,
                     "proctoring": candidate_state(session)}), (201 if created else 200)
+
+
+# --------------------------------------------------------------------------- identity
+# The browser measures; these decide. Embeddings arrive here and are never sent back.
+
+def _jpeg_upload() -> bytes:
+    if (request.mimetype or "") != "image/jpeg":
+        fail(415, "unsupported_media_type", "Photos must be sent as image/jpeg.")
+    try:
+        return clean_snapshot(request.get_data(cache=False),
+                              current_app.config["MAX_SNAPSHOT_BYTES"])
+    except SnapshotError as exc:
+        fail(400, "invalid_snapshot", str(exc))
+
+
+@bp.post("/sessions/<session_id>/identity/liveness")
+@limiter.limit("20 per minute", key_func=_session_key)
+def identity_liveness(session_id: str):
+    """The blinks and head turns the browser measured. The server decides if they pass."""
+    session = authed_session(session_id)
+    try:
+        result = judge_liveness(session, json_body().get("report"))
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    db.session.commit()
+    return jsonify({"passed": result["passed"], "attempts_left": attempts_left(session)})
+
+
+@bp.post("/sessions/<session_id>/identity/enroll")
+@limiter.limit("10 per minute", key_func=_session_key)
+def identity_enroll(session_id: str):
+    """Store the check-in reference: {"embeddings": [three lists of 128 numbers]}."""
+    session = authed_session(session_id)
+    try:
+        event = enroll(session, json_body().get("embeddings"))
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, event, result)
+    return jsonify({"enrolled": True}), 201
+
+
+@bp.post("/sessions/<session_id>/identity/photo/<kind>")
+@limiter.limit("10 per minute", key_func=_session_key)
+def identity_photo(session_id: str, kind: str):
+    """The check-in photo, or the optional ID card photo (kind: checkin | id_card)."""
+    session = authed_session(session_id)
+    data = _jpeg_upload()
+    try:
+        store_photo(session, kind, data)
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    except StorageError:
+        fail(502, "storage_unavailable", "Couldn't store the photo. Try again.")
+    db.session.commit()
+    return jsonify({"ok": True}), 201
+
+
+@bp.post("/sessions/<session_id>/identity/check")
+@limiter.limit("20 per minute", key_func=_session_key)
+def identity_check(session_id: str):
+    """One comparison during the exam: {"embedding", "trigger", "yaw", "face_width"}. The reply
+    asks for the frame only when it opened an "Identity mismatch"."""
+    session = authed_session(session_id)
+    now = utcnow()
+    try:
+        _check, event, created = record_check(session, json_body(), now)
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    result = score_session(session)
+    if event is not None and apply_ladder(session, result, now):
+        result = score_session(session)
+    db.session.commit()
+    if event is not None:
+        notify_admins(session, event, result)
+    body = {"ok": True, "proctoring": candidate_state(session)}
+    if created:
+        body["snapshot_for"] = event.id
+    return jsonify(body)
 
 
 @bp.post("/sessions/<session_id>/events/<event_id>/snapshot")

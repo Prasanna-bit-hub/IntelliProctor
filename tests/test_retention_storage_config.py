@@ -159,7 +159,7 @@ def test_database_url_normalisation():
 def test_postgres_pool_stays_small_and_sqlite_is_left_alone():
     options = engine_options("postgresql+psycopg://u:p@h/db")
     assert options["pool_size"] + options["max_overflow"] <= 6
-    assert engine_options("sqlite:///x.db") == {"pool_pre_ping": True}
+    assert engine_options("sqlite:///x.db") == {"pool_pre_ping": True, "hide_parameters": True}
     config = build_config({"DATABASE_URL": " postgres://u:p@h/db\n"})
     assert config["SQLALCHEMY_DATABASE_URI"] == "postgresql+psycopg://u:p@h/db"
     assert config["SQLALCHEMY_ENGINE_OPTIONS"]["pool_size"]

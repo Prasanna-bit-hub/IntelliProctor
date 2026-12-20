@@ -7,10 +7,11 @@ thing; "Duplicate" gives an editable copy.
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
-from flask_login import login_required
+from flask_login import current_user, login_required
 from sqlalchemy import select
 
 from .admin import LogoutForm
@@ -27,8 +28,11 @@ from .exams import (
 )
 from .export import results_csv
 from .extensions import db
-from .models import Exam, Question
+from .identity import IdentityError, delete_roster_photo, roster_dict, save_roster_photo
+from .models import Exam, Question, RosterPhoto
 from .report import resolve_tz
+from .services import SnapshotError, clean_snapshot
+from .storage import StorageError
 
 bp = Blueprint("exam_admin", __name__, url_prefix="/admin")
 
@@ -205,3 +209,60 @@ def api_reorder_questions(exam_id: int):
     db.session.commit()
     db.session.refresh(exam)
     return _detail(exam)
+
+
+# --------------------------------------------------------------------------- roster photos
+# A reference photo per candidate ID, so check-in can show it's the right person. The page
+# finds the face and makes the embedding in the admin's browser, then sends both here.
+
+def _roster_photo(exam: Exam, photo_id: int) -> RosterPhoto:
+    photo = db.session.get(RosterPhoto, photo_id)
+    if photo is None or photo.exam_id != exam.id:
+        abort(404)
+    return photo
+
+
+@bp.get("/api/exams/<int:exam_id>/roster")
+@login_required
+def api_roster(exam_id: int):
+    exam = _exam(exam_id)
+    photos = db.session.scalars(select(RosterPhoto).where(RosterPhoto.exam_id == exam.id)
+                                .order_by(RosterPhoto.candidate_key)).all()
+    return jsonify({"photos": [roster_dict(p) for p in photos],
+                    "retention_days": current_app.config["RETENTION_DAYS"]})
+
+
+@bp.post("/api/exams/<int:exam_id>/roster")
+@login_required
+def api_add_roster_photo(exam_id: int):
+    """multipart/form-data: candidate_id, embedding (JSON list of 128 numbers), photo (JPEG)."""
+    exam = _exam(exam_id)
+    upload = request.files.get("photo")
+    if upload is None or upload.mimetype != "image/jpeg":
+        raise ExamError("Send the photo as a JPEG.", "photo", 415, "unsupported_media_type")
+    try:
+        data = clean_snapshot(upload.read(), current_app.config["MAX_SNAPSHOT_BYTES"])
+        embedding = json.loads(request.form.get("embedding") or "null")
+        photo, created = save_roster_photo(exam.id, request.form.get("candidate_id", ""),
+                                           embedding, data, current_user.email)
+    except (SnapshotError, ValueError) as exc:
+        message = exc.message if isinstance(exc, IdentityError) else "That photo can't be used."
+        raise ExamError(message, "photo") from exc
+    except StorageError as exc:
+        raise ExamError("Couldn't store the photo. Try again.", None, 502,
+                        "storage_unavailable") from exc
+    db.session.commit()
+    return jsonify({"photo": roster_dict(photo)}), 201 if created else 200
+
+
+@bp.delete("/api/exams/<int:exam_id>/roster/<int:photo_id>")
+@login_required
+def api_delete_roster_photo(exam_id: int, photo_id: int):
+    photo = _roster_photo(_exam(exam_id), photo_id)
+    try:
+        delete_roster_photo(photo)
+    except StorageError as exc:
+        raise ExamError("Couldn't delete the photo. Try again.", None, 502,
+                        "storage_unavailable") from exc
+    db.session.commit()
+    return jsonify({"deleted": True})

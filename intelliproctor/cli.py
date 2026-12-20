@@ -54,11 +54,11 @@ def create_admin_command(email: str, password: str):
 @click.option("--days", type=int, default=None, help="Override RETENTION_DAYS.")
 @click.option("--dry-run", is_flag=True, help="Only count what would be deleted.")
 def cleanup_snapshots_command(days: int | None, dry_run: bool):
-    """Delete evidence snapshots older than the retention window."""
+    """Delete evidence snapshots and face data older than the retention window."""
     days = current_app.config["RETENTION_DAYS"] if days is None else days
     count = cleanup_snapshots(days=days, dry_run=dry_run)
     verb = "Would delete" if dry_run else "Deleted"
-    click.echo(f"{verb} {count} snapshot(s) older than {days} days.")
+    click.echo(f"{verb} {count} snapshot(s) and face data item(s) older than {days} days.")
 
 
 def register_cli(app) -> None:

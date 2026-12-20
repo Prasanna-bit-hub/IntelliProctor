@@ -5,7 +5,9 @@ call :func:`compute_score`, so they can never disagree.
 
 Penalty per event = points_per_second[severity] x max(duration_s, rule.min_seconds),
 capped at rule.max_points. Score = base - sum(penalties), floored at 0, rounded half-up.
-Decimal arithmetic keeps rounding identical everywhere.
+Decimal arithmetic keeps rounding identical everywhere. An event whose rule has
+``flags_session`` (a confirmed identity mismatch) makes the computed verdict FLAGGED
+whatever the score; a reviewer's override still wins.
 """
 
 from __future__ import annotations
@@ -106,6 +108,7 @@ def compute_score(
 ) -> ScoreResult:
     rules = rules or load_rules()
     by_type: dict[str, TypeBreakdown] = {}
+    flagged = False
     for event in events:
         rule = rules["rules"].get(event.type)
         if rule is None:
@@ -116,10 +119,11 @@ def compute_score(
         item.count += 1
         item.total_ms += max(int(event.duration_ms or 0), 0)
         item.penalty += event_penalty(event.type, event.duration_ms, rules)
+        flagged = flagged or rule.get("flags_session", False)
 
     total = sum((b.penalty for b in by_type.values()), Decimal(0))
     base = Decimal(str(rules["scoring"]["base"]))
     score = int(max(base - total, Decimal(0)).quantize(Decimal(1), ROUND_HALF_UP))
-    computed = verdict_for(score, rules)
+    computed = "FLAGGED" if flagged else verdict_for(score, rules)
     breakdown = sorted(by_type.values(), key=lambda b: (-b.penalty, b.type))
     return ScoreResult(score, computed, override or computed, total, breakdown)

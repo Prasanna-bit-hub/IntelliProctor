@@ -31,8 +31,19 @@ from wtforms.validators import DataRequired, Length
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
+from .identity import PHOTO_KINDS, identity_detail
 from .ladder import auto_end_threshold
-from .models import VERDICTS, Admin, Event, Exam, ExamSession, ResumeRequest, iso, utcnow
+from .models import (
+    VERDICTS,
+    Admin,
+    Event,
+    Exam,
+    ExamSession,
+    ResumeRequest,
+    RosterPhoto,
+    iso,
+    utcnow,
+)
 from .outcome import OUTCOMES
 from .report import build_report
 from .resume import (
@@ -83,7 +94,8 @@ def load_admin(admin_id: str) -> Admin | None:
 
 @login_manager.unauthorized_handler
 def unauthorized():
-    if request.path.startswith(("/admin/api/", "/admin/snapshots/")) or request.is_json:
+    if request.path.startswith(("/admin/api/", "/admin/snapshots/", "/admin/identity/",
+                                "/admin/roster-photos/")) or request.is_json:
         return jsonify({"error": "unauthorized", "message": "Please sign in."}), 401
     return redirect(url_for("admin.login", next=request.full_path.rstrip("?")))
 
@@ -97,7 +109,8 @@ def _safe_next(target: str | None) -> str:
 def _get_session(session_id: str, with_events: bool = True) -> ExamSession:
     query = select(ExamSession).where(ExamSession.id == session_id)
     if with_events:
-        query = query.options(selectinload(ExamSession.events))
+        query = query.options(selectinload(ExamSession.events),
+                              selectinload(ExamSession.identity_checks))
     session = db.session.scalar(query)
     if session is None:
         abort(404)
@@ -234,6 +247,7 @@ def api_session(session_id: str):
         "resume_requests": [request_dict(r) for r in session.resume_requests],
         "resumes_left": resumes_left(session),
         "can_resume": session.status in RESUMABLE_STATUSES,
+        "identity": identity_detail(session),
         "calibration": session.calibration,
         "client_info": session.client_info,
         "answers": session.answers,
@@ -414,14 +428,39 @@ def snapshot(event_id: str):
     event = db.session.get(Event, event_id)
     if event is None or not event.snapshot_url:
         abort(404)
+    return _stored_photo(event.snapshot_url)
+
+
+@bp.get("/identity/<session_id>/<kind>.jpg")
+@login_required
+def identity_photo(session_id: str, kind: str):
+    """The check-in photo or the ID card photo of a session."""
+    session = _get_session(session_id, with_events=False)
+    key = getattr(session, PHOTO_KINDS[kind]) if kind in PHOTO_KINDS else None
+    if not key:
+        abort(404)
+    return _stored_photo(key)
+
+
+@bp.get("/roster-photos/<int:photo_id>.jpg")
+@login_required
+def roster_photo(photo_id: int):
+    photo = db.session.get(RosterPhoto, photo_id)
+    if photo is None:
+        abort(404)
+    return _stored_photo(photo.photo)
+
+
+def _stored_photo(key: str):
+    """A private photo: a short-lived signed URL from Supabase, or streamed from disk."""
     storage = current_app.extensions["snapshot_storage"]
     try:
-        signed = storage.signed_url(event.snapshot_url)
+        signed = storage.signed_url(key)
         if signed:
             resp = redirect(signed)
             resp.headers["Cache-Control"] = "no-store"
             return resp
-        data = storage.read(event.snapshot_url)
+        data = storage.read(key)
     except StorageError:
         abort(502)
     if data is None:

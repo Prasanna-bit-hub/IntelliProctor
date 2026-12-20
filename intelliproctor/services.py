@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from .audit import log_entry
 from .exams import grade_session, result_summary
 from .extensions import db, socketio
+from .identity import identity_keys, identity_state, purge_identity
 from .models import VERDICTS, Event, ExamSession, iso, utcnow
 from .outcome import session_outcome
 from .rules import load_rules
@@ -83,6 +84,7 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "resume_count": session.resume_count or 0,
         "resume_pending": any(r.status == "pending" for r in session.resume_requests),
         "result": result_summary(session),
+        "identity": dict(zip(("state", "issues"), identity_state(session), strict=True)),
         **session_outcome(session).to_dict(),
         "event_count": len(session.events),
         "severity_counts": {
@@ -209,7 +211,7 @@ def sweep_stale_sessions() -> list[ExamSession]:
 
 
 def delete_session(session: ExamSession) -> int:
-    keys = [e.snapshot_url for e in session.events if e.snapshot_url]
+    keys = [e.snapshot_url for e in session.events if e.snapshot_url] + identity_keys(session)
     removed = current_app.extensions["snapshot_storage"].delete_many(keys) if keys else 0
     db.session.delete(session)
     db.session.commit()
@@ -217,14 +219,19 @@ def delete_session(session: ExamSession) -> int:
 
 
 def cleanup_snapshots(days: int | None = None, dry_run: bool = False) -> int:
-    """Delete evidence snapshots older than the retention window. Returns the count."""
+    """Delete evidence snapshots and face data (check-in references, check-in, ID card and
+    roster photos) older than the retention window. Returns how many items that was."""
     days = current_app.config["RETENTION_DAYS"] if days is None else days
     cutoff = utcnow() - timedelta(days=days)
     events = db.session.scalars(
         select(Event).where(Event.snapshot_url.is_not(None), Event.started_at < cutoff)
     ).all()
+    faces = purge_identity(cutoff, dry_run=dry_run)
+    if faces and not dry_run:
+        db.session.commit()
+        log.info("retention: deleted %d face data items older than %d days", faces, days)
     if dry_run or not events:
-        return len(events)
+        return len(events) + faces
     storage = current_app.extensions["snapshot_storage"]
     storage.delete_many([e.snapshot_url for e in events])
     for event in events:
@@ -232,7 +239,7 @@ def cleanup_snapshots(days: int | None = None, dry_run: bool = False) -> int:
         event.meta = {**(event.meta or {}), "snapshot_purged": True}
     db.session.commit()
     log.info("retention: purged %d snapshots older than %d days", len(events), days)
-    return len(events)
+    return len(events) + faces
 
 
 def session_counts() -> dict:

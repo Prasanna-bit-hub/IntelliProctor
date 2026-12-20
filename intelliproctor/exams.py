@@ -143,7 +143,9 @@ def attach_legacy_sessions() -> int:
 # --------------------------------------------------------------------------- papers
 
 def policy_of(exam: Exam) -> dict:
-    return {key: getattr(exam, key) for key in POLICY_KEYS}
+    # identity_check: sessions from version 3 on check a face in before the exam, so one that
+    # started without it skipped it (an old page, or on purpose) and the reviewers are told.
+    return {**{key: getattr(exam, key) for key in POLICY_KEYS}, "identity_check": True}
 
 
 def build_paper(exam: Exam, session_id: str) -> dict:

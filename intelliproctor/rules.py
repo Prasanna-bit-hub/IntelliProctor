@@ -23,6 +23,18 @@ RULE_FIELDS = {
     "snapshot": bool,
     "toast": str,
 }
+# Optional, for events only the server raises (the identity check): the browser never sends
+# them, and one of them in a session makes its computed verdict FLAGGED.
+OPTIONAL_FLAGS = ("server_only", "flags_session")
+IDENTITY_DEFAULTS = {
+    "check_interval_ms": 45000,
+    "grace_ms": 15000,
+    "max_yaw_deg": 25,
+    "min_face_width": 0.12,
+    "enroll_frames": 3,
+    "liveness": {"blinks": 2, "turn_deg": 20, "timeout_ms": 30000, "max_attempts": 3,
+                 "blink_closed": 0.5, "blink_open": 0.25},
+}
 
 
 class RulesError(ValueError):
@@ -56,6 +68,12 @@ def validate_rules(data: dict) -> dict:
             raise RulesError(f"rule {name}: windows must be >= 0")
         if rule["min_seconds"] < 0 or rule["max_points"] < 0:
             raise RulesError(f"rule {name}: min_seconds/max_points must be >= 0")
+        for flag in OPTIONAL_FLAGS:
+            if not isinstance(rule.get(flag, False), bool):
+                raise RulesError(f"rule {name}: {flag} must be true or false")
+    identity = data.get("identity", {})
+    if not isinstance(identity, dict) or not isinstance(identity.get("liveness", {}), dict):
+        raise RulesError("identity must be an object with a liveness object")
     return data
 
 
@@ -67,3 +85,11 @@ def load_rules() -> dict:
 
 def rule_for(event_type: str, rules: dict | None = None) -> dict | None:
     return (rules or load_rules())["rules"].get(event_type)
+
+
+def identity_settings(rules: dict | None = None) -> dict:
+    """The identity check's timings and limits, with defaults for anything rules.json omits.
+    The match threshold isn't here: it's a server setting the browser never sees."""
+    given = (rules or load_rules()).get("identity", {})
+    return {**IDENTITY_DEFAULTS, **given,
+            "liveness": {**IDENTITY_DEFAULTS["liveness"], **given.get("liveness", {})}}

@@ -21,6 +21,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -33,6 +34,9 @@ SESSION_STATUSES = ("live", "completed", "terminated", "auto_ended")
 # score fell below the exam's threshold, or the candidate's page stopped checking in.
 END_REASONS = ("submitted", "admin", "auto_end", "connection_lost")
 VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
+# When the exam compares the candidate's face with their check-in: every ~45 s, when a face
+# comes back after none was visible, after more than one person was seen, and after a resume.
+IDENTITY_TRIGGERS = ("interval", "face_back", "people", "resume")
 
 
 def utcnow() -> datetime:
@@ -161,6 +165,20 @@ class ExamSession(db.Model):
     resume_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     paused_since: Mapped[datetime | None] = mapped_column(DateTime)
     paused_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # Identity check. face_reference is the candidate's face as 128 numbers from the SFace
+    # model, averaged over three check-in frames. It's biometric: never logged, never sent
+    # anywhere, and deleted with the photos after RETENTION_DAYS (identity_purged_at).
+    face_reference: Mapped[list | None] = mapped_column(JSON)
+    identity_enrolled_at: Mapped[datetime | None] = mapped_column(DateTime)
+    liveness: Mapped[dict | None] = mapped_column(JSON)  # what the server decided, and why
+    checkin_photo: Mapped[str | None] = mapped_column(String(255))  # storage keys
+    id_card_photo: Mapped[str | None] = mapped_column(String(255))
+    roster_similarity: Mapped[float | None] = mapped_column(Float)
+    # Failed checks in a row; at two an "Identity mismatch" event opens (identity_event_id)
+    # and stays open until a check matches again.
+    identity_failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    identity_event_id: Mapped[str | None] = mapped_column(String(36))
+    identity_purged_at: Mapped[datetime | None] = mapped_column(DateTime)
 
     exam: Mapped[Exam | None] = relationship()
 
@@ -180,6 +198,12 @@ class ExamSession(db.Model):
         back_populates="session",
         cascade="all, delete-orphan",
         order_by="ResumeRequest.requested_at",
+        passive_deletes=True,
+    )
+    identity_checks: Mapped[list[IdentityCheck]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="IdentityCheck.at",
         passive_deletes=True,
     )
 
@@ -223,6 +247,50 @@ class ResumeRequest(db.Model):
     note: Mapped[str | None] = mapped_column(Text)
 
     session: Mapped[ExamSession] = relationship(back_populates="resume_requests")
+
+
+class IdentityCheck(db.Model):
+    """One comparison of the candidate's face with their check-in reference during the exam.
+    Only the similarity is kept, never the embedding it came from."""
+
+    __tablename__ = "identity_checks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    trigger: Mapped[str] = mapped_column(String(16))  # IDENTITY_TRIGGERS
+    result: Mapped[str] = mapped_column(String(16))  # match, mismatch or skipped
+    similarity: Mapped[float | None] = mapped_column(Float)  # None when skipped
+    yaw: Mapped[float | None] = mapped_column(Float)
+    face_width: Mapped[float | None] = mapped_column(Float)
+
+    session: Mapped[ExamSession] = relationship(back_populates="identity_checks")
+
+
+class RosterPhoto(db.Model):
+    """A reference photo for a candidate ID on one exam, uploaded by an admin. The embedding
+    is computed in the admin's browser with the same model the candidates use."""
+
+    __tablename__ = "roster_photos"
+    __table_args__ = (UniqueConstraint("exam_id", "candidate_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(String(64))  # as uploaded
+    candidate_key: Mapped[str] = mapped_column(String(64))  # matched case-insensitively
+    photo: Mapped[str] = mapped_column(String(255))  # storage key
+    embedding: Mapped[list] = mapped_column(JSON)
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    uploaded_by: Mapped[str | None] = mapped_column(String(255))
+
+
+def candidate_key(candidate_id: str) -> str:
+    """Candidate IDs match whatever their case and surrounding spaces."""
+    return (candidate_id or "").strip().upper()
 
 
 class Event(db.Model):
