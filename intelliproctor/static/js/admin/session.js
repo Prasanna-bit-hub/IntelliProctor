@@ -2,7 +2,8 @@
 // Everything shown comes from one endpoint, re-read whenever the live feed says it changed.
 import { $, $$, h, setText } from "../lib/dom.js";
 import {
-  formatClock, formatClockSeconds, formatDay, formatDuration, formatSeconds, SEVERITY_LABEL, VERDICT_LABEL,
+  formatClock, formatClockSeconds, formatDay, formatDuration, formatMarks, formatSeconds, OUTCOME_LABEL,
+  SEVERITY_LABEL, VERDICT_LABEL,
 } from "../lib/format.js";
 import { createBreakdown } from "./breakdown.js";
 import { adminFetch } from "./http.js";
@@ -49,7 +50,54 @@ function verdictRule(s) {
            FLAGGED: "Scores below 70 are flagged." }[s.computed_verdict];
 }
 
-function renderScore({ session: s, score, override_note: note, overridden_at: at }) {
+function whoWhen(by, at) {
+  if (!at) return "";
+  return `Reviewer’s note${by ? `, ${by}` : ""}, ${formatDay(at).toLowerCase()} at ${formatClock(at)}`;
+}
+
+function renderDecision(d) {
+  const s = d.session;
+  const el = $("#outcome");
+  el.className = s.outcome ? `outcome outcome--${s.outcome}` : "outcome muted";
+  setText(el, s.outcome ? OUTCOME_LABEL[s.outcome] : "Not decided yet");
+  setText($("#outcome-reason"), s.outcome_override
+    ? `A reviewer set this outcome. Calculated: ${OUTCOME_LABEL[s.computed_outcome] || "not decided"}. ${s.outcome_reason}`
+    : s.outcome_reason);
+  $("#change-outcome").disabled = s.status === "live";
+  $("#change-outcome").title = s.status === "live" ? "You can change it once the exam has ended." : "";
+  $("#outcome-override").hidden = !s.outcome_override;
+  setText($("#outcome-note"), d.outcome_note || "");
+  setText($("#outcome-meta"), whoWhen(d.outcome_overridden_by, d.outcome_overridden_at));
+}
+
+function renderMarks({ session: s, breakdown: b }) {
+  const r = s.result || {};
+  $("#marks-gauge").hidden = !b;
+  if (!b) {
+    setText($("#marks-percent"), "––");
+    setText($("#marks-of"), "");
+    setText($("#pass-result"), "");
+    setText($("#marks-counts"), "");
+    setText($("#marks-rule"), s.status === "live" && r.questions
+      ? `Marked when the exam ends. ${r.answered} of ${r.questions} answered so far.`
+      : r.questions ? "Not marked yet." : "This session has no answer key, so it wasn’t marked.");
+    return;
+  }
+  setText($("#marks-percent"), `${formatMarks(b.percent)}%`);
+  setText($("#marks-of"), `${formatMarks(b.awarded)} of ${formatMarks(b.total)} marks`);
+  $("#marks-fill").style.width = `${Math.min(100, b.percent)}%`;
+  const tick = $("#pass-tick");
+  tick.style.left = `${b.pass_percent}%`;
+  $("#marks-bar").style.setProperty("--pass", `${b.pass_percent}%`);
+  setText(tick, `${b.pass_percent}%`);
+  const pass = $("#pass-result");
+  pass.className = `pass pass--${b.passed ? "yes" : "no"}`;
+  setText(pass, b.passed ? "Passed" : "Failed");
+  setText($("#marks-counts"), `${b.correct} right, ${b.wrong} wrong, ${b.blank} blank`);
+  setText($("#marks-rule"), `The pass mark is ${b.pass_percent}%.`);
+}
+
+function renderScore({ session: s, score, override_note: note, overridden_at: at, overridden_by: by }) {
   setText($("#score"), String(score.score));
   $("#score-fill").style.width = `${score.score}%`;
   const chip = $("#verdict");
@@ -59,7 +107,7 @@ function renderScore({ session: s, score, override_note: note, overridden_at: at
   $("#change-verdict").disabled = false;
   $("#override").hidden = !s.verdict_override;
   setText($("#override-note"), note || "");
-  setText($("#override-meta"), at ? `Reviewer’s note, ${formatDay(at).toLowerCase()} at ${formatClock(at)}` : "");
+  setText($("#override-meta"), whoWhen(by, at));
 }
 
 function renderWhy(score) {
@@ -166,14 +214,37 @@ function renderGallery() {
 
 // ---------------------------------------------------------------- answers and device
 
-function renderContext({ session: s, answers, client_info: info, calibration }) {
-  const entries = Object.entries(answers || {});
-  setText($("#answers-note"), entries.length
-    ? "As submitted."
-    : s.status === "live" ? "They arrive when the candidate submits." : "No answers were submitted.");
-  $("#answers").replaceChildren(...entries.map(([question, answer]) => h("li", {},
-    h("span", { class: "muted mono" }, question.replace(/^q/, "")),
-    h("span", { class: "answers__bubble" }, String(answer)))));
+const LETTERS = "ABCDEF";
+const STATUS_WORD = { correct: "Correct", wrong: "Wrong", blank: "Blank" };
+
+function answerLine(q, index) {
+  if (index === null || index === undefined) return h("dd", { class: "muted" }, "Not answered");
+  return h("dd", {}, h("span", { class: "qa__letter mono" }, LETTERS[q.order.indexOf(index)] ?? "?"), q.options[index]);
+}
+
+function renderContext({ session: s, breakdown: b, answers, client_info: info, calibration }) {
+  const r = s.result || {};
+  if (!b) {
+    setText($("#answers-note"), s.status === "live"
+      ? `Saved as the candidate chooses them: ${r.answered || 0} of ${r.questions || 0} so far. The breakdown appears when the exam ends.`
+      : Object.keys(answers || {}).length ? "Answered without an answer key, so they weren’t marked." : "No answers were saved.");
+    $("#answers").replaceChildren();
+  } else {
+    setText($("#answers-note"), `In the order this candidate saw them; letters are theirs too${
+      b.shuffled_options || b.shuffled_questions ? " (their paper was shuffled)" : ""}.`);
+    $("#answers").replaceChildren(...b.questions.map((q) => {
+      const sign = q.awarded > 0 ? "+" : q.awarded < 0 ? "−" : "";
+      return h("li", {},
+        h("div", { class: "qa__head" },
+          h("span", { class: "mono muted" }, String(q.number)),
+          h("span", {}, q.text),
+          h("span", { class: "mono" }, `${sign}${formatMarks(Math.abs(q.awarded))}`)),
+        h("dl", { class: "qa__lines" },
+          h("dt", {}, STATUS_WORD[q.status]), answerLine(q, q.chosen),
+          q.status !== "correct" && h("dt", {}, "Right answer"),
+          q.status !== "correct" && answerLine(q, q.correct)));
+    }));
+  }
 
   const checks = info?.checks || {};
   const engine = checks.engine?.objects;
@@ -201,6 +272,8 @@ function render() {
     .sort((a, b) => a.at - b.at);
   const fresh = firstRender ? [] : events.filter((e) => !known.has(e.id));
   renderHeader(s);
+  renderDecision(data);
+  renderMarks(data);
   renderScore(data);
   renderWhy(data.score);
   renderTimeline(s);
@@ -297,7 +370,7 @@ $("#delete-session").addEventListener("click", () => {
 
 $("#end-session").addEventListener("click", () => ask({
   title: "End this session now?",
-  text: "The candidate’s exam stops straight away, and answers they haven’t submitted are lost.",
+  text: "The candidate’s exam stops straight away. The answers they’ve saved are marked.",
   yes: "End session",
   no: "Let it continue",
   run: async () => { await adminFetch(`${api}/terminate`, { method: "POST" }); await load(); },
@@ -343,6 +416,52 @@ $("#verdict-form").addEventListener("submit", (event) => {
   saveVerdict($("input[name=verdict]:checked").value, note.value.trim());
 });
 $("#verdict-reset").addEventListener("click", () => saveVerdict(null, null));
+
+const outcomeDialog = $("#outcome-dialog");
+
+$("#change-outcome").addEventListener("click", () => {
+  const s = data.session;
+  setText($("#outcome-calculated"), `Calculated: ${OUTCOME_LABEL[s.computed_outcome] || "not decided"}. ${s.outcome_reason}`);
+  for (const radio of $$("input[name=outcome]")) radio.checked = radio.value === s.outcome;
+  $("#outcome-note-input").value = data.outcome_note || "";
+  setText($("#outcome-error"), "");
+  $("#outcome-note-input").removeAttribute("aria-invalid");
+  $("#outcome-reset").hidden = !s.outcome_override;
+  outcomeDialog.showModal();
+});
+$("#outcome-cancel").addEventListener("click", () => outcomeDialog.close());
+
+async function saveOutcome(outcome, note) {
+  const buttons = $$("#outcome-form .dialog__actions button");
+  for (const b of buttons) b.disabled = true;
+  try {
+    await adminFetch(`${api}/outcome`, { method: "POST", json: { outcome, note } });
+    await load();
+    outcomeDialog.close();
+  } catch (err) {
+    if (err.status !== 401) setText($("#outcome-error"), err.message);
+  } finally {
+    for (const b of buttons) b.disabled = false;
+  }
+}
+
+$("#outcome-form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  const chosen = $("input[name=outcome]:checked");
+  const note = $("#outcome-note-input");
+  if (!chosen) {
+    setText($("#outcome-error"), "Choose an outcome.");
+    return;
+  }
+  if (!note.value.trim()) {
+    note.setAttribute("aria-invalid", "true");
+    setText($("#outcome-error"), "Add a short note explaining the change.");
+    note.focus();
+    return;
+  }
+  saveOutcome(chosen.value, note.value.trim());
+});
+$("#outcome-reset").addEventListener("click", () => saveOutcome(null, null));
 
 // ---------------------------------------------------------------- start
 

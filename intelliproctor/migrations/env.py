@@ -2,7 +2,7 @@
 
 Migrations are run by :func:`intelliproctor.database.upgrade_database`, which hands over an
 open connection (and its transaction). New revisions are written with
-``flask --app app db-revision "what changed"``.
+``python scripts/db_revision.py "what changed"``.
 """
 
 from alembic import context

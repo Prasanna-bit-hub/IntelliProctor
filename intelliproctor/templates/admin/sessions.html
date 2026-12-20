@@ -18,6 +18,16 @@
       <button type="button" data-filter="REVIEW" aria-pressed="false">Review <span class="mono" data-count="REVIEW"></span></button>
       <button type="button" data-filter="CLEAN" aria-pressed="false">Clean <span class="mono" data-count="CLEAN"></span></button>
     </div>
+    <label class="filter-select">
+      <span class="visually-hidden">Outcome</span>
+      <select class="input input--small" id="outcome-filter">
+        <option value="">Any outcome</option>
+        <option value="eligible" data-label="Eligible">Eligible</option>
+        <option value="needs_review" data-label="Needs review">Needs review</option>
+        <option value="not_eligible" data-label="Not eligible">Not eligible</option>
+        <option value="none" data-label="Not decided yet">Not decided yet</option>
+      </select>
+    </label>
     <label class="search">
       <span class="visually-hidden">Search by name, candidate ID or exam</span>
       <input class="input input--small" type="search" id="search" placeholder="Search name, ID or exam" autocomplete="off" spellcheck="false">
@@ -27,20 +37,22 @@
 
 <div class="table-shell">
   <table class="sessions" id="sessions-table" aria-describedby="summary">
-    <caption class="visually-hidden">Exam sessions, newest first</caption>
+    <caption class="visually-hidden">Exam sessions. Column headers with buttons sort the table.</caption>
     <thead>
       <tr>
-        <th scope="col">Candidate</th>
+        <th scope="col"><button class="sort" type="button" data-sort="name">Candidate</button></th>
         <th scope="col" class="col-opt">Exam</th>
-        <th scope="col">Started</th>
+        <th scope="col"><button class="sort" type="button" data-sort="started">Started</button></th>
         <th scope="col" class="num col-opt">Length</th>
         <th scope="col">Status</th>
-        <th scope="col">
+        <th scope="col" class="col-opt">
           Events
           <span class="legend" aria-hidden="true"><span class="sev sev--high">high</span> <span class="sev sev--medium">med</span> <span class="sev sev--low">low</span></span>
         </th>
-        <th scope="col">Integrity</th>
+        <th scope="col"><button class="sort" type="button" data-sort="integrity">Integrity</button></th>
         <th scope="col">Verdict</th>
+        <th scope="col"><button class="sort" type="button" data-sort="marks">Marks</button></th>
+        <th scope="col"><button class="sort" type="button" data-sort="outcome">Outcome</button></th>
       </tr>
     </thead>
     <tbody id="rows">
@@ -51,9 +63,11 @@
         <td><span class="skeleton sk-short"></span></td>
         <td class="col-opt"><span class="skeleton sk-short"></span></td>
         <td><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-mid"></span></td>
+        <td class="col-opt"><span class="skeleton sk-mid"></span></td>
         <td><span class="skeleton sk-bar"></span></td>
         <td><span class="skeleton sk-short"></span></td>
+        <td><span class="skeleton sk-short"></span></td>
+        <td><span class="skeleton sk-mid"></span></td>
       </tr>
       {% endfor %}
     </tbody>

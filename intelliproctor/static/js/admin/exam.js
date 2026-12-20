@@ -431,4 +431,8 @@ settingsForm.addEventListener("submit", async (event) => {
   }
 });
 
+// The CSV prints times in the reviewer's time zone, like the PDF report.
+const csv = $("#download-csv");
+csv.href += `?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
+
 load();

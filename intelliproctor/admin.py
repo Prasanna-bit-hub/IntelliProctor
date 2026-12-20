@@ -28,8 +28,10 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
+from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
 from .models import VERDICTS, Admin, Event, Exam, ExamSession, iso, utcnow
+from .outcome import OUTCOMES
 from .report import build_report
 from .services import (
     cleanup_snapshots,
@@ -198,10 +200,31 @@ def api_session(session_id: str):
         "events": [event_dict(e) for e in session.events],
         "override_note": session.override_note,
         "overridden_at": iso(session.overridden_at),
+        "overridden_by": session.overridden_by,
+        "outcome_note": session.outcome_note,
+        "outcome_overridden_at": iso(session.outcome_overridden_at),
+        "outcome_overridden_by": session.outcome_overridden_by,
+        "breakdown": result_breakdown(session),
         "calibration": session.calibration,
         "client_info": session.client_info,
         "answers": session.answers,
     })
+
+
+def _override_note(data: dict, setting: bool) -> str | None:
+    """A reviewer's note: required when setting an override, at most 1000 characters."""
+    note = data.get("note")
+    if note is not None and (not isinstance(note, str) or len(note) > 1000):
+        abort(_json_error(400, "invalid_note", "Keep the note under 1000 characters."))
+    if setting and not (note or "").strip():
+        abort(_json_error(400, "note_required", "Add a short note explaining the override."))
+    return note.strip() if setting else None
+
+
+def _json_error(status: int, code: str, message: str):
+    resp = jsonify({"error": code, "message": message})
+    resp.status_code = status
+    return resp
 
 
 @bp.post("/api/sessions/<session_id>/verdict")
@@ -210,25 +233,38 @@ def api_override_verdict(session_id: str):
     session = _get_session(session_id)
     data = request.get_json(silent=True) or {}
     verdict = data.get("verdict")
-    note = data.get("note")
     if verdict is not None and verdict not in VERDICTS:
         return jsonify({"error": "invalid_verdict"}), 400
-    if note is not None and (not isinstance(note, str) or len(note) > 1000):
-        return jsonify({"error": "invalid_note"}), 400
-    if verdict and not (note or "").strip():
-        return jsonify({"error": "note_required",
-                        "message": "Add a short note explaining the override."}), 400
     session.verdict_override = verdict
-    if verdict:
-        session.override_note = note.strip()
-        session.overridden_at = utcnow()
-    else:
-        session.override_note = None
-        session.overridden_at = None
+    session.override_note = _override_note(data, bool(verdict))
+    session.overridden_at = utcnow() if verdict else None
+    session.overridden_by = current_user.email if verdict else None
     result = score_session(session)
     db.session.commit()
     notify_admins(session, result=result)
     return jsonify({"session": session_summary(session, result), "score": result.to_dict()})
+
+
+@bp.post("/api/sessions/<session_id>/outcome")
+@login_required
+def api_override_outcome(session_id: str):
+    """Set (or clear, with null) the reviewer's outcome. Only once the exam has ended."""
+    session = _get_session(session_id)
+    data = request.get_json(silent=True) or {}
+    outcome = data.get("outcome")
+    if outcome is not None and outcome not in OUTCOMES:
+        return jsonify({"error": "invalid_outcome", "message": "Choose an outcome."}), 400
+    if session.status == "live":
+        return jsonify({"error": "session_live",
+                        "message": "The outcome can be changed once the exam has ended."}), 409
+    session.outcome_override = outcome
+    session.outcome_note = _override_note(data, bool(outcome))
+    session.outcome_overridden_at = utcnow() if outcome else None
+    session.outcome_overridden_by = current_user.email if outcome else None
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, result=result)
+    return jsonify({"session": session_summary(session, result)})
 
 
 @bp.post("/api/sessions/<session_id>/terminate")

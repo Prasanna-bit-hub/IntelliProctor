@@ -35,7 +35,29 @@
   <p class="visually-hidden" id="announce" aria-live="polite"></p>
 
   <div id="content">
-    <div class="band band--score">
+    <div class="band band--decision">
+      <section class="decision" aria-labelledby="outcome-h">
+        <h2 id="outcome-h">Outcome</h2>
+        <p class="decision__value"><span class="outcome" id="outcome">…</span></p>
+        <p class="decision__reason" id="outcome-reason"></p>
+        <button class="button button--quiet button--small" type="button" id="change-outcome" disabled>Change outcome</button>
+        <blockquote class="override" id="outcome-override" hidden>
+          <p id="outcome-note"></p>
+          <footer class="muted" id="outcome-meta"></footer>
+        </blockquote>
+      </section>
+
+      <section class="marks" aria-labelledby="marks-h">
+        <h2 id="marks-h">Marks</h2>
+        <p class="score__figure"><span class="mono" id="marks-percent">––</span> <span class="muted" id="marks-of"></span></p>
+        <div class="gauge" aria-hidden="true" id="marks-gauge">
+          <div class="integrity__bar integrity__bar--marks" id="marks-bar"><span class="integrity__fill" id="marks-fill"></span></div>
+          <span class="gauge__tick mono" id="pass-tick"></span>
+        </div>
+        <p class="marks__result"><span class="pass" id="pass-result"></span> <span class="muted" id="marks-counts"></span></p>
+        <p class="score__rule muted" id="marks-rule"></p>
+      </section>
+
       <section class="score" aria-labelledby="score-h">
         <h2 id="score-h">Integrity score</h2>
         <p class="score__figure"><span class="mono" id="score">––</span> <span class="muted">out of 100</span></p>
@@ -54,20 +76,20 @@
           <footer class="muted" id="override-meta"></footer>
         </blockquote>
       </section>
-
-      <section class="why" aria-labelledby="why-h">
-        <h2 id="why-h">Why this score</h2>
-        <p class="muted" id="why-summary">Loading the events…</p>
-        <div class="why__body" id="why-body" hidden>
-          <ul class="why__list" id="why-list"></ul>
-          <figure class="breakdown">
-            <figcaption>Points lost by event type</figcaption>
-            <div class="breakdown__canvas" id="breakdown-box"><canvas id="breakdown" role="img" aria-label="Bar chart of points lost by event type. The list next to it has the same figures."></canvas></div>
-            <p class="legend" aria-hidden="true"><span class="sev sev--high">High</span> <span class="sev sev--medium">Medium</span> <span class="sev sev--low">Low</span></p>
-          </figure>
-        </div>
-      </section>
     </div>
+
+    <section class="band why" aria-labelledby="why-h">
+      <h2 id="why-h">Why this integrity score</h2>
+      <p class="muted" id="why-summary">Loading the events…</p>
+      <div class="why__body" id="why-body" hidden>
+        <ul class="why__list" id="why-list"></ul>
+        <figure class="breakdown">
+          <figcaption>Points lost by event type</figcaption>
+          <div class="breakdown__canvas" id="breakdown-box"><canvas id="breakdown" role="img" aria-label="Bar chart of points lost by event type. The list next to it has the same figures."></canvas></div>
+          <p class="legend" aria-hidden="true"><span class="sev sev--high">High</span> <span class="sev sev--medium">Medium</span> <span class="sev sev--low">Low</span></p>
+        </figure>
+      </div>
+    </section>
 
     <section class="band" aria-labelledby="timeline-h">
       <div class="band__head">
@@ -107,7 +129,7 @@
       <section aria-labelledby="answers-h">
         <h2 id="answers-h">Answers</h2>
         <p class="muted" id="answers-note"></p>
-        <ol class="answers" id="answers"></ol>
+        <ol class="qa" id="answers"></ol>
       </section>
       <section aria-labelledby="device-h">
         <h2 id="device-h">Candidate’s device</h2>
@@ -156,6 +178,30 @@
       <button class="button button--quiet" type="button" id="verdict-reset" hidden>Use the calculated verdict</button>
       <button class="button button--quiet" type="button" id="verdict-cancel">Cancel</button>
       <button class="button" type="submit" id="verdict-save">Save verdict</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="outcome-dialog" aria-labelledby="outcome-title">
+  <form id="outcome-form" novalidate>
+    <h2 id="outcome-title">Change outcome</h2>
+    <p class="muted" id="outcome-calculated"></p>
+    <fieldset class="choices">
+      <legend>Your decision</legend>
+      <label><input type="radio" name="outcome" value="eligible"> <span class="outcome outcome--eligible">Eligible</span></label>
+      <label><input type="radio" name="outcome" value="needs_review"> <span class="outcome outcome--needs_review">Needs review</span></label>
+      <label><input type="radio" name="outcome" value="not_eligible"> <span class="outcome outcome--not_eligible">Not eligible</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="outcome-note-input">Why?</label>
+      <textarea class="input" id="outcome-note-input" rows="4" maxlength="1000" aria-describedby="outcome-hint outcome-error"></textarea>
+      <p class="hint" id="outcome-hint">Other reviewers see this note with your email and the time. It’s printed in the PDF report, and the CSV export shows who set the outcome.</p>
+      <p class="field-error" id="outcome-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="outcome-reset" hidden>Use the calculated outcome</button>
+      <button class="button button--quiet" type="button" id="outcome-cancel">Cancel</button>
+      <button class="button" type="submit" id="outcome-save">Save outcome</button>
     </div>
   </form>
 </dialog>

@@ -183,9 +183,9 @@ export function startExam({ api, proctor, times, onDone }) {
     $("#submit-retry").hidden = true;
     await Promise.all([proctor.stop(), saver.drain()]); // events and answers still queued
     try {
-      const { status } = await submit();
+      const { status, result } = await submit();
       saver.stop();
-      onDone(status === "completed" ? reason : "closed");
+      onDone(status === "completed" ? reason : "closed", result);
     } catch (err) {
       console.warn("submit failed", err);
       setText($("#submitting-text"), "Your answers haven’t been submitted yet. They’re saved in this tab: keep it open, check your internet connection, then submit again.");

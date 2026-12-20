@@ -14,6 +14,7 @@ from sqlalchemy import func, select
 from .exams import grade_session, result_summary
 from .extensions import db, socketio
 from .models import VERDICTS, Event, ExamSession, iso, utcnow
+from .outcome import session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, compute_score
 from .storage import StorageError
@@ -77,6 +78,7 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,
         "result": result_summary(session),
+        **session_outcome(session).to_dict(),
         "event_count": len(session.events),
         "severity_counts": {
             level: sum(1 for e in session.events if e.severity == level)

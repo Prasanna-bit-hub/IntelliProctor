@@ -268,10 +268,14 @@
     </dialog>
   </section>
 
-  <!-- Finished: no score is ever shown to the candidate -->
+  <!-- Finished. Marks appear only when the exam's settings allow it; the integrity score never does. -->
   <section class="step step--done" id="step-done" data-step="done" aria-labelledby="done-title" hidden>
     <h1 id="done-title" class="display" tabindex="-1">That’s it, you’re done.</h1>
     <p class="lede" id="done-text"></p>
+    <div class="done__result" id="done-result" hidden>
+      <p class="done__marks"><span class="mono" id="done-percent"></span> <span id="done-of"></span></p>
+      <p id="done-pass"></p>
+    </div>
     <p class="done__note">Your camera and microphone are off and monitoring has stopped.
       You can close this tab.</p>
   </section>

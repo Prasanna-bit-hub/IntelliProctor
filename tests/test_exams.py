@@ -247,8 +247,8 @@ def test_an_ended_session_is_marked_with_the_answers_saved_so_far(app, client, a
     resp = admin_json(admin_client, "POST", f"/admin/api/sessions/{session_id}/terminate")
     assert resp.status_code == 200
     result = resp.get_json()["session"]["result"]
-    assert result == {"graded": True, "awarded": 2.0, "total": 5.0, "percent": 40.0,
-                      "passed": False}
+    assert result == {"graded": True, "questions": 5, "awarded": 2.0, "total": 5.0,
+                      "percent": 40.0, "passed": False, "pass_percent": 50}
 
 
 def test_negative_marking_end_to_end(app, admin_client, client):

@@ -43,7 +43,8 @@ flowchart LR
 1. The candidate checks in, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
 2. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts.
-4. The admin sees events arrive live, and can read the timeline, change the verdict with a note, and download a PDF.
+4. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
+5. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
 
 Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/rules.json), which the browser and the server both read.
 
@@ -61,6 +62,18 @@ Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/ru
 | Right-click attempt | Low | at once | 1 |
 
 A session starts at 100 and loses points for each event by severity and length. 90 and above is clean, 70 to 89 needs review, below 70 is flagged. One function, `compute_score()`, produces the number on the dashboard, in live updates and in the PDF.
+
+Marks and integrity together decide the outcome, in [`outcome.py`](intelliproctor/outcome.py), checked in this order:
+
+| Outcome | When |
+| --- | --- |
+| ✕ Not eligible | Below the pass mark, or the verdict is flagged, or the exam was ended automatically |
+| ◆ Needs review | Passed, but the verdict is review, or integrity is below the exam's minimum (70 unless you change it) |
+| ✓ Eligible | Passed, integrity at or above the minimum, and the verdict is clean |
+
+A reviewer can set a different outcome once the exam has ended. They must add a note, and the page, the PDF and the CSV show who changed it and when. The calculated outcome stays visible next to theirs. Candidates see their marks at the end only if the exam's "Show candidates their marks when they submit" setting is on; they never see integrity, verdict or outcome.
+
+The results CSV (Exams, then an exam, then **Download results (CSV)**) has one row per candidate: name, ID, marks, percent, pass or fail, integrity, verdict, outcome and who set it, status, resumes, and start and end times in your time zone. Cells that a spreadsheet would run as a formula are prefixed with `'`.
 
 ## Run it locally
 
@@ -85,7 +98,7 @@ Open `.env` and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then start the server:
 
 Locally it uses SQLite in `instance/` and saves snapshots in `uploads/`. Both are ignored by git.
 
-The database is brought up to date every time the server starts, so there is no separate migration step, locally or on Render. A version 2 database is recognised and upgraded in place, keeping its sessions. After changing `models.py`, write a migration with `.\venv\Scripts\python.exe -m flask --app app db-revision "what changed"` and read it before committing. Migrations only ever add tables and columns, so the previous version keeps working while a deploy switches over.
+The database is brought up to date every time the server starts, so there is no separate migration step, locally or on Render. A version 2 database is recognised and upgraded in place, keeping its sessions. After changing `models.py`, write a migration with `.\venv\Scripts\python.exe scripts\db_revision.py "what changed"` and read it before committing. Migrations only ever add tables and columns, so the previous version keeps working while a deploy switches over.
 
 Useful commands:
 
@@ -186,6 +199,9 @@ intelliproctor/
   api.py                   candidate API: sessions, events, snapshots
   admin.py                 admin pages and API
   scoring.py, rules.json   the one score function and the rules it reads
+  exams.py, grading.py     exams, each candidate's paper, and marking
+  outcome.py               eligibility: the one outcome function
+  export.py                results CSV
   report.py                PDF report
   storage.py               local folder or Supabase bucket
   static/js/detectors/     face, object, audio and browser-event detectors

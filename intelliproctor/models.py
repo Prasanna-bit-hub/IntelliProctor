@@ -117,6 +117,7 @@ class ExamSession(db.Model):
     verdict_override: Mapped[str | None] = mapped_column(String(16))
     override_note: Mapped[str | None] = mapped_column(Text)
     overridden_at: Mapped[datetime | None] = mapped_column(DateTime)
+    overridden_by: Mapped[str | None] = mapped_column(String(255))  # the admin's email
 
     calibration: Mapped[dict | None] = mapped_column(JSON)
     client_info: Mapped[dict | None] = mapped_column(JSON)
@@ -138,6 +139,12 @@ class ExamSession(db.Model):
     percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
     passed: Mapped[bool | None] = mapped_column(Boolean)
     graded_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Outcome (eligible for the next round?) is calculated by outcome.session_outcome;
+    # only a reviewer's override is stored.
+    outcome_override: Mapped[str | None] = mapped_column(String(16))
+    outcome_note: Mapped[str | None] = mapped_column(Text)
+    outcome_overridden_at: Mapped[datetime | None] = mapped_column(DateTime)
+    outcome_overridden_by: Mapped[str | None] = mapped_column(String(255))
 
     exam: Mapped[Exam | None] = relationship()
 

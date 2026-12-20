@@ -1,11 +1,27 @@
-// Admin sessions list: newest first, verdict/live filters, search, and live updates.
+// Admin sessions list: sortable columns, verdict/live and outcome filters, search, live updates.
 import { $, $$, h, setText } from "../lib/dom.js";
-import { formatClock, formatDay, formatDuration, SEVERITY_LABEL, VERDICT_LABEL } from "../lib/format.js";
+import {
+  formatClock, formatDay, formatDuration, formatMarks, OUTCOME_LABEL, SEVERITY_LABEL, VERDICT_LABEL,
+} from "../lib/format.js";
 import { adminFetch } from "./http.js";
 import { connectLive } from "./live.js";
 
-const state = { sessions: new Map(), filter: "all", query: "", loaded: false, error: null };
+const state = {
+  sessions: new Map(), filter: "all", outcome: "", query: "", loaded: false, error: null,
+  sort: { key: "started", desc: true },
+};
 const tbody = $("#rows");
+const OUTCOME_RANK = { eligible: 0, needs_review: 1, not_eligible: 2 };
+
+// Each sort: the value to compare (null sorts last either way), the first direction a click
+// picks, and how the summary describes each direction.
+const SORTS = {
+  name: { get: (s) => s.candidate_name.toLocaleLowerCase(), desc: false, words: ["name, Z to A", "name, A to Z"] },
+  started: { get: (s) => s.started_at || s.created_at, desc: true, words: ["newest first", "oldest first"] },
+  integrity: { get: (s) => s.integrity_score, desc: false, words: ["integrity, highest first", "integrity, lowest first"] },
+  marks: { get: (s) => (s.result?.graded ? s.result.percent : null), desc: true, words: ["marks, highest first", "marks, lowest first"] },
+  outcome: { get: (s) => OUTCOME_RANK[s.outcome] ?? null, desc: false, words: ["outcome, not eligible first", "outcome, eligible first"] },
+};
 
 // ---------------------------------------------------------------- cells
 
@@ -33,13 +49,13 @@ function statusCell(s) {
 }
 
 function eventsCell(s) {
-  if (!s.event_count) return h("td", {}, h("span", { class: "events__none" }, "None"));
+  if (!s.event_count) return h("td", { class: "col-opt" }, h("span", { class: "events__none" }, "None"));
   const counts = s.severity_counts || {};
   const parts = ["high", "medium", "low"]
     .filter((level) => counts[level])
     .map((level) => h("span", { class: `sev sev--${level}`, title: `${counts[level]} ${SEVERITY_LABEL[level].toLowerCase()}` },
       String(counts[level]), h("span", { class: "visually-hidden" }, ` ${SEVERITY_LABEL[level].toLowerCase()}`)));
-  return h("td", {},
+  return h("td", { class: "col-opt" },
     h("span", { class: "events" },
       h("span", { class: "events__total mono" }, String(s.event_count),
         h("span", { class: "visually-hidden" }, s.event_count === 1 ? " event:" : " events:")),
@@ -56,12 +72,39 @@ function integrityCell(s) {
       h("span", { class: "integrity__bar", "aria-hidden": "true" }, fill)));
 }
 
+function overrideMark(title) {
+  return h("span", { class: "override-mark", title }, "✎", h("span", { class: "visually-hidden" }, title.toLowerCase()));
+}
+
+function marksCell(s) {
+  const r = s.result || {};
+  if (!r.graded) {
+    const note = s.status === "live" && r.questions ? `${r.answered} of ${r.questions} answered`
+      : r.questions ? "Not marked yet" : "No answer key";
+    return h("td", {}, h("span", { class: "muted", "aria-hidden": "true" }, "–"), h("span", { class: "sub" }, note));
+  }
+  return h("td", {},
+    h("span", { class: "marks-cell" },
+      h("span", { class: "mono" }, `${formatMarks(r.percent)}%`),
+      h("span", { class: `pass pass--${r.passed ? "yes" : "no"}` }, r.passed ? "Pass" : "Fail")),
+    h("span", { class: "sub" }, `${formatMarks(r.awarded)} of ${formatMarks(r.total)} marks`));
+}
+
+function outcomeCell(s) {
+  if (!s.outcome) {
+    return h("td", {}, h("span", { class: "muted" }, s.status === "live" ? "After the exam" : "Not decided"));
+  }
+  return h("td", {},
+    h("span", { class: "verdict-cell" },
+      h("span", { class: `outcome outcome--${s.outcome}` }, OUTCOME_LABEL[s.outcome]),
+      s.outcome_override && overrideMark("Outcome set by a reviewer")));
+}
+
 function verdictCell(s) {
   return h("td", {},
     h("span", { class: "verdict-cell" },
       h("span", { class: `verdict verdict--${s.verdict}` }, VERDICT_LABEL[s.verdict] || s.verdict),
-      s.verdict_override && h("span", { class: "override-mark", title: "Verdict set by a reviewer" },
-        "✎", h("span", { class: "visually-hidden" }, "set by a reviewer"))));
+      s.verdict_override && overrideMark("Verdict set by a reviewer")));
 }
 
 function row(s) {
@@ -76,7 +119,9 @@ function row(s) {
     statusCell(s),
     eventsCell(s),
     integrityCell(s),
-    verdictCell(s));
+    verdictCell(s),
+    marksCell(s),
+    outcomeCell(s));
 }
 
 // ---------------------------------------------------------------- render
@@ -84,29 +129,58 @@ function row(s) {
 function matches(s) {
   if (state.filter === "live" && s.status !== "live") return false;
   if (["CLEAN", "REVIEW", "FLAGGED"].includes(state.filter) && s.verdict !== state.filter) return false;
+  if (state.outcome && (s.outcome || "none") !== state.outcome) return false;
   if (!state.query) return true;
   const hay = `${s.candidate_name} ${s.candidate_id} ${s.exam_name} ${s.exam_code}`.toLowerCase();
   return hay.includes(state.query);
 }
 
 function counts(all) {
-  const c = { all: all.length, live: 0, CLEAN: 0, REVIEW: 0, FLAGGED: 0 };
+  const c = { all: all.length, live: 0, CLEAN: 0, REVIEW: 0, FLAGGED: 0, eligible: 0, needs_review: 0, not_eligible: 0, none: 0 };
   for (const s of all) {
     if (s.status === "live") c.live += 1;
     c[s.verdict] = (c[s.verdict] || 0) + 1;
+    c[s.outcome || "none"] += 1;
   }
   return c;
 }
 
+function compare(a, b) {
+  const { get, desc } = { ...SORTS[state.sort.key], desc: state.sort.desc };
+  const x = get(a);
+  const y = get(b);
+  if (x !== y) {
+    if (x === null) return 1;
+    if (y === null) return -1;
+    return (x < y ? -1 : 1) * (desc ? -1 : 1);
+  }
+  return b.created_at.localeCompare(a.created_at);
+}
+
+function renderSortHeaders() {
+  for (const button of $$("[data-sort]")) {
+    const active = button.dataset.sort === state.sort.key;
+    const th = button.closest("th");
+    if (active) th.setAttribute("aria-sort", state.sort.desc ? "descending" : "ascending");
+    else th.removeAttribute("aria-sort");
+  }
+}
+
 function render() {
   if (!state.loaded) return;
-  const all = [...state.sessions.values()].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const all = [...state.sessions.values()].sort(compare);
   const shown = all.filter(matches);
   const c = counts(all);
   for (const el of $$("[data-count]")) setText(el, String(c[el.dataset.count] ?? 0));
+  for (const option of $("#outcome-filter").options) {
+    const label = option.dataset.label;
+    if (label) option.textContent = `${label} (${c[option.value] ?? 0})`;
+  }
+  const order = SORTS[state.sort.key].words[state.sort.desc ? 0 : 1];
   setText($("#summary"), all.length
-    ? `${all.length} ${all.length === 1 ? "session" : "sessions"}, ${c.live} live now. Newest first.`
+    ? `${all.length} ${all.length === 1 ? "session" : "sessions"}, ${c.live} live now. Sorted by ${order}.`
     : "No sessions yet.");
+  renderSortHeaders();
 
   tbody.replaceChildren(...shown.map(row));
   $("#sessions-table").hidden = shown.length === 0;
@@ -161,6 +235,19 @@ for (const button of $$("#filters button")) {
   });
 }
 
+for (const button of $$("[data-sort]")) {
+  button.addEventListener("click", () => {
+    const key = button.dataset.sort;
+    state.sort = key === state.sort.key ? { key, desc: !state.sort.desc } : { key, desc: SORTS[key].desc };
+    render();
+  });
+}
+
+$("#outcome-filter").addEventListener("change", (e) => {
+  state.outcome = e.target.value;
+  render();
+});
+
 $("#search").addEventListener("input", (e) => {
   state.query = e.target.value.trim().toLowerCase();
   render();
@@ -169,6 +256,8 @@ $("#search").addEventListener("input", (e) => {
 $("#clear-filters").addEventListener("click", () => {
   state.query = "";
   $("#search").value = "";
+  state.outcome = "";
+  $("#outcome-filter").value = "";
   $("#filters button[data-filter='all']").click();
 });
 

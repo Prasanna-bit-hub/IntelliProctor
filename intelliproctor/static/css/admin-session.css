@@ -49,14 +49,77 @@
 
 /* ------------------------------------------------------------------ score */
 
-.band--score {
+/* Outcome first (the decision), then its two inputs: marks and integrity. Rules, not cards. */
+.band--decision {
   display: grid;
-  grid-template-columns: 18rem minmax(0, 1fr);
-  gap: var(--space-7);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.band--decision > section + section {
+  padding-left: var(--space-6);
+  border-left: 1px solid var(--line);
+}
+
+.decision__value {
+  margin: var(--space-3) 0 var(--space-2);
+}
+
+.decision__value .outcome {
+  font-size: 2rem;
+  letter-spacing: -0.02em;
+}
+
+.decision__reason {
+  margin-bottom: var(--space-3);
+}
+
+.marks__result {
+  margin-top: var(--space-3);
+}
+
+.qa {
+  margin-top: var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.qa > li {
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.qa__head {
+  display: grid;
+  grid-template-columns: 1.6rem minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: baseline;
+  font-weight: 600;
+}
+
+.qa__lines {
+  display: grid;
+  grid-template-columns: 7rem minmax(0, 1fr);
+  gap: var(--space-1) var(--space-2);
+  margin: var(--space-2) 0 0 1.6rem;
+  font-size: var(--step--1);
+}
+
+.qa__lines dt {
+  color: var(--text-muted);
+}
+
+.qa__letter {
+  margin-right: 0.4em;
+  font-weight: 700;
 }
 
 .score__figure {
   margin-top: var(--space-2);
+}
+
+.score__figure .muted {
+  margin-left: 0.25em;
 }
 
 .score__figure .mono {
@@ -412,33 +475,6 @@
 
 /* ------------------------------------------------------------------ answers and device */
 
-.answers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-top: var(--space-3);
-  padding: 0;
-  list-style: none;
-}
-
-.answers li {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.answers__bubble {
-  display: grid;
-  place-items: center;
-  width: 1.75rem;
-  height: 1.75rem;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-text);
-  font-size: var(--step--1);
-  font-weight: 600;
-}
-
 .device {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
@@ -520,9 +556,14 @@ textarea.input {
 }
 
 @media (max-width: 1080px) {
-  .band--score {
-    grid-template-columns: 15rem minmax(0, 1fr);
-    gap: var(--space-6);
+  .band--decision {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .band--decision > .score {
+    grid-column: 1 / -1;
+    padding-left: 0;
+    border-left: 0;
   }
 
   .why__body {
@@ -537,9 +578,14 @@ textarea.input {
 }
 
 @media (max-width: 760px) {
-  .band--score,
+  .band--decision,
   .band--context {
     grid-template-columns: 1fr;
+  }
+
+  .band--decision > section + section {
+    padding-left: 0;
+    border-left: 0;
   }
 
   .tl {

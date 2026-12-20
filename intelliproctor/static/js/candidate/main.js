@@ -2,6 +2,7 @@
 // One page, so the camera stream and the loaded models carry through every step.
 import { CandidateApi, fetchRules } from "../lib/api.js";
 import { $, $$, setText } from "../lib/dom.js";
+import { formatMarks } from "../lib/format.js";
 import { initCalibration } from "./calibrate.js";
 import { createSystemCheck } from "./check.js";
 import { initDetails } from "./details.js";
@@ -69,13 +70,23 @@ async function startCalibration(checks) {
   });
 }
 
-function finish(reason) {
+// Sent only when the exam's settings show results to candidates.
+function showResult(result) {
+  $("#done-result").hidden = !result;
+  if (!result) return;
+  setText($("#done-percent"), `${formatMarks(result.percent)}%`);
+  setText($("#done-of"), `${formatMarks(result.awarded)} of ${formatMarks(result.total)} marks`);
+  setText($("#done-pass"), result.passed ? "You passed." : "You didn’t reach the pass mark.");
+}
+
+function finish(reason, result) {
   CandidateApi.clear();
   ctx.stream?.getTracks().forEach((track) => track.stop());
   ctx.proctor?.close();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   setText($("#done-title"), reason === "closed" ? "This session has ended." : "That’s it, you’re done.");
   setText($("#done-text"), DONE_TEXT[reason]);
+  showResult(result);
   go("done");
 }
 

@@ -114,17 +114,18 @@ def attach_legacy_sessions() -> int:
     """Give version 2 sessions a paper so their answers can be marked.
 
     Version 2 kept the sample questions in the browser and stored answers as letters
-    keyed q1..q5, in a fixed order. Those map one to one onto the seeded exam.
+    keyed q1..q5, in a fixed order. Those map one to one onto the seeded DEMO-101 exam.
+    Only DEMO-101: an exam created later with an old version 2 code has other questions.
+    Sessions created since version 3 always have a paper, so this only ever finds old ones.
     """
-    exams = {e.code: e for e in db.session.scalars(select(Exam)) if e.questions}
-    if not exams:
+    exam = find_exam(DEMO_CODE)
+    if exam is None or not exam.questions:
         return 0
     sessions = db.session.scalars(
-        select(ExamSession).where(ExamSession.exam_id.is_(None),
-                                  ExamSession.exam_code.in_(list(exams)))
+        select(ExamSession).where(ExamSession.exam_id.is_(None), ExamSession.paper.is_(None),
+                                  ExamSession.exam_code == DEMO_CODE)
     ).all()
     for session in sessions:
-        exam = exams[session.exam_code]
         session.exam_id = exam.id
         session.policy = policy_of(exam)
         session.paper = {"legacy": True, "questions": [
@@ -255,16 +256,41 @@ def session_result(session: ExamSession) -> GradeResult | None:
 
 
 def result_summary(session: ExamSession) -> dict:
-    """The cached totals, for lists and live updates."""
+    """The cached totals, for lists and live updates. Before marking: how far along it is."""
+    questions = len((session.paper or {}).get("questions", []))
     if session.graded_at is None:
-        return {"graded": False}
+        answered = sum(1 for v in (session.answers or {}).values() if v is not None)
+        return {"graded": False, "questions": questions, "answered": answered}
     return {
         "graded": True,
+        "questions": questions,
         "awarded": float(session.marks_awarded or 0),
         "total": float(session.marks_total or 0),
         "percent": float(session.percent or 0),
         "passed": bool(session.passed),
+        "pass_percent": int((session.policy or {}).get("pass_percent", 50)),
     }
+
+
+def result_breakdown(session: ExamSession) -> dict | None:
+    """Every question with the chosen and the right answer, for reviewers only.
+
+    ``order`` lists the options as this candidate saw them (option ids are their place in
+    the exam as written), so letters can match what the candidate saw.
+    """
+    result = session_result(session)
+    if result is None:
+        return None
+    orders = {item["id"]: item["options"] for item in session.paper.get("questions", [])}
+    data = result.to_dict()
+    written = [q.id for q in sorted(paper_questions(session), key=lambda q: q.position)]
+    data["shuffled_questions"] = [q["id"] for q in data["questions"]] != written
+    data["shuffled_options"] = False
+    for q in data["questions"]:
+        q["order"] = orders.get(q["id"]) or list(range(len(q["options"])))
+        if q["order"] != sorted(q["order"]):
+            data["shuffled_options"] = True
+    return data
 
 
 # --------------------------------------------------------------------------- validation

@@ -21,6 +21,7 @@
     </div>
     <div class="toolbar">
       <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
+      <a class="button button--quiet button--small" id="download-csv" href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}" download>Download results (CSV)</a>
       <button class="button button--quiet button--small" type="button" id="duplicate">Duplicate</button>
       <button class="button button--quiet button--small" type="button" id="delete-exam" hidden>Delete exam</button>
       <button class="button button--small" type="button" id="toggle-active" disabled>Open for check-in</button>

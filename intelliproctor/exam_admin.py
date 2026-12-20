@@ -7,7 +7,9 @@ thing; "Duplicate" gives an editable copy.
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, current_app, jsonify, render_template, request
+from datetime import UTC, datetime
+
+from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 from flask_login import login_required
 from sqlalchemy import select
 
@@ -23,8 +25,10 @@ from .exams import (
     renumber,
     validate_question,
 )
+from .export import results_csv
 from .extensions import db
 from .models import Exam, Question
+from .report import resolve_tz
 
 bp = Blueprint("exam_admin", __name__, url_prefix="/admin")
 
@@ -76,6 +80,20 @@ def exams_page():
 @login_required
 def exam_page(exam_id: int):
     return render_template("admin/exam.html", exam=_exam(exam_id), logout_form=LogoutForm())
+
+
+@bp.get("/exams/<int:exam_id>/results.csv")
+@login_required
+def exam_results_csv(exam_id: int):
+    """Every candidate's marks, integrity and outcome. ?tz= sets the time zone of times."""
+    exam = _exam(exam_id)
+    body = "\ufeff" + results_csv(exam, resolve_tz(request.args.get("tz")))  # BOM for Excel
+    stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M")
+    resp = Response(body, mimetype="text/csv")
+    resp.headers["Content-Disposition"] = (
+        f'attachment; filename="results-{exam.code}-{stamp}.csv"')  # codes are [A-Z0-9-]
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
 
 
 # --------------------------------------------------------------------------- exams

@@ -21,6 +21,7 @@ from .exams import (
     normalize_answers,
     option_count,
     policy_of,
+    result_summary,
 )
 from .extensions import client_ip, csrf, db, limiter
 from .models import Event, ExamSession, iso, new_uuid, utcnow
@@ -213,7 +214,7 @@ def finish(session_id: str):
     session = authed_session(session_id, allow_closed=True)
     if session.status != "live":
         db.session.commit()
-        return jsonify({"status": session.status})
+        return jsonify(_finished(session))
     data = json_body()
     submitted = small_dict(data.get("answers"), "answers", 20000)
     if answers_open(session):
@@ -223,7 +224,17 @@ def finish(session_id: str):
     result = end_session(session, "completed")
     db.session.commit()
     notify_admins(session, result=result)
-    return jsonify({"status": session.status})
+    return jsonify(_finished(session))
+
+
+def _finished(session) -> dict:
+    """What the candidate learns at the end: their marks only if the exam shows them.
+    Never integrity, verdict or outcome."""
+    body = {"status": session.status}
+    if (session.policy or {}).get("show_result_to_candidate") and session.graded_at:
+        summary = result_summary(session)
+        body["result"] = {key: summary[key] for key in ("awarded", "total", "percent", "passed")}
+    return body
 
 
 # --------------------------------------------------------------------------- questions

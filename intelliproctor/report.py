@@ -38,7 +38,11 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .exams import result_breakdown
+from .grading import format_marks
 from .models import Event, ExamSession, utcnow
+from .outcome import LABELS as OUTCOME_LABELS
+from .outcome import session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, format_points, format_seconds
 from .services import score_session
@@ -57,7 +61,10 @@ ACCENT = HexColor("#2f48d4")
 # Darker steps than the dashboard's, checked for contrast and colour blindness on white paper.
 SEVERITY = {"high": HexColor("#b3152a"), "medium": HexColor("#c98300"), "low": HexColor("#56657a")}
 RANK = {"high": 0, "medium": 1, "low": 2}
-STATUS = {"live": "Still in progress", "completed": "Submitted", "terminated": "Ended early"}
+STATUS = {"live": "Still in progress", "completed": "Submitted", "terminated": "Ended early",
+          "auto_ended": "Ended automatically"}
+LETTERS = "ABCDEF"
+ANSWER_STATUS = {"correct": "Right", "wrong": "Wrong", "blank": "Blank"}
 
 MARGIN = 18 * mm
 WIDTH = A4[0] - 2 * MARGIN
@@ -71,6 +78,8 @@ TITLE = ParagraphStyle("title", parent=BODY, fontName=BOLD, fontSize=22, leading
 HEADING = ParagraphStyle("heading", parent=BODY, fontName=BOLD, fontSize=12, leading=16,
                          spaceBefore=16, spaceAfter=6)
 NOTE = ParagraphStyle("note", parent=BODY, leftIndent=8, borderPadding=(2, 0, 2, 0))
+DECISION = ParagraphStyle("decision", parent=BODY, fontName=BOLD, fontSize=17, leading=21)
+CELL = ParagraphStyle("cell", parent=BODY, fontSize=8.5, leading=11.5)
 HEAD = ParagraphStyle("head", parent=SMALL, fontName=BOLD)
 
 
@@ -175,6 +184,46 @@ class ScoreBlock(Flowable):
         c.setFillColor(INK)
         c.setFont(BOLD, 17)
         c.drawRightString(WIDTH, 19, self.result.verdict.capitalize())
+
+
+class MarksBlock(Flowable):
+    """Marks and percent, a 0-100% bar with a tick at the pass mark, and pass or fail."""
+
+    def __init__(self, awarded, total, percent, passed: bool, pass_percent: int):
+        super().__init__()
+        self.awarded, self.total, self.percent = awarded, total, percent
+        self.passed, self.pass_percent = passed, pass_percent
+        self.width, self.height = WIDTH, 50
+
+    def draw(self):
+        c = self.canv
+        marks = f"{format_marks(self.awarded)} / {format_marks(self.total)}"
+        c.setFillColor(INK)
+        c.setFont(BOLD, 26)
+        c.drawString(0, 16, marks)
+        c.setFont(SANS, 9)
+        c.setFillColor(MUTED)
+        c.drawString(pdfmetrics.stringWidth(marks, BOLD, 26) + 5, 16,
+                     f"marks, {format_marks(self.percent)}%")
+
+        left, width, y = 150, WIDTH - 150 - 110, 20
+        c.setFillColor(TRACK)
+        c.rect(left, y, width, 8, stroke=0, fill=1)
+        c.setFillColor(INK)
+        c.rect(left, y, width * min(float(self.percent), 100) / 100, 8, stroke=0, fill=1)
+        x = left + width * self.pass_percent / 100
+        c.setStrokeColor(MUTED)
+        c.setLineWidth(0.8)
+        c.line(x, y - 4, x, y + 12)
+        c.setFont(MONO, 7)
+        c.setFillColor(MUTED)
+        c.drawCentredString(x, y - 12, f"pass {self.pass_percent}%")
+
+        c.setFont(SANS, 8)
+        c.drawRightString(WIDTH, 32, "Result")
+        c.setFillColor(INK)
+        c.setFont(BOLD, 17)
+        c.drawRightString(WIDTH, 13, "Passed" if self.passed else "Failed")
 
 
 class Timeline(Flowable):
@@ -363,15 +412,27 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     if "?" in name and "?" not in session.candidate_name:
         story.append(Paragraph("Some characters in this name can’t be printed here. "
                                "Match it by candidate ID.", SMALL))
-    story += [Spacer(1, 8), _facts(session, when, length_ms), Spacer(1, 14), ScoreBlock(result)]
-
-    if session.verdict_override:
-        set_on = f" on {when(session.overridden_at)}" if session.overridden_at else ""
+    story += [Spacer(1, 8), _facts(session, when, length_ms)]
+    story += _outcome_section(session, when)
+    breakdown = result_breakdown(session)
+    story.append(Paragraph("Marks", HEADING))
+    if breakdown:
+        story.append(MarksBlock(breakdown["awarded"], breakdown["total"], breakdown["percent"],
+                                breakdown["passed"], breakdown["pass_percent"]))
         story.append(Paragraph(
-            f"A reviewer set this verdict{set_on}. The score alone says "
+            f"{breakdown['correct']} right, {breakdown['wrong']} wrong, "
+            f"{breakdown['blank']} left blank. The answers are listed after the event log.",
+            BODY))
+    else:
+        story.append(Paragraph(escape(session_outcome(session).reason), BODY))
+
+    story += [Paragraph("Integrity score", HEADING), ScoreBlock(result)]
+    if session.verdict_override:
+        story.append(Paragraph(
+            f"{_reviewer(session.overridden_by)} set this verdict"
+            f"{_on(when, session.overridden_at)}. The score alone says "
             f"{result.computed_verdict.lower()}.", BODY))
-        note = escape(printable(session.override_note or "")).replace("\n", "<br/>")
-        story += [Spacer(1, 4), Paragraph(f"“{note}”", NOTE)]
+        story += [Spacer(1, 4), _quote(session.override_note)]
 
     story.append(Paragraph("Why this score", HEADING))
     if result.breakdown:
@@ -398,6 +459,8 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         story += [CondPageBreak(90), Paragraph("Event log", HEADING),
                   _table(rows, [56, 70, WIDTH - 266, 70, 70], numeric=(0, 1, 4))]
 
+    if breakdown:
+        story += _answers_section(breakdown)
     story += _snapshot_section(events, rules, at, lasted)
     story += [Spacer(1, 18), Paragraph(
         "These events are signals detected in the candidate’s browser. They can be wrong and "
@@ -415,6 +478,62 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         subject=f"{session.exam_name}, {session.candidate_id}",
     ).build(story, canvasmaker=canvas_class)
     return buffer.getvalue()
+
+
+def _reviewer(email: str | None) -> str:
+    return f"A reviewer ({escape(printable(email))})" if email else "A reviewer"
+
+
+def _on(when, value: datetime | None) -> str:
+    return f" on {when(value)}" if value else ""
+
+
+def _quote(text: str | None) -> Paragraph:
+    note = escape(printable(text or "")).replace("\n", "<br/>")
+    return Paragraph(f"“{note}”", NOTE)
+
+
+def _outcome_section(session: ExamSession, when) -> list:
+    outcome = session_outcome(session)
+    section = [Paragraph("Outcome", HEADING), Paragraph(escape(outcome.label), DECISION),
+               Spacer(1, 2)]
+    if outcome.override:
+        calculated = OUTCOME_LABELS.get(outcome.computed, "not decided").lower()
+        section += [
+            Paragraph(f"{_reviewer(session.outcome_overridden_by)} set this outcome"
+                      f"{_on(when, session.outcome_overridden_at)}. Calculated, it would be "
+                      f"{escape(calculated)}: {escape(outcome.reason[0].lower())}"
+                      f"{escape(outcome.reason[1:])}", BODY),
+            Spacer(1, 4), _quote(session.outcome_note)]
+    else:
+        section.append(Paragraph(escape(outcome.reason), BODY))
+    return section
+
+
+def _answers_section(breakdown: dict) -> list:
+    rows = [["#", "Question", "Answer given", "Right answer", "Result", "Marks"]]
+    for q in breakdown["questions"]:
+        letter = {option: LETTERS[i] for i, option in enumerate(q["order"])}
+
+        def answer(index: int | None, q=q, letter=letter) -> Paragraph:
+            if index is None:
+                return Paragraph("No answer", CELL)
+            text = escape(printable(q["options"][index]))
+            return Paragraph(f"<font name='{BOLD}'>{letter.get(index, '?')}</font>  {text}",
+                             CELL)
+
+        awarded = q["awarded"]
+        rows.append([str(q["number"]), Paragraph(escape(printable(q["text"])), CELL),
+                     answer(q["chosen"]), answer(q["correct"]), ANSWER_STATUS[q["status"]],
+                     ("+" if awarded > 0 else "\u2212" if awarded < 0 else "")
+                     + format_marks(abs(awarded))])
+    note = "Letters are as this candidate saw them" + (
+        ": the questions and options were shuffled for them." if breakdown["shuffled_options"]
+        else ": the questions were shuffled for them." if breakdown["shuffled_questions"]
+        else ".")
+    return [CondPageBreak(120), Paragraph("Answers", HEADING), Paragraph(note, SMALL),
+            Spacer(1, 4),
+            _table(rows, [18, WIDTH - 18 - 2 * 118 - 44 - 40, 118, 118, 44, 40], numeric=(0, 5))]
 
 
 def _snapshot_section(events: list[Event], rules: dict, at, lasted) -> list:
