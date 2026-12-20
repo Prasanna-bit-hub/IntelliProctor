@@ -324,6 +324,21 @@ def test_security_headers_present(client):
     assert "camera=(self)" in resp.headers["Permissions-Policy"]
 
 
+def test_the_exam_shows_no_camera_preview(client):
+    """The exam step has a "Proctoring active" marker, not a self-view. The detectors' video sits
+    outside the steps (a hidden step is display:none) and is made transparent by CSS."""
+    import re
+
+    page = client.get("/").get_data(as_text=True)
+    exam = page[page.index('id="step-exam"'):page.index('id="step-stopped"')]
+    assert "Proctoring active" in exam and "<video" not in exam
+    assert re.search(r'<video class="camera-feed" id="exam-camera"[^>]*aria-hidden="true"', page)
+    css = client.get("/static/css/candidate.css").get_data(as_text=True)
+    rule = css[css.index(".camera-feed {"):]
+    rule = rule[:rule.index("}")]
+    assert "opacity: 0" in rule and "width: 1px" in rule
+    assert "display: none" not in rule and "visibility" not in rule
+
 
 def test_dev_pages_are_not_registered_in_production(tmp_path):
     prod = make_app(tmp_path, APP_ENV="production", PRODUCTION=True)

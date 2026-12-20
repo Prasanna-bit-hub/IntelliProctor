@@ -12,7 +12,7 @@ The detection models run on the candidate's own device. Video and sound never le
 
 | Candidate check-in | Exam, with a gentle reminder |
 | --- | --- |
-| ![Check-in form beside a notice of what is monitored and kept](docs/screenshots/check-in.png) | ![Exam question with a timer, self-view, answer sheet and a reminder to look at the screen](docs/screenshots/exam.png) |
+| ![Check-in form beside a notice of what is monitored and kept](docs/screenshots/check-in.png) | ![Exam question with a timer, a “Proctoring active” marker instead of a camera preview, the answer sheet and a reminder to look at the screen](docs/screenshots/exam.png) |
 
 ![Admin list of sessions with live status, event counts, scores and verdicts](docs/screenshots/sessions.png)
 
@@ -42,7 +42,7 @@ flowchart LR
 
 1. The candidate checks in, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
 2. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
-3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts.
+3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
 4. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
 5. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
 6. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.

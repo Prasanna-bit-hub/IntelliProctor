@@ -731,16 +731,41 @@
   gap: var(--space-6);
 }
 
-.selfview video {
-  width: 100%;
-  aspect-ratio: 4 / 3;
-  border-radius: var(--radius-m);
-  background: #2a2c31;
-  object-fit: cover;
-  transform: scaleX(-1);
+/* Says monitoring is on without showing the picture. The browser's own camera light stays on too. */
+.proctoring-pill {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+  justify-self: start;
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  font-weight: 500;
 }
 
-.selfview figcaption,
+.proctoring-pill__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The detectors' video during the exam. Never display:none or visibility:hidden: some browsers
+   stop decoding video they consider hidden. One transparent pixel inside the viewport keeps it
+   decoding everywhere while showing nothing. */
+.camera-feed {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
 .sheet p {
   margin-top: var(--space-2);
   font-size: var(--step--1);
@@ -896,9 +921,7 @@
   }
 
   .exam__side {
-    grid-template-columns: 7rem 1fr;
-    gap: var(--space-5);
-    align-items: start;
+    gap: var(--space-4);
   }
 }
 
@@ -925,10 +948,6 @@
   .question__nav .button {
     flex: 1;
     padding: 0 var(--space-3);
-  }
-
-  .exam__side {
-    grid-template-columns: 6rem 1fr;
   }
 
   .dialog__actions .button {

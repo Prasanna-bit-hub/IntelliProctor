@@ -242,11 +242,9 @@
           <button class="button" type="button" id="question-next">Next question</button>
         </div>
       </div>
-      <aside class="exam__side" aria-label="Your camera and answer sheet">
-        <figure class="selfview">
-          <video id="selfview" playsinline muted aria-label="Your camera"></video>
-          <figcaption class="muted">Your camera is on</figcaption>
-        </figure>
+      <aside class="exam__side" aria-label="Answer sheet">
+        <!-- No self-view during the exam: it would show where the camera can't see. -->
+        <p class="proctoring-pill"><span class="proctoring-pill__dot" aria-hidden="true"></span>Proctoring active</p>
         <div class="sheet">
           <h2>Answer sheet</h2>
           <ol class="sheet__rows" id="sheet"></ol>
@@ -340,6 +338,10 @@
     <p class="done__note">Your camera and microphone are off and monitoring has stopped.
       You can close this tab.</p>
   </section>
+
+  <!-- The camera feed the detectors read during the exam, kept outside the steps so a hidden
+       step can never hide it. It's 1 px and transparent rather than hidden (see the CSS). -->
+  <video class="camera-feed" id="exam-camera" playsinline muted aria-hidden="true" tabindex="-1"></video>
 </main>
 <noscript><p class="noscript">This exam needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
 {% endblock %}

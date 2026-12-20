@@ -69,7 +69,7 @@ async function startCalibration(checks) {
     onStart: async (baseline) => {
       const times = await ctx.api.start(baseline, checks);
       go("exam");
-      await ctx.proctor.attachVideo($("#selfview"));
+      await ctx.proctor.attachVideo($("#exam-camera")); // not shown: see .camera-feed
       startExam({ api: ctx.api, proctor: ctx.proctor, times, onDone: finish });
     },
   });
