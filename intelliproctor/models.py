@@ -21,13 +21,17 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from .extensions import db
 
-SESSION_STATUSES = ("live", "completed", "terminated")
+SESSION_STATUSES = ("live", "completed", "terminated", "auto_ended")
+# Why a session stopped: submitted (or time ran out), an admin ended it, the integrity
+# score fell below the exam's threshold, or the candidate's page stopped checking in.
+END_REASONS = ("submitted", "admin", "auto_end", "connection_lost")
 VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
 
 
@@ -146,6 +150,18 @@ class ExamSession(db.Model):
     outcome_overridden_at: Mapped[datetime | None] = mapped_column(DateTime)
     outcome_overridden_by: Mapped[str | None] = mapped_column(String(255))
 
+    end_reason: Mapped[str | None] = mapped_column(String(32))
+    # Warning ladder, decided on the server: 1 after the first warning, 2 after the final one.
+    warning_level: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    final_warning_at: Mapped[datetime | None] = mapped_column(DateTime)
+    final_warning_score: Mapped[int | None] = mapped_column(Integer)
+    final_warning_ack_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Emergency resume: the stopped time is added to the deadline. While paused_since is set,
+    # the session is live again but the candidate is still redoing the camera check.
+    resume_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    paused_since: Mapped[datetime | None] = mapped_column(DateTime)
+    paused_seconds: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+
     exam: Mapped[Exam | None] = relationship()
 
     events: Mapped[list[Event]] = relationship(
@@ -154,6 +170,59 @@ class ExamSession(db.Model):
         order_by="Event.started_at",
         passive_deletes=True,
     )
+    log: Mapped[list[SessionLog]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="SessionLog.at",
+        passive_deletes=True,
+    )
+    resume_requests: Mapped[list[ResumeRequest]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="ResumeRequest.requested_at",
+        passive_deletes=True,
+    )
+
+
+class SessionLog(db.Model):
+    """What the proctoring system and reviewers did to a session: warnings, the auto-end,
+    emergency requests and their decisions. Shown on the timeline and in the PDF; it never
+    changes the integrity score."""
+
+    __tablename__ = "session_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    kind: Mapped[str] = mapped_column(String(32))
+    actor: Mapped[str] = mapped_column(String(255))  # "system", "candidate" or an admin's email
+    score: Mapped[int | None] = mapped_column(Integer)
+    note: Mapped[str | None] = mapped_column(Text)
+    data: Mapped[dict | None] = mapped_column(JSON)
+
+    session: Mapped[ExamSession] = relationship(back_populates="log")
+
+
+class ResumeRequest(db.Model):
+    """A candidate's emergency request to continue a stopped exam, and the decision."""
+
+    __tablename__ = "resume_requests"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    requested_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    reason: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(String(16), default="pending", index=True)
+    score: Mapped[int | None] = mapped_column(Integer)  # integrity when it was sent
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decided_by: Mapped[str | None] = mapped_column(String(255))
+    note: Mapped[str | None] = mapped_column(Text)
+
+    session: Mapped[ExamSession] = relationship(back_populates="resume_requests")
 
 
 class Event(db.Model):

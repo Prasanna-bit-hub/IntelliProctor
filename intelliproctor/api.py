@@ -14,6 +14,7 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, make_response, request
 
+from .audit import CANDIDATE, log_entry
 from .exams import (
     build_paper,
     candidate_paper,
@@ -24,7 +25,9 @@ from .exams import (
     result_summary,
 )
 from .extensions import client_ip, csrf, db, limiter
+from .ladder import apply_ladder, in_exam, rearm_final_warning
 from .models import Event, ExamSession, iso, new_uuid, utcnow
+from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
 from .rules import load_rules
 from .services import (
     SnapshotError,
@@ -184,12 +187,21 @@ def start_exam(session_id: str):
     for key, value in calibration.items():
         if isinstance(value, bool) or not isinstance(value, int | float):
             fail(400, "invalid_field", f"calibration.{key} must be a number.", field="calibration")
+    now = utcnow()
     if session.started_at is None:
-        session.started_at = utcnow()
+        session.started_at = now
         session.calibration = calibration
         checks = small_dict(data.get("checks"), "checks", 2000)
         if checks:
             session.client_info = {**(session.client_info or {}), "checks": checks}
+    elif session.paused_since is not None:
+        # Back after an emergency resume: the clock restarts now, with the stopped time added.
+        stopped = int((now - session.paused_since).total_seconds())
+        session.paused_seconds = (session.paused_seconds or 0) + max(stopped, 0)
+        session.paused_since = None
+        rewarned = rearm_final_warning(session, now)
+        log_entry(session, "resumed", actor=CANDIDATE, at=now, score=session.integrity_score,
+                  stopped_seconds=max(stopped, 0), rewarned=rewarned)
     db.session.commit()
     notify_admins(session)
     return jsonify({
@@ -204,8 +216,64 @@ def start_exam(session_id: str):
 @limiter.limit("30 per minute", key_func=_session_key)
 def heartbeat(session_id: str):
     session = authed_session(session_id, allow_closed=True)
+    ended = in_exam(session) and apply_ladder(session, score_session(session))
     db.session.commit()
-    return jsonify({"status": session.status})
+    if ended:
+        notify_admins(session)
+    return jsonify(candidate_state(session))
+
+
+def candidate_state(session: ExamSession) -> dict:
+    """What the candidate's page acts on. Never the score: only the warning it must show."""
+    body = {"status": session.status}
+    if session.status == "live":
+        body["warning"] = session.warning_level or 0
+        body["acknowledged"] = session.final_warning_ack_at is not None
+        body["resuming"] = session.paused_since is not None
+    return body
+
+
+@bp.post("/sessions/<session_id>/warning/ack")
+@limiter.limit("10 per minute", key_func=_session_key)
+def acknowledge_warning(session_id: str):
+    """The candidate read the final warning. Recorded once, for the reviewers."""
+    session = authed_session(session_id)
+    if session.warning_level >= 2 and session.final_warning_ack_at is None:
+        session.final_warning_ack_at = utcnow()
+        log_entry(session, "warning_acknowledged", actor=CANDIDATE,
+                  at=session.final_warning_ack_at, score=session.integrity_score)
+        db.session.commit()
+        notify_admins(session)
+    else:
+        db.session.commit()
+    return jsonify(candidate_state(session))
+
+
+@bp.get("/sessions/<session_id>/emergency")
+@limiter.limit("40 per minute", key_func=_session_key)
+def emergency_state(session_id: str):
+    """The stopped screen polls this while a reviewer decides."""
+    session = authed_session(session_id, allow_closed=True)
+    db.session.commit()
+    resp = jsonify(candidate_view(session))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/sessions/<session_id>/emergency")
+@limiter.limit("5 per hour", key_func=_session_key)
+def emergency_request(session_id: str):
+    """Ask to continue an exam the server stopped. One request waits at a time."""
+    session = authed_session(session_id, allow_closed=True)
+    reason = clean_text(json_body().get("reason"), "reason", REASON_MAX)
+    try:
+        request_ = request_resume(session, reason)
+    except ResumeError as exc:
+        fail(exc.status, exc.code, exc.message)
+    db.session.commit()
+    notify_admins(session)
+    announce("new", session, request_)
+    return jsonify(candidate_view(session)), 201
 
 
 @bp.post("/sessions/<session_id>/finish")
@@ -221,7 +289,7 @@ def finish(session_id: str):
         # Saved answers stand; what the page sends at the end fills any gap the autosave
         # missed (it was offline, or the page predates an upgrade).
         session.answers = {**(session.answers or {}), **normalize_answers(session, submitted)}
-    result = end_session(session, "completed")
+    result = end_session(session, "completed", reason="submitted")
     db.session.commit()
     notify_admins(session, result=result)
     return jsonify(_finished(session))
@@ -271,6 +339,8 @@ def save_answer(session_id: str, question_id: str):
                                or not 0 <= option < count):
         fail(400, "invalid_field", "option must be one of the question's options, or null.",
              field="option")
+    if session.paused_since is not None:
+        fail(409, "exam_paused", "Answers are saved again once you're back in the exam.")
     if not answers_open(session):
         fail(409, "time_up", "Time is up, so answers can't change any more.")
     # Lock the row: two quick answers must not overwrite each other's update.
@@ -345,11 +415,12 @@ def upsert_event(session_id: str):
             event.meta = {**(event.meta or {}), **meta}
 
     result = score_session(session)
+    if apply_ladder(session, result, now):
+        result = score_session(session)
     db.session.commit()
     notify_admins(session, event, result)
-    return jsonify({"id": event.id, "severity": event.severity, "created": created}), (
-        201 if created else 200
-    )
+    return jsonify({"id": event.id, "severity": event.severity, "created": created,
+                    "proctoring": candidate_state(session)}), (201 if created else 200)
 
 
 @bp.post("/sessions/<session_id>/events/<event_id>/snapshot")

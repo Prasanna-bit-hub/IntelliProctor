@@ -8,7 +8,8 @@ const PROBLEM = {
 };
 
 /** Runs until the candidate starts the exam. onStart(baseline) may reject to show an error. */
-export function initCalibration({ proctor, rules, exam, onStart }) {
+export function initCalibration({ proctor, rules, exam, resuming = false, onStart }) {
+  const label = resuming ? "Continue exam" : "Start exam";
   const target = $("#calibrate-target");
   const ring = $("#calibrate-ring");
   const text = $("#calibrate-text");
@@ -48,7 +49,10 @@ export function initCalibration({ proctor, rules, exam, onStart }) {
     target.dataset.state = "done";
     progress(1);
     setText(title, "You’re ready");
-    setText(text, `${exam.name} has a ${exam.duration_min}-minute limit. The clock starts when you select Start exam.`);
+    setText(text, resuming
+      ? "Your exam picks up where it stopped, with your saved answers and the time you had left."
+      : `${exam.name} has a ${exam.duration_min}-minute limit. The clock starts when you select Start exam.`);
+    setText(start, label);
     start.hidden = false;
     start.focus();
   }
@@ -65,7 +69,7 @@ export function initCalibration({ proctor, rules, exam, onStart }) {
         ? "Can’t reach the exam server. Check your internet connection, then try again."
         : err.message);
       start.disabled = false;
-      setText(start, "Start exam");
+      setText(start, label);
     }
   });
   progress(0);

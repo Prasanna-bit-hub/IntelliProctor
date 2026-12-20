@@ -258,6 +258,20 @@
 
     <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 
+    <!-- The final warning: the server decides when to show it; the candidate must acknowledge it. -->
+    <dialog class="dialog dialog--warning" id="warning-dialog" aria-labelledby="warning-title" aria-describedby="warning-text">
+      <h2 id="warning-title">Final warning</h2>
+      <p id="warning-text">The proctoring system has noticed several problems. One more serious issue will end your exam.</p>
+      <ul class="warning__list">
+        <li>Keep your face in view of the camera.</li>
+        <li>Stay in fullscreen and on this page.</li>
+        <li>Don’t talk to anyone or use another device.</li>
+      </ul>
+      <div class="dialog__actions">
+        <button class="button" type="button" id="warning-ack">I understand</button>
+      </div>
+    </dialog>
+
     <dialog class="dialog" id="submit-dialog" aria-labelledby="submit-dialog-title">
       <h2 id="submit-dialog-title">Submit your exam?</h2>
       <p id="submit-dialog-text"></p>
@@ -266,6 +280,53 @@
         <button class="button" type="button" id="submit-confirm">Submit exam</button>
       </div>
     </dialog>
+  </section>
+
+  <!-- Stopped by the server (repeated issues, or the connection was lost). The candidate can ask
+       a reviewer to let them continue; the page waits here for the answer. -->
+  <section class="step step--done step--stopped" id="step-stopped" data-step="stopped" aria-labelledby="stopped-title" hidden>
+    <h1 id="stopped-title" class="display" tabindex="-1">Exam stopped.</h1>
+    <p class="lede" id="stopped-text">Your exam has been stopped because of repeated proctoring issues.</p>
+    <p class="done__note">The answers you saved are kept. Your camera and microphone are off.</p>
+
+    <div class="emergency" id="emergency-declined" hidden>
+      <p class="emergency__title">A reviewer declined your request.</p>
+      <blockquote class="emergency__note" id="emergency-note"></blockquote>
+    </div>
+
+    <div class="emergency" id="emergency-start" hidden>
+      <p>If something outside your control caused this, such as a power cut or someone walking in, you can ask a reviewer to let you continue.</p>
+      <button class="button" type="button" id="emergency-open">Report an emergency</button>
+    </div>
+
+    <form class="emergency" id="emergency-form" novalidate hidden>
+      <div class="field">
+        <label for="emergency-reason">What happened?</label>
+        <textarea class="input" id="emergency-reason" rows="4" maxlength="300" aria-describedby="emergency-hint emergency-error" required></textarea>
+        <p class="hint" id="emergency-hint"><span id="emergency-chars" aria-live="polite">0 of 300 characters</span>. A reviewer reads this and decides whether you can continue.</p>
+        <p class="field-error" id="emergency-error" role="alert"></p>
+      </div>
+      <div class="emergency__actions">
+        <button class="button" type="submit" id="emergency-send">Send to a reviewer</button>
+        <button class="button button--quiet" type="button" id="emergency-cancel">Cancel</button>
+      </div>
+    </form>
+
+    <div class="emergency emergency--waiting" id="emergency-waiting" role="status" hidden>
+      <span class="emergency__pulse" aria-hidden="true"></span>
+      <div>
+        <p class="emergency__title">Request sent. Waiting for a reviewer.</p>
+        <p class="muted">Keep this tab open. If they let you continue, you’ll redo the camera check and pick up where you left off. The time you were stopped doesn’t count.</p>
+      </div>
+    </div>
+
+    <div class="emergency" id="emergency-resumed" role="status" hidden>
+      <p>You’ll redo the camera check and calibration first. Your saved answers and the time you had left are waiting.</p>
+      <button class="button" type="button" id="emergency-continue">Continue to the camera check</button>
+    </div>
+
+    <p class="muted" id="emergency-closed" hidden></p>
+    <p><button class="question__clear" type="button" id="stopped-new">Not you? Check in as someone else</button></p>
   </section>
 
   <!-- Finished. Marks appear only when the exam's settings allow it; the integrity score never does. -->

@@ -35,6 +35,15 @@
   </div>
 </div>
 
+<section class="requests" id="requests" aria-labelledby="requests-h" hidden>
+  <div class="requests__head">
+    <h2 id="requests-h">Emergency requests</h2>
+    <span class="muted" id="requests-count"></span>
+  </div>
+  <p class="muted">These candidates were stopped by the system and ask to continue. Resume lets them redo the camera check and carry on; decline keeps the exam stopped.</p>
+  <ul class="requests__list" id="requests-list"></ul>
+</section>
+
 <div class="table-shell">
   <table class="sessions" id="sessions-table" aria-describedby="summary">
     <caption class="visually-hidden">Exam sessions. Column headers with buttons sort the table.</caption>
@@ -103,6 +112,8 @@
     <button class="button button--small" type="button" id="retry">Try again</button>
   </div>
 </div>
+
+{% include "admin/_decision_dialog.html" %}
 
 <div class="retention">
   <p id="retention-text" role="status">Snapshots are deleted {{ retention_days }} days after the event.</p>

@@ -21,18 +21,30 @@ from flask import (
 )
 from flask_login import current_user, login_required, login_user, logout_user
 from flask_wtf import FlaskForm
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
+from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
-from .models import VERDICTS, Admin, Event, Exam, ExamSession, iso, utcnow
+from .ladder import auto_end_threshold
+from .models import VERDICTS, Admin, Event, Exam, ExamSession, ResumeRequest, iso, utcnow
 from .outcome import OUTCOMES
 from .report import build_report
+from .resume import (
+    NOTE_MAX,
+    RESUMABLE_STATUSES,
+    ResumeError,
+    announce,
+    decline_request,
+    request_dict,
+    resume_session,
+    resumes_left,
+)
 from .services import (
     cleanup_snapshots,
     delete_session,
@@ -127,6 +139,17 @@ def logout():
 
 # --------------------------------------------------------------------------- pages
 
+@bp.app_context_processor
+def pending_emergencies():
+    """The count on the Sessions link, on every admin page."""
+    if not current_user.is_authenticated:
+        return {}
+    count = db.session.scalar(
+        select(func.count()).select_from(ResumeRequest).where(ResumeRequest.status == "pending")
+    )
+    return {"pending_emergencies": count or 0}
+
+
 @bp.get("/")
 @login_required
 def index():
@@ -176,10 +199,11 @@ def api_sessions():
     sweep_stale_sessions()
     verdict = (request.args.get("verdict") or "").upper()
     status = (request.args.get("status") or "").lower()
-    query = select(ExamSession).options(selectinload(ExamSession.events))
+    query = select(ExamSession).options(selectinload(ExamSession.events),
+                                        selectinload(ExamSession.resume_requests))
     if verdict in VERDICTS:
         query = query.where(ExamSession.final_verdict == verdict)
-    if status in ("live", "completed", "terminated"):
+    if status in ("live", "completed", "terminated", "auto_ended"):
         query = query.where(ExamSession.status == status)
     query = query.order_by(ExamSession.created_at.desc()).limit(500)
     sessions = db.session.scalars(query).all()
@@ -205,6 +229,11 @@ def api_session(session_id: str):
         "outcome_overridden_at": iso(session.outcome_overridden_at),
         "outcome_overridden_by": session.outcome_overridden_by,
         "breakdown": result_breakdown(session),
+        "log": [log_dict(entry) for entry in session.log],
+        "auto_end_below": auto_end_threshold(session),
+        "resume_requests": [request_dict(r) for r in session.resume_requests],
+        "resumes_left": resumes_left(session),
+        "can_resume": session.status in RESUMABLE_STATUSES,
         "calibration": session.calibration,
         "client_info": session.client_info,
         "answers": session.answers,
@@ -239,6 +268,8 @@ def api_override_verdict(session_id: str):
     session.override_note = _override_note(data, bool(verdict))
     session.overridden_at = utcnow() if verdict else None
     session.overridden_by = current_user.email if verdict else None
+    log_entry(session, "verdict_changed", actor=current_user.email,
+              note=session.override_note, verdict=verdict)
     result = score_session(session)
     db.session.commit()
     notify_admins(session, result=result)
@@ -261,6 +292,8 @@ def api_override_outcome(session_id: str):
     session.outcome_note = _override_note(data, bool(outcome))
     session.outcome_overridden_at = utcnow() if outcome else None
     session.outcome_overridden_by = current_user.email if outcome else None
+    log_entry(session, "outcome_changed", actor=current_user.email,
+              note=session.outcome_note, outcome=outcome)
     result = score_session(session)
     db.session.commit()
     notify_admins(session, result=result)
@@ -272,9 +305,80 @@ def api_override_outcome(session_id: str):
 def api_terminate(session_id: str):
     session = _get_session(session_id)
     if session.status == "live":
-        result = end_session(session, "terminated")
+        result = end_session(session, "terminated", reason="admin")
+        log_entry(session, "ended_by_admin", actor=current_user.email, score=result.score)
         db.session.commit()
         notify_admins(session, result=result)
+    return jsonify({"session": session_summary(session)})
+
+
+# --------------------------------------------------------------------------- emergency resume
+
+EVENTS_BEFORE_STOP = 5
+
+
+@bp.get("/api/emergency")
+@login_required
+def api_emergency():
+    """Requests waiting for a decision, oldest first, with what happened before the stop."""
+    pending = db.session.scalars(
+        select(ResumeRequest).where(ResumeRequest.status == "pending")
+        .order_by(ResumeRequest.requested_at)
+    ).all()
+    items = []
+    for request_ in pending:
+        session = request_.session
+        stopped = session.ended_at or request_.requested_at
+        before = [e for e in session.events if e.started_at <= stopped][-EVENTS_BEFORE_STOP:]
+        items.append({**request_dict(request_), "session": session_summary(session),
+                      "stopped_at": iso(session.ended_at), "resumes_left": resumes_left(session),
+                      "auto_end_below": auto_end_threshold(session),
+                      "events_before": [event_dict(e) for e in before]})
+    return jsonify({"requests": items})
+
+
+def _decision_note(data: dict, required: bool) -> str | None:
+    note = data.get("note")
+    if note is not None and not isinstance(note, str):
+        abort(_json_error(400, "invalid_note", "The note must be text."))
+    note = (note or "").strip()
+    if len(note) > NOTE_MAX:
+        abort(_json_error(400, "invalid_note", f"Keep the note under {NOTE_MAX} characters."))
+    if required and not note:
+        abort(_json_error(400, "note_required",
+                          "Add a short note. The candidate sees it, so say what they should do."))
+    return note or None
+
+
+@bp.post("/api/sessions/<session_id>/resume")
+@login_required
+def api_resume(session_id: str):
+    """Resume a stopped session: approves the waiting request, or resumes it directly."""
+    session = _get_session(session_id)
+    note = _decision_note(request.get_json(silent=True) or {}, required=False)
+    try:
+        decided = resume_session(session, current_user.email, note)
+    except ResumeError as exc:
+        return _json_error(exc.status, exc.code, exc.message)
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, result=result)
+    announce("approved", session, decided)
+    return jsonify({"session": session_summary(session, result)})
+
+
+@bp.post("/api/sessions/<session_id>/decline")
+@login_required
+def api_decline(session_id: str):
+    session = _get_session(session_id)
+    note = _decision_note(request.get_json(silent=True) or {}, required=True)
+    try:
+        decided = decline_request(session, current_user.email, note)
+    except ResumeError as exc:
+        return _json_error(exc.status, exc.code, exc.message)
+    db.session.commit()
+    notify_admins(session)
+    announce("declined", session, decided)
     return jsonify({"session": session_summary(session)})
 
 

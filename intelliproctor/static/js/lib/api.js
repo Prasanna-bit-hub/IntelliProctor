@@ -93,8 +93,23 @@ export class CandidateApi {
     return request("POST", this.#url("/start"), { token: this.token, json: { calibration, checks } });
   }
 
+  /** { status, warning, acknowledged, resuming } while live; { status } once it has ended. */
   heartbeat() {
     return request("POST", this.#url("/heartbeat"), { token: this.token });
+  }
+
+  /** Tell the server the candidate read the final warning. */
+  acknowledgeWarning() {
+    return request("POST", this.#url("/warning/ack"), { token: this.token });
+  }
+
+  /** The stopped screen: can they ask to continue, and what happened to their request? */
+  emergency() {
+    return request("GET", this.#url("/emergency"), { token: this.token });
+  }
+
+  requestResume(reason) {
+    return request("POST", this.#url("/emergency"), { token: this.token, json: { reason } });
   }
 
   /** This candidate's questions (no answer key) and the answers saved so far. */

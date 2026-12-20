@@ -28,7 +28,8 @@ from intelliproctor.database import alembic_config  # noqa: E402
 
 
 def write_revision(message: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "_", message.lower()).strip("_")[:40] or "change"
+    # alembic_version.version_num is VARCHAR(32), so the id ("0004_" + slug) must fit in 32.
+    slug = re.sub(r"[^a-z0-9]+", "_", message.lower()).strip("_")[:27].rstrip("_") or "change"
     count = len(list(ScriptDirectory.from_config(alembic_config()).walk_revisions()))
     rev_id = f"{count + 1:04d}_{slug}"
     with tempfile.TemporaryDirectory() as tmp:

@@ -20,10 +20,8 @@ from .grading import format_marks
 from .models import Exam, ExamSession
 from .outcome import LABELS as OUTCOME_LABELS
 from .outcome import session_outcome
-from .services import score_session
+from .services import score_session, status_label
 
-STATUS_LABELS = {"live": "Live", "completed": "Submitted", "terminated": "Ended early",
-                 "auto_ended": "Ended automatically"}
 VERDICT_LABELS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
@@ -65,8 +63,8 @@ def results_csv(exam: Exam, tz: ZoneInfo | None) -> str:
             VERDICT_LABELS.get(score.verdict, score.verdict),
             OUTCOME_LABELS.get(outcome.value, "Not decided"),
             safe_cell(s.outcome_overridden_by) if outcome.override else "Calculated",
-            STATUS_LABELS.get(s.status, s.status),
-            0,  # emergency resumes arrive with the resume feature
+            status_label(s),
+            s.resume_count or 0,
             when(s.started_at),
             when(s.ended_at),
         ])

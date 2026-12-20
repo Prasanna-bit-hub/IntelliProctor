@@ -38,14 +38,16 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from .audit import log_dict
 from .exams import result_breakdown
 from .grading import format_marks
+from .ladder import auto_end_threshold
 from .models import Event, ExamSession, utcnow
 from .outcome import LABELS as OUTCOME_LABELS
 from .outcome import session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, format_points, format_seconds
-from .services import score_session
+from .services import score_session, status_label
 from .storage import StorageError
 
 log = logging.getLogger(__name__)
@@ -61,8 +63,6 @@ ACCENT = HexColor("#2f48d4")
 # Darker steps than the dashboard's, checked for contrast and colour blindness on white paper.
 SEVERITY = {"high": HexColor("#b3152a"), "medium": HexColor("#c98300"), "low": HexColor("#56657a")}
 RANK = {"high": 0, "medium": 1, "low": 2}
-STATUS = {"live": "Still in progress", "completed": "Submitted", "terminated": "Ended early",
-          "auto_ended": "Ended automatically"}
 LETTERS = "ABCDEF"
 ANSWER_STATUS = {"correct": "Right", "wrong": "Wrong", "blank": "Blank"}
 
@@ -230,9 +230,13 @@ class Timeline(Flowable):
     """One lane per event type; bars are placed by start time and as wide as they lasted."""
 
     LABEL, LANE, AXIS = 128, 17, 16
+    STOPS = ("auto_ended", "ended_by_admin", "connection_lost")
+    RESUMES = ("resume_requested", "resume_approved", "resumed")
 
-    def __init__(self, events: list[Event], start: datetime, total_ms: float):
+    def __init__(self, events: list[Event], start: datetime, total_ms: float,
+                 notes: list[tuple[float, str]] = ()):
         super().__init__()
+        self.notes = list(notes)  # (ms from the start, log kind): warnings and decisions
         rules = load_rules()["rules"]
         lanes: dict[str, list[Event]] = {}
         for event in events:
@@ -241,7 +245,8 @@ class Timeline(Flowable):
                                                           i[1][0].started_at))
         self.labels = {t: rules.get(t, {}).get("label", t) for t in lanes}
         self.start, self.total = start, total_ms
-        self.width, self.height = WIDTH, len(self.lanes) * self.LANE + self.AXIS
+        rows = len(self.lanes) + (1 if self.notes else 0)
+        self.width, self.height = WIDTH, rows * self.LANE + self.AXIS
 
     def draw(self):
         c, left, span = self.canv, self.LABEL, WIDTH - self.LABEL
@@ -257,8 +262,27 @@ class Timeline(Flowable):
             draw(x, 4, clock(second * 1000))
         c.setStrokeColor(MUTED)
         c.line(left, self.AXIS, WIDTH, self.AXIS)
+        offset = 0
+        if self.notes:
+            offset = 1
+            y = self.height - self.LANE
+            c.setFillColor(INK)
+            c.setFont(SANS, 8)
+            c.drawString(10, y + 5.5, "Warnings and decisions")
+            for at, kind in self.notes:
+                x = left + span * min(max(at / self.total, 0), 1)
+                filled = kind in self.STOPS or kind in ("resume_approved", "resumed")
+                color = ACCENT if kind in self.RESUMES else INK if kind in self.STOPS else MUTED
+                c.saveState()
+                c.translate(x, y + 8)
+                c.rotate(45)
+                c.setStrokeColor(color)
+                c.setFillColor(color if filled else white)
+                c.setLineWidth(1)
+                c.rect(-3, -3, 6, 6, stroke=1, fill=1)
+                c.restoreState()
         for i, (etype, events) in enumerate(self.lanes):
-            y = self.height - (i + 1) * self.LANE
+            y = self.height - (i + 1 + offset) * self.LANE
             draw_glyph(c, events[0].severity, 0, y + 5.5)
             c.setFillColor(INK)
             c.setFont(SANS, 8)
@@ -371,7 +395,7 @@ def _facts(session: ExamSession, when, length_ms: float | None) -> Table:
         ("Started", when(session.started_at)),
         ("Ended", when(session.ended_at) if session.ended_at else "Not yet"),
         ("Length", clock(length_ms) if length_ms is not None else "Not started"),
-        ("Status", STATUS.get(session.status, session.status)),
+        ("Status", status_label(session, live="Still in progress")),
     ]
     cells = [[Paragraph(escape(k), SMALL), Paragraph(escape(v), BODY)] for k, v in pairs]
     rows = [cells[i] + cells[i + 1] for i in range(0, len(cells), 2)]
@@ -448,10 +472,16 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     else:
         story.append(Paragraph("Nothing was recorded, so no points were lost.", BODY))
 
+    log = [log_dict(entry) for entry in session.log]
     if events:
         last = max((e.started_at - start).total_seconds() * 1000 + e.duration_ms for e in events)
+        total = max(length_ms or 0, last, 30000)
+        # Only what happened within the exam; requests and decisions while stopped are listed.
+        offsets = [(max((entry.at - start).total_seconds() * 1000, 0), entry.kind)
+                   for entry in session.log if not entry.kind.endswith("_changed")]
+        notes = [(ms, kind) for ms, kind in offsets if ms <= total + 1000]
         story.append(KeepTogether([Paragraph("Timeline", HEADING),
-                                   Timeline(events, start, max(length_ms or 0, last, 30000))]))
+                                   Timeline(events, start, total, notes)]))
         rows = [["At", "Clock", "Event", "Severity", "Lasted"]]
         rows += [[at(e), f"{local(e.started_at):%H:%M:%S}",
                   rules.get(e.type, {}).get("label", e.type),
@@ -459,6 +489,8 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         story += [CondPageBreak(90), Paragraph("Event log", HEADING),
                   _table(rows, [56, 70, WIDTH - 266, 70, 70], numeric=(0, 1, 4))]
 
+    if log:
+        story += _log_section(session, log, local)
     if breakdown:
         story += _answers_section(breakdown)
     story += _snapshot_section(events, rules, at, lasted)
@@ -508,6 +540,34 @@ def _outcome_section(session: ExamSession, when) -> list:
     else:
         section.append(Paragraph(escape(outcome.reason), BODY))
     return section
+
+
+ACTORS = {"system": "Proctoring system", "candidate": "Candidate"}
+
+
+def _log_section(session: ExamSession, log: list[dict], local) -> list:
+    """Warnings, the auto-end, emergency requests and decisions, and reviewers' changes."""
+    warnings = sum(1 for e in log if e["kind"] in ("warning", "final_warning"))
+    resumes = sum(1 for e in log if e["kind"] == "resume_approved")
+    summary = (f"{warnings} {'warning' if warnings == 1 else 'warnings'} shown to the candidate. "
+               if warnings else "No warnings shown to the candidate. ")
+    summary += (f"Resumed {'once' if resumes == 1 else f'{resumes} times'}; the exam ends "
+                f"below {auto_end_threshold(session)} integrity from then on."
+                if resumes else
+                f"The exam ends below {auto_end_threshold(session)} integrity.")
+    rows = [["Clock", "What happened", "By"]]
+    for entry, raw in zip(log, session.log, strict=True):
+        text = f"<font name='{BOLD}'>{escape(entry['title'])}</font>"
+        if entry["text"]:
+            text += f"<br/>{escape(entry['text'])}"
+        if entry["note"]:
+            text += f"<br/><i>“{escape(printable(entry['note']))}”</i>"
+        who = ACTORS.get(entry["actor"], entry["actor"])
+        rows.append([f"{local(raw.at):%H:%M:%S}", Paragraph(text, CELL),
+                     Paragraph(escape(printable(who)), CELL)])
+    return [CondPageBreak(90), Paragraph("Warnings and decisions", HEADING),
+            Paragraph(escape(summary), BODY), Spacer(1, 4),
+            _table(rows, [56, WIDTH - 56 - 150, 150], numeric=(0,))]
 
 
 def _answers_section(breakdown: dict) -> list:

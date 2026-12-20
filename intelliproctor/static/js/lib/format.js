@@ -51,6 +51,15 @@ export function formatDay(iso) {
 export const VERDICT_LABEL = { CLEAN: "Clean", REVIEW: "Review", FLAGGED: "Flagged" };
 export const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low" };
 export const OUTCOME_LABEL = { eligible: "Eligible", needs_review: "Needs review", not_eligible: "Not eligible" };
+export const PHASE_LABEL = { exam: "In the exam", setup: "Checking in", resuming: "Back after a resume, redoing the camera check" };
+
+const ENDED = { completed: "Submitted", auto_ended: "Ended automatically" };
+const ENDED_BY = { admin: "Ended by a reviewer", connection_lost: "Connection lost" };
+
+/** How an ended session ended, in the same words as the PDF and the CSV. */
+export function endedLabel(s) {
+  return ENDED[s.status] || ENDED_BY[s.end_reason] || "Ended early";
+}
 
 /** Marks without trailing zeros: 2 -> "2", 2.5 -> "2.5", 0.25 -> "0.25". */
 export function formatMarks(value) {

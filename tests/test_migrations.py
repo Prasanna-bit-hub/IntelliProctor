@@ -34,6 +34,12 @@ def test_migrations_build_exactly_what_the_models_describe(app):
         assert current_revision() == HEAD
 
 
+def test_revision_ids_fit_the_version_column():
+    # alembic_version.version_num is VARCHAR(32): a longer id breaks the deploy on Postgres.
+    for revision in ScriptDirectory.from_config(alembic_config()).walk_revisions():
+        assert len(revision.revision) <= 32, revision.revision
+
+
 def test_every_revision_except_the_baseline_only_adds():
     script = ScriptDirectory.from_config(alembic_config())
     for revision in script.walk_revisions():

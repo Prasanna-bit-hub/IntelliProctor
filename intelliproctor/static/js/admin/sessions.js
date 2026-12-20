@@ -1,8 +1,10 @@
 // Admin sessions list: sortable columns, verdict/live and outcome filters, search, live updates.
 import { $, $$, h, setText } from "../lib/dom.js";
 import {
-  formatClock, formatDay, formatDuration, formatMarks, OUTCOME_LABEL, SEVERITY_LABEL, VERDICT_LABEL,
+  endedLabel, formatClock, formatDay, formatDuration, formatMarks, OUTCOME_LABEL, PHASE_LABEL, SEVERITY_LABEL,
+  VERDICT_LABEL,
 } from "../lib/format.js";
+import { createRequestsPanel } from "./emergency.js";
 import { adminFetch } from "./http.js";
 import { connectLive } from "./live.js";
 
@@ -39,13 +41,17 @@ function startedCell(s) {
 }
 
 function statusCell(s) {
+  const extra = s.resume_pending ? "Emergency request waiting"
+    : s.resume_count ? `Resumed ${s.resume_count === 1 ? "once" : `${s.resume_count} times`}` : null;
   if (s.status === "live") {
     return h("td", {},
       h("span", { class: "status status--live" }, h("span", { class: "status__pulse", "aria-hidden": "true" }), "Live"),
-      h("span", { class: "sub" }, s.phase === "exam" ? "In the exam" : "Checking in"));
+      h("span", { class: "sub" }, PHASE_LABEL[s.phase] || "In the exam"),
+      extra && h("span", { class: "sub" }, extra));
   }
   return h("td", {},
-    h("span", { class: "status status--ended" }, s.status === "completed" ? "Submitted" : "Ended early"));
+    h("span", { class: "status status--ended" }, endedLabel(s)),
+    extra && h("span", { class: "sub" }, extra));
 }
 
 function eventsCell(s) {
@@ -295,7 +301,15 @@ $("#retention-run").addEventListener("click", async (event) => {
   }
 });
 
+const requests = createRequestsPanel($("#requests"), {
+  onDecided: (session) => {
+    state.sessions.set(session.id, session);
+    render();
+  },
+});
+
 connectLive({
+  onEmergency: () => requests.refresh(),
   onUpdate: (session) => {
     if (!state.loaded) return;
     state.sessions.set(session.id, session);
@@ -306,8 +320,9 @@ connectLive({
     state.sessions.delete(id);
     render();
   },
-  onReconnect: load,
+  onReconnect: () => { load(); requests.refresh(); },
 });
 
 setInterval(tickLengths, 1000);
 load();
+requests.refresh();

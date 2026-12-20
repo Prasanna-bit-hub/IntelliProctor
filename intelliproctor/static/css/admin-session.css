@@ -297,6 +297,40 @@
   height: 34px;
 }
 
+/* Warnings and decisions: diamonds. Hollow for warnings, filled where the exam stopped,
+   accent for a resume. Never red: they record what the system did, not a severity. */
+.tl__lane--notes {
+  border-bottom: 1px dashed var(--line);
+}
+
+.tl__note {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  border: 2px solid var(--text-muted);
+  background: var(--surface);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.tl__note--auto_ended,
+.tl__note--ended_by_admin,
+.tl__note--connection_lost {
+  border-color: var(--text);
+  background: var(--text);
+}
+
+.tl__note--resume_requested,
+.tl__note--resume_approved,
+.tl__note--resumed {
+  border-color: var(--accent);
+}
+
+.tl__note--resume_approved,
+.tl__note--resumed {
+  background: var(--accent);
+}
+
 /* The button is the full lane height (easy to hit); the visible bar is the ::before. */
 .tl__mark {
   position: absolute;
@@ -595,4 +629,59 @@ textarea.input {
   .log {
     min-width: 30rem;
   }
+}
+
+/* ------------------------------------------------------------------ warnings and decisions */
+
+.audit {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit > li {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.audit__title {
+  font-weight: 600;
+}
+
+.audit__who {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.audit__note {
+  margin: var(--space-2) 0 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--accent);
+}
+
+/* One request on the session page: the reason and its facts, with the buttons beside them. */
+.request.request--single {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-5);
+  border-top: 0;
+  padding-bottom: 0;
+}
+
+.request--single .request__reason {
+  grid-row: 1;
+  grid-column: 1;
+}
+
+.request--single > .muted {
+  grid-row: 2;
+  grid-column: 1;
+  margin: 0;
+}
+
+.request--single .request__actions {
+  grid-row: 1;
+  grid-column: 2;
 }

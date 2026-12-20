@@ -11,6 +11,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 
+from .audit import log_entry
 from .exams import grade_session, result_summary
 from .extensions import db, socketio
 from .models import VERDICTS, Event, ExamSession, iso, utcnow
@@ -77,6 +78,10 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "verdict": result.verdict,
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,
+        "end_reason": session.end_reason,
+        "warning_level": session.warning_level or 0,
+        "resume_count": session.resume_count or 0,
+        "resume_pending": any(r.status == "pending" for r in session.resume_requests),
         "result": result_summary(session),
         **session_outcome(session).to_dict(),
         "event_count": len(session.events),
@@ -87,9 +92,23 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
     }
 
 
+STATUS_LABELS = {"completed": "Submitted", "auto_ended": "Ended automatically"}
+END_REASON_LABELS = {"admin": "Ended by a reviewer", "connection_lost": "Connection lost"}
+
+
+def status_label(session: ExamSession, live: str = "Live") -> str:
+    """How a session ended, in the same words on the pages, in the PDF and in the CSV."""
+    if session.status == "live":
+        return live
+    return (STATUS_LABELS.get(session.status) or END_REASON_LABELS.get(session.end_reason or "")
+            or "Ended early")
+
+
 def phase_of(session: ExamSession) -> str:
     if session.status != "live":
         return session.status
+    if session.paused_since is not None:
+        return "resuming"  # resumed by a reviewer; the candidate is redoing the camera check
     return "exam" if session.started_at else "setup"
 
 
@@ -127,17 +146,27 @@ def notify_admins(session: ExamSession, event: Event | None = None,
 
 # --------------------------------------------------------------------------- lifecycle
 
-def session_deadline(session: ExamSession) -> datetime | None:
+def paused_time(session: ExamSession, at: datetime | None = None) -> timedelta:
+    """Time the exam was stopped and then resumed: it doesn't count against the candidate."""
+    paused = timedelta(seconds=session.paused_seconds or 0)
+    if session.paused_since is not None:
+        paused += max((at or utcnow()) - session.paused_since, timedelta(0))
+    return paused
+
+
+def session_deadline(session: ExamSession, at: datetime | None = None) -> datetime | None:
     if session.started_at is None:
         return None
-    return session.started_at + timedelta(minutes=session.duration_min)
+    return (session.started_at + timedelta(minutes=session.duration_min)
+            + paused_time(session, at))
 
 
 def answers_open(session: ExamSession, at: datetime | None = None) -> bool:
     """Can the candidate still change answers? Until the deadline, plus a short grace."""
-    deadline = session_deadline(session)
-    return (session.status == "live" and deadline is not None
-            and (at or utcnow()) <= deadline + ANSWER_GRACE)
+    at = at or utcnow()
+    deadline = session_deadline(session, at)
+    return (session.status == "live" and session.paused_since is None and deadline is not None
+            and at <= deadline + ANSWER_GRACE)
 
 
 def close_open_events(session: ExamSession, at: datetime) -> None:
@@ -148,10 +177,13 @@ def close_open_events(session: ExamSession, at: datetime) -> None:
             event.ongoing = False
 
 
-def end_session(session: ExamSession, status: str, at: datetime | None = None) -> ScoreResult:
+def end_session(session: ExamSession, status: str, at: datetime | None = None,
+                reason: str | None = None) -> ScoreResult:
+    """Close the session, mark its answers and score it. ``reason`` is one of END_REASONS."""
     at = at or utcnow()
     close_open_events(session, at)
     session.status = status
+    session.end_reason = reason
     session.ended_at = session.ended_at or at
     grade_session(session)
     return score_session(session)
@@ -166,7 +198,9 @@ def sweep_stale_sessions() -> list[ExamSession]:
                                   ExamSession.last_seen_at < cutoff)
     ).all()
     for session in stale:
-        end_session(session, "terminated", at=session.last_seen_at)
+        end_session(session, "terminated", at=session.last_seen_at, reason="connection_lost")
+        log_entry(session, "connection_lost", at=session.last_seen_at,
+                  score=session.integrity_score)
     if stale:
         db.session.commit()
         for session in stale:

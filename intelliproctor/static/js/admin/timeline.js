@@ -26,7 +26,26 @@ function lanesOf(events) {
     RANK[a.severity] - RANK[b.severity] || a.events[0].at - b.events[0].at);
 }
 
-/** `events` carry `at` (ms from the start). Returns { render(events, totalMs), select(id) }. */
+/** Warnings and decisions, as markers in a lane of their own above the events. */
+function notesLane(allNotes, totalMs) {
+  // What happened after the exam's end (a request, a decision while stopped) is in the list below.
+  const notes = allNotes.filter((n) => n.at <= totalMs + 1000);
+  if (!notes.length) return null;
+  return h("div", { class: "tl__lane tl__lane--notes", role: "group", "aria-label": "Warnings and decisions" },
+    h("div", { class: "tl__label" }, h("span", { class: "tl__name" }, "Warnings and decisions")),
+    h("div", { class: "tl__track" }, notes.map((n) => {
+      const when = formatDuration(Math.min(n.at, totalMs));
+      const mark = h("span", { class: `tl__note tl__note--${n.kind}`, role: "img",
+                               "aria-label": `${n.title}, at ${when}`, title: `${n.title}, at ${when}` });
+      mark.style.left = `${Math.min(Math.max(n.at / totalMs, 0), 1) * 100}%`;
+      return mark;
+    })));
+}
+
+/**
+ * `events` and `notes` carry `at` (ms from the start). Returns { render(events, totalMs, notes),
+ * clear(message) }.
+ */
 export function createTimeline(root, { onSelect }) {
   const tip = h("div", { class: "tl__tip", role: "presentation", hidden: true });
   let current = null; // the one bar in the tab order
@@ -82,7 +101,7 @@ export function createTimeline(root, { onSelect }) {
   });
 
   return {
-    render(events, totalMs) {
+    render(events, totalMs, notes = []) {
       const focused = root.contains(document.activeElement) ? document.activeElement.dataset.id : null;
       order = events.map((e) => e.id);
       if (!order.includes(current)) current = order[0] ?? null;
@@ -104,7 +123,7 @@ export function createTimeline(root, { onSelect }) {
           lane.events.length > 1 && h("span", { class: "muted mono" }, `${lane.events.length}×`)),
         h("div", { class: "tl__track" }, lane.events.map((e) => bar(e, totalMs)))));
       hideTip();
-      root.replaceChildren(grid, ...lanes, axis, tip);
+      root.replaceChildren(grid, notesLane(notes, totalMs) ?? "", ...lanes, axis, tip);
       if (focused) setCurrent(focused, true);
     },
     clear(message) {

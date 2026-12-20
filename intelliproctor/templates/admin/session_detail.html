@@ -22,6 +22,7 @@
     </div>
     <div class="toolbar">
       <button class="button button--quiet button--small" type="button" id="end-session" hidden>End session</button>
+      <button class="button button--quiet button--small" type="button" id="resume-session" hidden>Resume exam</button>
       <button class="button button--quiet button--small" type="button" id="delete-session">Delete session</button>
       <a class="button button--small" id="download-pdf" href="{{ url_for('admin.session_report', session_id=session.id) }}" download>Download PDF report</a>
     </div>
@@ -35,6 +36,21 @@
   <p class="visually-hidden" id="announce" aria-live="polite"></p>
 
   <div id="content">
+    <section class="requests" id="pending-request" aria-labelledby="pending-h" hidden>
+      <div class="requests__head">
+        <h2 id="pending-h">Emergency request</h2>
+        <span class="muted" id="pending-when"></span>
+      </div>
+      <div class="request request--single">
+        <p class="request__reason" id="pending-reason"></p>
+        <p class="muted" id="pending-facts"></p>
+        <div class="request__actions">
+          <button class="button button--small" type="button" id="pending-resume">Resume</button>
+          <button class="button button--quiet button--small" type="button" id="pending-decline">Decline</button>
+        </div>
+      </div>
+    </section>
+
     <div class="band band--decision">
       <section class="decision" aria-labelledby="outcome-h">
         <h2 id="outcome-h">Outcome</h2>
@@ -97,6 +113,12 @@
         <p class="muted" id="timeline-help" hidden>Each bar starts when the event began and is as long as it lasted. Select one to see its snapshot; arrow keys move between events.</p>
       </div>
       <div id="timeline" class="tl"><span class="skeleton sk-timeline"></span></div>
+    </section>
+
+    <section class="band" aria-labelledby="audit-h" id="audit" hidden>
+      <h2 id="audit-h">Warnings and decisions</h2>
+      <p class="muted" id="audit-summary"></p>
+      <ol class="audit" id="audit-list"></ol>
     </section>
 
     <div class="band band--evidence">
@@ -205,6 +227,8 @@
     </div>
   </form>
 </dialog>
+
+{% include "admin/_decision_dialog.html" %}
 
 <dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
   <h2 id="confirm-title"></h2>

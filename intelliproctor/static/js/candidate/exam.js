@@ -16,6 +16,9 @@ const SAVE_TEXT = {
   offline: "Can’t reach the server. Your answers are kept in this tab and sent when you’re back online.",
 };
 
+const WARNING_TEXT = "The proctoring system has noticed several problems. Keep your face in view and stay on this page.";
+const WARNING_TTL = 12000;
+
 const pad = (n) => String(n).padStart(2, "0");
 
 function formatRemaining(seconds) {
@@ -39,7 +42,8 @@ function localAnswers(saved, questions) {
 
 /**
  * `times` is the server's reply to /start. onDone(reason) runs once, when the exam is over:
- * "submitted", "time_up" or "closed" (ended from the server side).
+ * "submitted", "time_up" or "closed" (ended from the server side: by a reviewer, or by the
+ * proctoring system, which the caller asks the server about).
  */
 export function startExam({ api, proctor, times, onDone }) {
   const toasts = createToasts();
@@ -47,6 +51,8 @@ export function startExam({ api, proctor, times, onDone }) {
   const skew = Date.parse(times.server_now) - clock();
   const endsAt = Date.parse(times.ends_at);
   const dialog = $("#submit-dialog");
+  const warningDialog = $("#warning-dialog");
+  let shownLevel = 0; // the highest warning this page has shown
   let questions = [];
   let answers = {};
   let current = 0;
@@ -151,6 +157,32 @@ export function startExam({ api, proctor, times, onDone }) {
     if (seconds <= 0) finish("time_up");
   }
 
+  // ---------------------------------------------------------------- warnings
+
+  // The server keeps the score and decides the warnings; the page never sees the score itself.
+  function onServerState(state) {
+    if (over) return;
+    if (state.warning >= 2 && !state.acknowledged) {
+      if (!warningDialog.open) {
+        if (dialog.open) dialog.close();
+        toasts.clear("warning");
+        warningDialog.showModal();
+      }
+    } else if (state.warning === 1 && shownLevel < 1) {
+      toasts.show("warning", WARNING_TEXT, { ttl: WARNING_TTL });
+    }
+    shownLevel = Math.max(shownLevel, state.warning);
+  }
+
+  async function acknowledgeWarning() {
+    warningDialog.close();
+    try {
+      await api.acknowledgeWarning();
+    } catch (err) {
+      console.warn("warning acknowledgement not sent", err); // the next state shows it again
+    }
+  }
+
   // ---------------------------------------------------------------- finishing
 
   const warnOnLeave = (event) => event.preventDefault();
@@ -160,6 +192,7 @@ export function startExam({ api, proctor, times, onDone }) {
     window.removeEventListener("beforeunload", warnOnLeave);
     toasts.clearAll();
     if (dialog.open) dialog.close();
+    if (warningDialog.open) warningDialog.close();
   }
 
   async function submit() {
@@ -218,6 +251,9 @@ export function startExam({ api, proctor, times, onDone }) {
   $("#submit-cancel").addEventListener("click", () => dialog.close());
   $("#submit-confirm").addEventListener("click", () => finish("submitted"));
   $("#submit-retry").addEventListener("click", () => finish("submitted"));
+  $("#warning-ack").addEventListener("click", acknowledgeWarning);
+  // It has to be read: Escape doesn't dismiss it.
+  warningDialog.addEventListener("cancel", (event) => event.preventDefault());
   window.addEventListener("beforeunload", warnOnLeave);
 
   proctor.api = api;
@@ -226,6 +262,7 @@ export function startExam({ api, proctor, times, onDone }) {
     action: type === "fullscreen_exit" ? { label: "Return to fullscreen", run: enterFullscreen } : null,
   });
   proctor.onClearToast = (type) => toasts.clear(type);
+  proctor.onServerState = onServerState;
   proctor.onClosed = () => {
     if (over) return;
     over = true;

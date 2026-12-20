@@ -1,0 +1,16 @@
+<dialog class="dialog" id="decision-dialog" aria-labelledby="decision-title" aria-describedby="decision-text">
+  <form id="decision-form" novalidate>
+    <h2 id="decision-title">Resume this exam?</h2>
+    <p class="dialog__text" id="decision-text"></p>
+    <div class="field">
+      <label for="decision-note" id="decision-label">Note</label>
+      <textarea class="input" id="decision-note" rows="3" maxlength="500" aria-describedby="decision-hint decision-error"></textarea>
+      <p class="hint" id="decision-hint"></p>
+      <p class="field-error" id="decision-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="decision-cancel">Cancel</button>
+      <button class="button" type="submit" id="decision-save">Resume exam</button>
+    </div>
+  </form>
+</dialog>

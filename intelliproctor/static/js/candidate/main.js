@@ -7,20 +7,24 @@ import { initCalibration } from "./calibrate.js";
 import { createSystemCheck } from "./check.js";
 import { initDetails } from "./details.js";
 import { startExam } from "./exam.js";
+import { showStopped } from "./stopped.js";
 
 const STEPS = ["details", "check", "calibrate", "exam"];
-const LABELS = { details: "Your details", check: "Setup check", calibrate: "Calibrate", exam: "Exam" };
+const LABELS = { details: "Your details", check: "Setup check", calibrate: "Calibrate", exam: "Exam",
+                 stopped: "Exam stopped", done: "Finished" };
+// Ended without a submit. A reviewer can resume it, so the page keeps the session and waits.
+const STOPPED = ["auto_ended", "terminated"];
 
 const DONE_TEXT = {
   submitted: "Your exam is submitted. Your reviewers have everything they need.",
   time_up: "Time ran out, so we submitted the answers you’d given. Your reviewers have everything they need.",
-  closed: "This exam session was ended before you submitted it. If you didn’t expect that, contact whoever runs your exam.",
+  closed: "This exam session has ended. If you didn’t expect that, contact whoever runs your exam.",
 };
 
-const ctx = { api: null, rules: null, proctor: null, stream: null };
+const ctx = { api: null, rules: null, proctor: null, stream: null, resuming: false };
 
 function go(step) {
-  const index = step === "done" ? STEPS.length : STEPS.indexOf(step);
+  const index = STEPS.includes(step) ? STEPS.indexOf(step) : STEPS.length;
   document.body.dataset.step = step;
   for (const section of $$("section.step")) section.hidden = section.dataset.step !== step;
   for (const li of $$("#steps li")) {
@@ -29,8 +33,8 @@ function go(step) {
     if (i === index) li.setAttribute("aria-current", "step");
     else li.removeAttribute("aria-current");
   }
-  setText($("#steps-compact"), step === "done" ? "Finished" : `Step ${index + 1} of ${STEPS.length}: ${LABELS[step]}`);
-  document.title = `${LABELS[step] || "Finished"} – IntelliProctor`;
+  setText($("#steps-compact"), STEPS.includes(step) ? `Step ${index + 1} of ${STEPS.length}: ${LABELS[step]}` : LABELS[step]);
+  document.title = `${LABELS[step]} – IntelliProctor`;
   window.scrollTo(0, 0);
   $(`#step-${step} h1`)?.focus({ preventScroll: true });
 }
@@ -61,6 +65,7 @@ async function startCalibration(checks) {
     proctor: ctx.proctor,
     rules: ctx.rules,
     exam: ctx.api.exam,
+    resuming: ctx.resuming, // back after an emergency resume
     onStart: async (baseline) => {
       const times = await ctx.api.start(baseline, checks);
       go("exam");
@@ -79,11 +84,46 @@ function showResult(result) {
   setText($("#done-pass"), result.passed ? "You passed." : "You didn’t reach the pass mark.");
 }
 
-function finish(reason, result) {
-  CandidateApi.clear();
+function stopMonitoring() {
   ctx.stream?.getTracks().forEach((track) => track.stop());
   ctx.proctor?.close();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+}
+
+/** The server's view of a session that ended without a submit, or null if it can't say. */
+async function stoppedView(api) {
+  try {
+    const view = await api.emergency();
+    return STOPPED.includes(view.status) || view.resuming ? view : null;
+  } catch {
+    return null;
+  }
+}
+
+function stopped(view) {
+  go("stopped");
+  // The session stays in this tab, so the candidate can ask to continue and wait for the answer.
+  showStopped({
+    api: ctx.api,
+    view,
+    onResumed: () => window.location.reload(),
+    onLeave: () => {
+      CandidateApi.clear();
+      window.location.reload();
+    },
+  });
+}
+
+async function finish(reason, result) {
+  stopMonitoring();
+  if (reason === "closed") {
+    const view = await stoppedView(ctx.api);
+    if (view) {
+      stopped(view);
+      return;
+    }
+  }
+  CandidateApi.clear();
   setText($("#done-title"), reason === "closed" ? "This session has ended." : "That’s it, you’re done.");
   setText($("#done-text"), DONE_TEXT[reason]);
   showResult(result);
@@ -98,19 +138,30 @@ function reportFailure(err) {
 async function resume(restored) {
   // A refresh mid-flow keeps the session, but only while the server still has it open.
   try {
-    const { status } = await restored.heartbeat();
-    return status === "live";
+    const { status, resuming } = await restored.heartbeat();
+    ctx.resuming = Boolean(resuming);
+    return status === "live" ? "live" : "ended";
   } catch (err) {
-    return err.retryable; // offline for a moment: keep it; revoked or deleted: start over
+    return err.retryable ? "live" : null; // offline for a moment: keep it; revoked or deleted: start over
   }
 }
 
 async function init() {
   const restored = CandidateApi.restore();
-  if (restored && (await resume(restored))) {
+  const state = restored && (await resume(restored));
+  if (state === "live") {
     ctx.api = restored;
     startCheck();
     return;
+  }
+  if (state === "ended") {
+    // Stopped by the server: back to the stopped screen, still waiting if a request is out.
+    const view = await stoppedView(restored);
+    if (view) {
+      ctx.api = restored;
+      stopped(view);
+      return;
+    }
   }
   CandidateApi.clear();
   initDetails({

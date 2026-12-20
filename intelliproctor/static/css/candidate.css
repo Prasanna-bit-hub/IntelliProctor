@@ -935,3 +935,90 @@
     flex: 1 1 100%;
   }
 }
+
+/* ------------------------------------------------------------------ warnings and the stopped screen */
+
+/* The final warning is amber, like a medium-severity event: serious, but nothing has ended. */
+.dialog--warning {
+  border-top: 4px solid var(--sev-medium);
+}
+
+.warning__list {
+  margin: 0 0 var(--space-4);
+  padding-left: 1.2em;
+}
+
+.warning__list li + li {
+  margin-top: var(--space-1);
+}
+
+.emergency {
+  margin-top: var(--space-6);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.emergency > p:first-child,
+.emergency__title {
+  margin-top: 0;
+}
+
+.emergency__title {
+  margin-bottom: var(--space-2);
+  font-weight: 600;
+}
+
+.emergency > p + .button {
+  margin-top: var(--space-2);
+}
+
+.emergency__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.emergency--waiting {
+  display: flex;
+  gap: var(--space-4);
+  align-items: flex-start;
+}
+
+.emergency--waiting[hidden] {
+  display: none;
+}
+
+.emergency--waiting p {
+  margin: 0 0 var(--space-2);
+}
+
+.emergency__pulse {
+  flex: none;
+  width: 12px;
+  height: 12px;
+  margin-top: 0.35em;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: waiting 1.6s ease-in-out infinite;
+}
+
+@keyframes waiting {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emergency__pulse {
+    animation: none;
+  }
+}
+
+.emergency__note {
+  margin: var(--space-3) 0 0;
+  padding-left: var(--space-4);
+  border-left: 3px solid var(--line-strong);
+  white-space: pre-line;
+}

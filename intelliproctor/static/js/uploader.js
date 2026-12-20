@@ -8,10 +8,11 @@ import { sleep } from "./lib/net.js";
 const MAX_ATTEMPTS = 6;
 
 export class Uploader {
-  constructor(api, { onClosed = () => {}, onError = () => {} } = {}) {
+  constructor(api, { onClosed = () => {}, onError = () => {}, onReply = () => {} } = {}) {
     this.api = api;
     this.onClosed = onClosed;
     this.onError = onError;
+    this.onReply = onReply; // the server's warning state, sent back with every event
     this.queue = [];
     this.running = false;
     this.closed = false;
@@ -27,6 +28,14 @@ export class Uploader {
 
   snapshot(eventId, blobPromise) {
     this.#push({ kind: "snapshot", eventId, blobPromise });
+  }
+
+  /** Re-send what's still going on with its length so far, so the server's score keeps up. */
+  refreshOpen(now) {
+    for (const ev of this.open.values()) {
+      if (this.queue.some((job) => job.kind === "event" && job.ev.id === ev.id)) continue; // already on its way
+      this.#push({ kind: "event", ev: { ...ev, durationMs: now - ev.startedAt } });
+    }
   }
 
   /** Resolve once everything queued so far has been delivered (or given up on). */
@@ -64,8 +73,9 @@ export class Uploader {
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
       try {
         if (job.kind === "event") {
-          await this.api.upsertEvent(job.ev);
+          const reply = await this.api.upsertEvent(job.ev);
           this.created.add(job.ev.id);
+          if (reply?.proctoring) this.onReply(reply.proctoring);
         } else {
           if (!this.created.has(job.eventId)) return; // event never reached the server
           const blob = await job.blobPromise;

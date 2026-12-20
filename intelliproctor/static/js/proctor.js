@@ -28,8 +28,9 @@ export const isMobile = () =>
 
 export class Proctor {
   constructor({ rules, video, stream, api = null, onToast = () => {}, onClearToast = () => {},
-                onClosed = () => {}, onTick = () => {} }) {
-    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onTick });
+                onClosed = () => {}, onTick = () => {}, onServerState = () => {} }) {
+    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onTick,
+                          onServerState });
     this.det = rules.detection;
     this.face = null;
     this.objects = null;
@@ -113,7 +114,8 @@ export class Proctor {
     if (!this.baseline) throw new Error("calibrate() before start()");
     this.running = true;
     this.uploader = this.api ? new Uploader(this.api, { onClosed: (s) => this.#closed(s),
-                                                         onError: (e) => console.warn(e) }) : null;
+                                                         onError: (e) => console.warn(e),
+                                                         onReply: (state) => this.#serverState(state) }) : null;
     this.engine = new RuleEngine(this.rules, { onEvent: (e) => this.#onEvent(e) });
     this.watcher = createBrowserWatcher(this.det, {
       onState: (type, active, meta) => this.engine.update(clock(), { [type]: { active, meta } }),
@@ -200,12 +202,19 @@ export class Proctor {
   }
 
   async #heartbeat() {
+    this.uploader?.refreshOpen(clock());
     try {
-      const { status } = await this.api.heartbeat();
-      if (status !== "live") this.#closed(status);
+      this.#serverState(await this.api.heartbeat());
     } catch {
       /* offline: the uploader retries events; heartbeats just resume */
     }
+  }
+
+  /** The server decides warnings and the auto-end; the page only shows them. */
+  #serverState(state) {
+    if (!this.running || !state) return;
+    if (state.status !== "live") this.#closed(state.status);
+    else this.onServerState(state);
   }
 
   // ------------------------------------------------------------------ events

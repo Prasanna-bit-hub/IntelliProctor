@@ -2,10 +2,11 @@
 // Everything shown comes from one endpoint, re-read whenever the live feed says it changed.
 import { $, $$, h, setText } from "../lib/dom.js";
 import {
-  formatClock, formatClockSeconds, formatDay, formatDuration, formatMarks, formatSeconds, OUTCOME_LABEL,
-  SEVERITY_LABEL, VERDICT_LABEL,
+  endedLabel, formatClock, formatClockSeconds, formatDay, formatDuration, formatMarks, formatSeconds,
+  OUTCOME_LABEL, PHASE_LABEL, SEVERITY_LABEL, VERDICT_LABEL,
 } from "../lib/format.js";
 import { createBreakdown } from "./breakdown.js";
+import { createDecisionDialog } from "./emergency.js";
 import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
@@ -22,6 +23,7 @@ let leaving = false; // true while this reviewer's own delete is going through
 const lightbox = createLightbox();
 const breakdown = createBreakdown($("#breakdown"), $("#breakdown-box"));
 const timeline = createTimeline($("#timeline"), { onSelect: selectEvent });
+const decision = createDecisionDialog({ onDone: () => load() });
 
 // ---------------------------------------------------------------- header and score
 
@@ -34,12 +36,52 @@ function renderHeader(s) {
   const live = s.status === "live";
   $("#fact-status").replaceChildren(live
     ? h("span", { class: "status status--live" }, h("span", { class: "status__pulse", "aria-hidden": "true" }),
-      s.phase === "exam" ? "Live, in the exam" : "Live, checking in")
-    : h("span", {}, s.status === "completed" ? "Submitted" : "Ended early"));
+      `Live, ${(PHASE_LABEL[s.phase] || "in the exam").toLowerCase()}`)
+    : h("span", {}, endedLabel(s)));
   const at = s.started_at || s.created_at;
   setText($("#fact-when"), `${s.started_at ? "Started" : "Checked in"} ${formatDay(at).replace(/^[TY]/, (c) => c.toLowerCase())} at ${formatClock(at)}`);
   setText($("#fact-length"), s.started_at ? formatDuration(lengthMs(s)) : "");
   $("#end-session").hidden = !live;
+  // A reviewer can resume any session ended early; a waiting request has its own buttons.
+  $("#resume-session").hidden = !data.can_resume || s.resume_pending;
+}
+
+// ---------------------------------------------------------------- emergency and the log
+
+function who(d) {
+  return { id: d.session.id, candidate_name: d.session.candidate_name, auto_end_below: d.auto_end_below };
+}
+
+function renderPending(d) {
+  const pending = d.resume_requests.find((r) => r.status === "pending");
+  $("#pending-request").hidden = !pending;
+  if (!pending) return;
+  setText($("#pending-when"), `Sent ${formatDay(pending.requested_at).toLowerCase()} at ${formatClock(pending.requested_at)}`);
+  setText($("#pending-reason"), pending.reason);
+  setText($("#pending-facts"), `Integrity ${pending.score} when sent. ${d.resumes_left} ${
+    d.resumes_left === 1 ? "resume" : "resumes"} left for this candidate. The exam ends below ${d.auto_end_below} now.`);
+}
+
+const ACTOR = { system: "by the proctoring system", candidate: "by the candidate" };
+
+function renderAudit(d) {
+  const entries = d.log;
+  $("#audit").hidden = entries.length === 0;
+  if (!entries.length) return;
+  const warnings = entries.filter((e) => e.kind === "warning" || e.kind === "final_warning").length;
+  const resumes = entries.filter((e) => e.kind === "resume_approved").length;
+  setText($("#audit-summary"), [
+    warnings ? `${warnings} ${warnings === 1 ? "warning" : "warnings"} shown to the candidate.` : "No warnings shown to the candidate.",
+    resumes ? `Resumed ${resumes === 1 ? "once" : `${resumes} times`}; the exam now ends below ${d.auto_end_below}.`
+      : `The exam ends below ${d.auto_end_below} integrity.`,
+  ].join(" "));
+  $("#audit-list").replaceChildren(...entries.map((e) => h("li", {},
+    h("span", { class: "mono muted" }, formatClockSeconds(e.at)),
+    h("div", {},
+      h("span", { class: "audit__title" }, e.title),
+      h("span", { class: "audit__who" }, ` ${ACTOR[e.actor] || `by ${e.actor}`}`),
+      e.text && h("p", { class: "audit__text" }, e.text),
+      e.note && h("blockquote", { class: "audit__note" }, e.note)))));
 }
 
 function verdictRule(s) {
@@ -76,6 +118,7 @@ function renderMarks({ session: s, breakdown: b }) {
   if (!b) {
     setText($("#marks-percent"), "––");
     setText($("#marks-of"), "");
+    $("#pass-result").className = "pass"; // a resumed session was marked once; it isn't now
     setText($("#pass-result"), "");
     setText($("#marks-counts"), "");
     setText($("#marks-rule"), s.status === "live" && r.questions
@@ -142,8 +185,12 @@ function renderTimeline(s) {
         : "The exam hasn’t started yet.");
     return;
   }
+  const start = Date.parse(s.started_at || s.created_at);
+  // Reviewers' later changes (verdict, outcome) aren't part of the exam's time line.
+  const notes = data.log.filter((e) => !e.kind.endsWith("_changed"))
+    .map((e) => ({ ...e, at: Math.max(0, Date.parse(e.at) - start) }));
   const last = Math.max(...events.map((e) => e.at + e.duration_ms));
-  timeline.render(events, Math.max(lengthMs(s), last, 30000));
+  timeline.render(events, Math.max(lengthMs(s), last, 30000), notes);
 }
 
 function selectEvent(e) {
@@ -277,6 +324,8 @@ function render() {
   renderScore(data);
   renderWhy(data.score);
   renderTimeline(s);
+  renderPending(data);
+  renderAudit(data);
   renderLog(s, fresh.map((e) => e.id));
   renderGallery();
   renderContext(data);
@@ -465,6 +514,10 @@ $("#outcome-reset").addEventListener("click", () => saveOutcome(null, null));
 
 // ---------------------------------------------------------------- start
 
+$("#resume-session").addEventListener("click", () => decision.open("resume", who(data)));
+$("#pending-resume").addEventListener("click", () => decision.open("resume", who(data)));
+$("#pending-decline").addEventListener("click", () => decision.open("decline", who(data)));
+
 $("#retry").addEventListener("click", load);
 // The report prints times in the reviewer's time zone, like this page.
 const pdf = $("#download-pdf");
@@ -474,6 +527,7 @@ connectLive({
   onUpdate: (session) => { if (session.id === id) refreshSoon(); },
   onDeleted: (deleted) => { if (deleted === id && !leaving) gone(); },
   onReconnect: load,
+  onEmergency: (payload) => { if (payload.session_id === id) refreshSoon(); },
 });
 
 setInterval(() => {

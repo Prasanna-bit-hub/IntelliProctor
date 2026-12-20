@@ -1,6 +1,6 @@
 // Live feed for reviewers: Socket.IO on the authenticated /admin namespace.
 import { io } from "../../vendor/socket.io-client@4.8.4/socket.io.esm.min.js";
-import { setText } from "../lib/dom.js";
+import { $, h, setText } from "../lib/dom.js";
 
 const STATUS_TEXT = {
   connecting: "Connecting…",
@@ -9,7 +9,39 @@ const STATUS_TEXT = {
   off: "Live updates off. Reload to retry.",
 };
 
-export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onReconnect = () => {} } = {}) {
+/** The count on the Sessions link. */
+export function showEmergencyCount(count) {
+  const badge = $("#emergency-count");
+  if (!badge) return;
+  badge.hidden = !count;
+  setText(badge, String(count));
+  setText($("#emergency-count-label"), count
+    ? ` (${count} emergency ${count === 1 ? "request" : "requests"} waiting)` : "");
+}
+
+const TOAST_MS = 15000;
+
+/** A reviewer's toast: stays 15 s, or until dismissed. Never steals focus. */
+export function adminToast(message, { href = null, linkText = "Review" } = {}) {
+  const region = $("#admin-toasts");
+  if (!region) return;
+  const toast = h("div", { class: "admin-toast" },
+    h("p", {}, message),
+    h("div", { class: "admin-toast__actions" },
+      href && h("a", { class: "link", href }, linkText),
+      h("button", { class: "link", type: "button", onclick: () => toast.remove() }, "Dismiss")));
+  region.append(toast);
+  setTimeout(() => toast.remove(), TOAST_MS);
+}
+
+function onEmergencyDefault(payload) {
+  if (payload.kind !== "new") return;
+  adminToast(`Emergency request from ${payload.candidate_name}: “${payload.request?.reason ?? ""}”`,
+             { href: `/admin/sessions/${encodeURIComponent(payload.session_id)}`, linkText: "Open session" });
+}
+
+export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onReconnect = () => {},
+                              onEmergency = () => {} } = {}) {
   const indicator = document.getElementById("conn");
   const text = document.getElementById("conn-text");
   const show = (state) => {
@@ -35,5 +67,11 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
   socket.on("connect_error", () => show(socket.active ? "reconnecting" : "off"));
   socket.on("session:update", (payload) => payload?.session && onUpdate(payload.session, payload.event));
   socket.on("session:deleted", (payload) => payload?.id && onDeleted(payload.id));
+  socket.on("emergency", (payload) => {
+    if (!payload) return;
+    showEmergencyCount(payload.pending);
+    onEmergencyDefault(payload);
+    onEmergency(payload);
+  });
   return socket;
 }

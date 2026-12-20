@@ -44,7 +44,8 @@ flowchart LR
 2. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts.
 4. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
-5. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
+5. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
+6. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
 
 Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/rules.json), which the browser and the server both read.
 
@@ -72,6 +73,25 @@ Marks and integrity together decide the outcome, in [`outcome.py`](intelliprocto
 | ✓ Eligible | Passed, integrity at or above the minimum, and the verdict is clean |
 
 A reviewer can set a different outcome once the exam has ended. They must add a note, and the page, the PDF and the CSV show who changed it and when. The calculated outcome stays visible next to theirs. Candidates see their marks at the end only if the exam's "Show candidates their marks when they submit" setting is on; they never see integrity, verdict or outcome.
+
+### Warnings, the automatic end, and emergency resume
+
+The server keeps the score and decides every step, in [`ladder.py`](intelliproctor/ladder.py). The candidate's page never sees the score, only what to show.
+
+| Integrity | What happens |
+| --- | --- |
+| Below 70 | A notice: "The proctoring system has noticed several problems." |
+| Below 60 | A final warning the candidate must acknowledge: one more serious issue ends the exam. |
+| Below the exam's limit (50 unless you change it, 0 to 59) | The exam ends at once. Answers saved so far are marked, the verdict is flagged, and reviewers are told live. |
+
+The exam only ends on a further fall after the final warning, and at least 10 seconds after it, so one sudden drop gives a warning before it gives an end. Open events are re-sent every 15 seconds with their length so far, so a long problem counts while it is still going on.
+
+When the server ends an exam, or the candidate's page stops responding for too long, the candidate sees "Your exam has been stopped" and a **Report an emergency** button. They write what happened (up to 300 characters) and the page waits for a reviewer, also after a reload. Reviewers get a count on the Sessions link, a notice, and an **Emergency requests** panel above the sessions list with the reason, the score, and the events just before the stop.
+
+- **Resume** (a note is optional). The candidate redoes the camera check and calibration, then continues with their saved answers. The time the exam was stopped isn't counted, and from then on the exam ends 15 points lower (50, then 35, then 20). The final warning shows again.
+- **Decline** (a note is required). The candidate sees the note, and can ask again if they have requests left.
+
+Each candidate can ask three times and be resumed as often as the exam's "Emergency resumes per candidate" allows (1 unless you change it). After that the button is gone. A reviewer can also resume any session that ended early, including one they ended, from its page. Every warning, stop, request and decision is listed under **Warnings and decisions** on the session page and in the PDF, with who did it and when, and marked on the timeline.
 
 The results CSV (Exams, then an exam, then **Download results (CSV)**) has one row per candidate: name, ID, marks, percent, pass or fail, integrity, verdict, outcome and who set it, status, resumes, and start and end times in your time zone. Cells that a spreadsheet would run as a formula are prefixed with `'`.
 
@@ -201,6 +221,8 @@ intelliproctor/
   scoring.py, rules.json   the one score function and the rules it reads
   exams.py, grading.py     exams, each candidate's paper, and marking
   outcome.py               eligibility: the one outcome function
+  ladder.py, resume.py     warnings, the automatic end, and emergency resume
+  audit.py                 the warnings-and-decisions log
   export.py                results CSV
   report.py                PDF report
   storage.py               local folder or Supabase bucket
