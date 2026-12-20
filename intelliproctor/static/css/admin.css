@@ -600,3 +600,21 @@
     flex: 1 1 12rem;
   }
 }
+
+/* A text link that can also be a button. The ::after widens what a finger can hit. */
+.link {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}

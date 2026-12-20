@@ -1,13 +1,20 @@
-// Step 4: the exam. Timer, sample questions, answer sheet, self-view and gentle notices.
+// Step 4: the exam. Timer, the candidate's questions from the server, answer sheet,
+// autosave, self-view and gentle notices. The answer key never reaches the browser.
 import { enterFullscreen } from "../detectors/browser-events.js";
 import { $, h, setText } from "../lib/dom.js";
+import { formatMarks, marksLabel } from "../lib/format.js";
 import { clock, sleep } from "../lib/net.js";
-import { QUESTIONS } from "./questions.js";
+import { createAnswerSaver } from "./answers.js";
 import { createToasts } from "./toasts.js";
 
-const LETTERS = ["A", "B", "C", "D"];
+const LETTERS = "ABCDEF";
 const SUBMIT_ATTEMPTS = 3;
 const ANNOUNCE_AT = { 300: "5 minutes left.", 60: "1 minute left." };
+const SAVE_TEXT = {
+  saving: "Saving…",
+  saved: "Answers saved",
+  offline: "Can’t reach the server. Your answers are kept in this tab and sent when you’re back online.",
+};
 
 const pad = (n) => String(n).padStart(2, "0");
 
@@ -18,44 +25,80 @@ function formatRemaining(seconds) {
   return hours ? `${hours}:${rest}` : rest;
 }
 
+/** Answers this tab still holds that are valid for the paper (a refresh mid-save). */
+function localAnswers(saved, questions) {
+  const out = {};
+  for (const q of questions) {
+    const value = saved?.[q.id];
+    if (value === null || q.options.some((o) => o.id === value)) {
+      if (value !== undefined) out[q.id] = value;
+    }
+  }
+  return out;
+}
+
 /**
  * `times` is the server's reply to /start. onDone(reason) runs once, when the exam is over:
  * "submitted", "time_up" or "closed" (ended from the server side).
  */
 export function startExam({ api, proctor, times, onDone }) {
   const toasts = createToasts();
-  const answers = { ...(api.saved.answers || {}) };
   // Count down on the server's clock, so a wrong device clock or a refresh changes nothing.
   const skew = Date.parse(times.server_now) - clock();
   const endsAt = Date.parse(times.ends_at);
   const dialog = $("#submit-dialog");
-  let current = Math.max(0, QUESTIONS.findIndex((q) => answers[q.id] === undefined));
+  let questions = [];
+  let answers = {};
+  let current = 0;
   let over = false;
   let timer = 0;
 
+  const answered = () => questions.filter((q) => answers[q.id] !== undefined && answers[q.id] !== null).length;
+
+  const saver = createAnswerSaver(api, {
+    onState: (state) => {
+      $("#save-state").dataset.state = state;
+      setText($("#save-state"), SAVE_TEXT[state]);
+    },
+    onClosed: () => proctor.onClosed(),
+    onTimeUp: () => finish("time_up"),
+  });
+
   // ---------------------------------------------------------------- questions
 
-  function choose(questionId, letter) {
-    answers[questionId] = letter;
+  function choose(questionId, option) {
+    answers[questionId] = option;
     api.save({ answers });
-    renderSheet();
+    saver.queue(questionId, option);
+    renderQuestion();
   }
 
+  function marksLine(q) {
+    const worth = `Worth ${marksLabel(q.marks)}.`;
+    return q.negative_marks ? `${worth} A wrong answer loses ${formatMarks(q.negative_marks)}; a blank loses nothing.` : worth;
+  }
+
+  // Only mention marks when they differ between questions or a wrong answer costs marks.
+  const marksMatter = () => questions.some((q) => q.negative_marks) || new Set(questions.map((q) => q.marks)).size > 1;
+
   function renderQuestion({ focus = false } = {}) {
-    const q = QUESTIONS[current];
-    setText($("#question-count"), `Question ${current + 1} of ${QUESTIONS.length}`);
+    const q = questions[current];
+    setText($("#question-count"), `Question ${current + 1} of ${questions.length}`);
     setText($("#question-text"), q.text);
+    $("#question-marks").hidden = !marksMatter();
+    setText($("#question-marks"), marksLine(q));
+    const chosen = answers[q.id];
     $("#question-options").replaceChildren(...q.options.map((option, i) => {
-      const letter = LETTERS[i];
-      const input = h("input", { type: "radio", name: q.id, value: letter,
-                                 onchange: () => choose(q.id, letter) });
-      input.checked = answers[q.id] === letter;
+      const input = h("input", { type: "radio", name: `q-${q.id}`, value: String(option.id),
+                                 onchange: () => choose(q.id, option.id) });
+      input.checked = chosen === option.id;
       return h("label", { class: "option" }, input,
-        h("span", { class: "bubble", "aria-hidden": "true" }, letter),
-        h("span", { class: "option__text" }, option));
+        h("span", { class: "bubble", "aria-hidden": "true" }, LETTERS[i]),
+        h("span", { class: "option__text" }, option.text));
     }));
+    $("#question-clear").hidden = chosen === undefined || chosen === null;
     $("#question-prev").disabled = current === 0;
-    const last = current === QUESTIONS.length - 1;
+    const last = current === questions.length - 1;
     setText($("#question-next"), last ? "Review and submit" : "Next question");
     renderSheet();
     if (focus) $("#question-text").focus({ preventScroll: true });
@@ -68,18 +111,34 @@ export function startExam({ api, proctor, times, onDone }) {
 
   // The answer sheet mirrors a paper one: a row of bubbles per question, inked when answered.
   function renderSheet() {
-    $("#sheet").replaceChildren(...QUESTIONS.map((q, i) => {
-      const answer = answers[q.id];
+    $("#sheet").replaceChildren(...questions.map((q, i) => {
+      const chosen = q.options.findIndex((o) => o.id === answers[q.id]);
       return h("li", {},
         h("button", { type: "button", class: "sheet__row", onclick: () => goTo(i),
                       "aria-current": i === current ? "true" : null,
-                      "aria-label": `Question ${i + 1}, ${answer ? `answered ${answer}` : "not answered"}` },
+                      "aria-label": `Question ${i + 1}, ${chosen >= 0 ? `answered ${LETTERS[chosen]}` : "not answered"}` },
           h("span", { class: "sheet__n mono" }, String(i + 1)),
-          LETTERS.map((letter) => h("span", { class: "bubble bubble--s",
-                                              "data-inked": answer === letter }, letter))));
+          q.options.map((_, j) => h("span", { class: "bubble bubble--s", "data-inked": j === chosen || null },
+                                    LETTERS[j]))));
     }));
-    const left = QUESTIONS.length - Object.keys(answers).length;
+    const left = questions.length - answered();
     setText($("#sheet-summary"), left ? `${left} left to answer` : "All answered");
+  }
+
+  async function loadPaper() {
+    for (let attempt = 1; !over; attempt += 1) {
+      try {
+        return await api.paper();
+      } catch (err) {
+        if (err.code === "session_closed") {
+          proctor.onClosed();
+          return null;
+        }
+        setText($("#question-count"), "Can’t load your questions yet. Retrying…");
+        await sleep(Math.min(10000, 1000 * attempt));
+      }
+    }
+    return null;
   }
 
   // ---------------------------------------------------------------- timer
@@ -122,9 +181,10 @@ export function startExam({ api, proctor, times, onDone }) {
     $("#submitting").hidden = false;
     setText($("#submitting-text"), reason === "time_up" ? "Time’s up. Submitting your answers…" : "Submitting your answers…");
     $("#submit-retry").hidden = true;
-    await proctor.stop(); // ends open events and delivers everything still queued
+    await Promise.all([proctor.stop(), saver.drain()]); // events and answers still queued
     try {
       const { status } = await submit();
+      saver.stop();
       onDone(status === "completed" ? reason : "closed");
     } catch (err) {
       console.warn("submit failed", err);
@@ -136,7 +196,7 @@ export function startExam({ api, proctor, times, onDone }) {
   }
 
   function askToSubmit() {
-    const left = QUESTIONS.length - Object.keys(answers).length;
+    const left = questions.length - answered();
     setText($("#submit-dialog-text"), left
       ? `${left} ${left === 1 ? "question is" : "questions are"} still unanswered. You can’t change your answers after submitting.`
       : "You’ve answered every question. You can’t change your answers after submitting.");
@@ -147,8 +207,12 @@ export function startExam({ api, proctor, times, onDone }) {
 
   $("#question-prev").addEventListener("click", () => goTo(current - 1));
   $("#question-next").addEventListener("click", () => {
-    if (current === QUESTIONS.length - 1) askToSubmit();
+    if (current === questions.length - 1) askToSubmit();
     else goTo(current + 1);
+  });
+  $("#question-clear").addEventListener("click", () => {
+    choose(questions[current].id, null);
+    $("#question-options input")?.focus();
   });
   $("#exam-submit").addEventListener("click", askToSubmit);
   $("#submit-cancel").addEventListener("click", () => dialog.close());
@@ -165,16 +229,35 @@ export function startExam({ api, proctor, times, onDone }) {
   proctor.onClosed = () => {
     if (over) return;
     over = true;
+    saver.stop();
     teardown();
     onDone("closed");
   };
 
   setText($("#exam-name"), api.exam.name);
   setText($("#exam-candidate"), api.saved.candidateName || "");
-  renderQuestion();
+  $("#exam-submit").disabled = true;
+  $("#question-next").disabled = true;
+  $("#question-prev").disabled = true;
   tick();
-  if (!over) {
-    timer = setInterval(tick, 500);
-    proctor.start();
-  }
+  if (over) return;
+  timer = setInterval(tick, 500);
+  proctor.start();
+
+  loadPaper().then((paper) => {
+    if (!paper || over) return;
+    questions = paper.questions;
+    // The server has what was saved; this tab may hold a newer choice that hadn't gone yet.
+    const local = localAnswers(api.saved.answers, questions);
+    answers = { ...paper.answers, ...local };
+    for (const [id, option] of Object.entries(local)) {
+      if (paper.answers[id] !== option) saver.queue(id, option);
+    }
+    api.save({ answers });
+    current = Math.max(0, questions.findIndex((q) => answers[q.id] === undefined || answers[q.id] === null));
+    $("#exam-submit").disabled = false;
+    $("#question-next").disabled = false;
+    renderQuestion();
+    setText($("#save-state"), Object.keys(paper.answers).length ? SAVE_TEXT.saved : "");
+  });
 }

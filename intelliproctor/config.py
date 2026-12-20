@@ -109,6 +109,7 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         # Public origin, e.g. https://intelliproctor.onrender.com (locks Socket.IO CORS).
         # Render provides its own URL, so this is only needed for a custom domain.
         "APP_ORIGIN": (env.get("APP_ORIGIN") or env.get("RENDER_EXTERNAL_URL") or "").rstrip("/"),
+        # Only read on the first start, to create exams; after that they live in the database.
         "EXAMS": parse_exam_codes(exam_codes or ""),
         "RETENTION_DAYS": _int(env.get("RETENTION_DAYS"), 30),
         "RETENTION_ON_STARTUP": _bool(env.get("RETENTION_ON_STARTUP"), True),

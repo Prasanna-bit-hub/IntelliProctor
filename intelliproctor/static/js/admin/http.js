@@ -7,6 +7,7 @@ export class AdminError extends Error {
     super(body?.message || (status ? `The server answered ${status}.` : "The server didn’t respond."));
     this.status = status;
     this.code = body?.error || "error";
+    this.body = body;
   }
 }
 

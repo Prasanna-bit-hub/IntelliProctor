@@ -348,23 +348,6 @@
   font-weight: 500;
 }
 
-.link {
-  position: relative;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-  cursor: pointer;
-}
-
-.link::after {
-  content: "";
-  position: absolute;
-  inset: -10px;
-}
-
 .gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));

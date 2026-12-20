@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import re
+import tempfile
+from pathlib import Path
+
 import click
 from flask import current_app
 from flask.cli import with_appcontext
-from sqlalchemy import select
+from sqlalchemy import create_engine, select
 
-from .database import prepare_database
+from .database import alembic_config, prepare_database
 from .extensions import db
 from .models import Admin
 from .services import cleanup_snapshots
@@ -61,6 +65,33 @@ def cleanup_snapshots_command(days: int | None, dry_run: bool):
     click.echo(f"{verb} {count} snapshot(s) older than {days} days.")
 
 
+@click.command("db-revision")
+@click.argument("message")
+def db_revision_command(message: str):
+    """Write a migration for model changes (compared with a scratch database, not yours)."""
+    from alembic import command
+    from alembic.script import ScriptDirectory
+
+    from . import models  # noqa: F401  (registers every table)
+
+    slug = re.sub(r"[^a-z0-9]+", "_", message.lower()).strip("_")[:40] or "change"
+    count = len(list(ScriptDirectory.from_config(alembic_config()).walk_revisions()))
+    rev_id = f"{count + 1:04d}_{slug}"
+    with tempfile.TemporaryDirectory() as tmp:
+        engine = create_engine(f"sqlite:///{Path(tmp, 'scratch.db').as_posix()}")
+        try:
+            with engine.begin() as conn:
+                config = alembic_config(conn)
+                config.set_main_option("file_template", "%%(rev)s")  # the id already has the slug
+                command.upgrade(config, "head")
+                script = command.revision(config, message=message, rev_id=rev_id,
+                                          autogenerate=True)
+        finally:
+            engine.dispose()
+    click.echo(f"Wrote {script.path}. Read it before committing: autogenerate misses renames.")
+
+
 def register_cli(app) -> None:
-    for command in (init_db_command, create_admin_command, cleanup_snapshots_command):
+    for command in (init_db_command, create_admin_command, cleanup_snapshots_command,
+                    db_revision_command):
         app.cli.add_command(command)

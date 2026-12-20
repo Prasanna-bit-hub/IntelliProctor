@@ -1,4 +1,4 @@
-"""Database models: exam sessions, proctoring events and admins.
+"""Database models: exams and their questions, exam sessions, proctoring events and admins.
 
 Works unchanged on SQLite (local) and Postgres (production). Timestamps are stored
 as naive UTC and serialised with a trailing ``Z``.
@@ -8,9 +8,20 @@ from __future__ import annotations
 
 import uuid
 from datetime import UTC, datetime
+from decimal import Decimal
 
 from flask_login import UserMixin
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import (
+    JSON,
+    Boolean,
+    DateTime,
+    Float,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
 
@@ -32,6 +43,54 @@ def iso(dt: datetime | None) -> str | None:
     if dt is None:
         return None
     return dt.replace(microsecond=(dt.microsecond // 1000) * 1000).isoformat() + "Z"
+
+
+class Exam(db.Model):
+    """An exam candidates check in to with its code. Its questions are fixed once anyone
+    has checked in; a session keeps a copy of the settings it started with (``policy``)."""
+
+    __tablename__ = "exams"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    code: Mapped[str] = mapped_column(String(32), unique=True)
+    name: Mapped[str] = mapped_column(String(120))
+    duration_min: Mapped[int] = mapped_column(Integer, default=20)
+    pass_percent: Mapped[int] = mapped_column(Integer, default=50)
+    eligibility_min_integrity: Mapped[int] = mapped_column(Integer, default=70)
+    auto_end_below: Mapped[int] = mapped_column(Integer, default=50)
+    max_resumes: Mapped[int] = mapped_column(Integer, default=1)
+    shuffle_questions: Mapped[bool] = mapped_column(Boolean, default=False)
+    shuffle_options: Mapped[bool] = mapped_column(Boolean, default=False)
+    show_result_to_candidate: Mapped[bool] = mapped_column(Boolean, default=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    questions: Mapped[list[Question]] = relationship(
+        back_populates="exam",
+        cascade="all, delete-orphan",
+        order_by="Question.position",
+        passive_deletes=True,
+    )
+
+
+class Question(db.Model):
+    """A multiple-choice question with exactly one correct option (``correct_index``)."""
+
+    __tablename__ = "questions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), index=True
+    )
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    text: Mapped[str] = mapped_column(Text)
+    options: Mapped[list] = mapped_column(JSON)
+    correct_index: Mapped[int] = mapped_column(Integer)
+    marks: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal(1))
+    negative_marks: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal(0))
+
+    exam: Mapped[Exam] = relationship(back_populates="questions")
 
 
 class ExamSession(db.Model):
@@ -61,7 +120,26 @@ class ExamSession(db.Model):
 
     calibration: Mapped[dict | None] = mapped_column(JSON)
     client_info: Mapped[dict | None] = mapped_column(JSON)
+    # {question id: index of the chosen option in Question.options}, saved as chosen.
     answers: Mapped[dict | None] = mapped_column(JSON)
+
+    # Added in version 3. Every new column allows NULL, so version 2 can still write rows
+    # while a deploy switches over; sessions from version 2 have NULLs here.
+    exam_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="SET NULL"), index=True
+    )
+    # This candidate's paper: question order and option order, fixed at check-in.
+    paper: Mapped[dict | None] = mapped_column(JSON)
+    # The exam's settings at check-in, so later edits don't change this session's result.
+    policy: Mapped[dict | None] = mapped_column(JSON)
+    # Cached output of grading.grade(), set whenever the session ends.
+    marks_awarded: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    marks_total: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))
+    percent: Mapped[Decimal | None] = mapped_column(Numeric(5, 1))
+    passed: Mapped[bool | None] = mapped_column(Boolean)
+    graded_at: Mapped[datetime | None] = mapped_column(DateTime)
+
+    exam: Mapped[Exam | None] = relationship()
 
     events: Mapped[list[Event]] = relationship(
         back_populates="session",

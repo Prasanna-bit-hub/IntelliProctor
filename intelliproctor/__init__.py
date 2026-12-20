@@ -1,4 +1,4 @@
-"""IntelliProctor v2: browser-side AI proctoring with a small Flask API behind it."""
+"""IntelliProctor: browser-side AI proctoring with a small Flask API behind it."""
 
 from __future__ import annotations
 
@@ -55,11 +55,13 @@ def create_app(test_config: dict | None = None) -> Flask:
     socketio.init_app(app, async_mode="threading", cors_allowed_origins=origins)
     app.extensions["snapshot_storage"] = build_storage(app.config)
 
-    from . import admin, api, pages
+    from . import admin, api, exam_admin, pages
     from .cli import register_cli, seed_admin
+    from .exams import attach_legacy_sessions, seed_exams
 
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
+    app.register_blueprint(exam_admin.bp)
     app.register_blueprint(pages.bp)
     if not app.config["PRODUCTION"]:
         from . import devtools
@@ -72,6 +74,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     with app.app_context():
         prepare_database()
         seed_admin(app.config["ADMIN_EMAIL"], app.config["ADMIN_PASSWORD"])
+        seed_exams(app.config["EXAMS"])
+        attach_legacy_sessions()
 
     return app
 

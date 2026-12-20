@@ -22,25 +22,26 @@ from PIL import Image, ImageDraw, ImageFilter
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from intelliproctor import create_app  # noqa: E402
+from intelliproctor.exams import DEMO_CODE, build_paper, find_exam, policy_of  # noqa: E402
 from intelliproctor.extensions import db  # noqa: E402
 from intelliproctor.models import Event, ExamSession, utcnow  # noqa: E402
 from intelliproctor.rules import load_rules  # noqa: E402
-from intelliproctor.services import delete_session, score_session  # noqa: E402
+from intelliproctor.services import delete_session, grade_session, score_session  # noqa: E402
 from intelliproctor.storage import snapshot_key  # noqa: E402
 
-# name, candidate id, minutes ago started, minutes long (None = still live), events
-# events: (type, seconds after start, duration seconds)
+# name, candidate id, minutes ago started, minutes long (None = still live), right answers out
+# of 5 (None = not submitted), events: (type, seconds after start, duration seconds)
 DEMO = [
-    ("Priya Raman", "DEMO-2041", 3, None, [("gaze_away", 40, 3)]),
-    ("Tomás Okafor", "DEMO-2042", 11, None, [("no_face", 120, 9), ("phone_detected", 300, 6),
-                                             ("tab_hidden", 420, 14)]),
-    ("Mei Lin", "DEMO-1988", 52, 20, []),
-    ("Jonas Weber", "DEMO-1990", 75, 20, [("head_down", 200, 4), ("talking", 610, 3)]),
-    ("Amara Nwosu", "DEMO-1975", 130, 18, [("multiple_people", 95, 8), ("no_face", 400, 12),
-                                           ("tab_hidden", 700, 21), ("copy_paste", 720, 0)]),
-    ("Lucía Fernández", "DEMO-1969", 190, 20, [("gaze_away", 300, 12), ("head_turned", 520, 14),
-                                               ("fullscreen_exit", 800, 6)]),
-    ("Sam Carter", "DEMO-1950", 1500, 19, [("context_menu", 60, 0)]),
+    ("Priya Raman", "DEMO-2041", 3, None, None, [("gaze_away", 40, 3)]),
+    ("Tomás Okafor", "DEMO-2042", 11, None, None, [("no_face", 120, 9), ("phone_detected", 300, 6),
+                                                   ("tab_hidden", 420, 14)]),
+    ("Mei Lin", "DEMO-1988", 52, 20, 5, []),
+    ("Jonas Weber", "DEMO-1990", 75, 20, 4, [("head_down", 200, 4), ("talking", 610, 3)]),
+    ("Amara Nwosu", "DEMO-1975", 130, 18, 3, [("multiple_people", 95, 8), ("no_face", 400, 12),
+                                              ("tab_hidden", 700, 21), ("copy_paste", 720, 0)]),
+    ("Lucía Fernández", "DEMO-1969", 190, 20, 4, [("gaze_away", 300, 12), ("head_turned", 520, 14),
+                                                  ("fullscreen_exit", 800, 6)]),
+    ("Sam Carter", "DEMO-1950", 1500, 19, 2, [("context_menu", 60, 0)]),
 ]
 
 
@@ -79,6 +80,19 @@ def draw_snapshot(event_type: str) -> bytes:
     return buffer.getvalue()
 
 
+def demo_answers(exam, right: int | None) -> dict:
+    """The first `right` questions answered correctly, the rest wrongly or left blank."""
+    answers = {}
+    for i, q in enumerate(exam.questions):
+        if right is None:
+            break
+        if i < right:
+            answers[q.id] = q.correct_index
+        elif i % 2:
+            answers[q.id] = (q.correct_index + 1) % len(q.options)
+    return answers
+
+
 def seed(clear: bool, remove_only: bool = False) -> None:
     app = create_app()
     if app.config["PRODUCTION"]:
@@ -95,13 +109,18 @@ def seed(clear: bool, remove_only: bool = False) -> None:
             if remove_only:
                 return
         storage = app.extensions["snapshot_storage"]
-        exam_code, exam = next(iter(app.config["EXAMS"].items()))
+        exam = find_exam(DEMO_CODE)
+        if exam is None or not exam.questions:
+            raise SystemExit(f"The {DEMO_CODE} exam is missing or has no questions.")
         now = utcnow()
-        for name, cid, ago, length, events in DEMO:
+        for name, cid, ago, length, right, events in DEMO:
             started = now - timedelta(minutes=ago)
+            session_id = str(uuid.uuid4())
+            paper = build_paper(exam, session_id)
             session = ExamSession(
-                id=str(uuid.uuid4()), candidate_name=name, candidate_id=cid,
-                exam_code=exam_code, exam_name=exam["name"], duration_min=exam["duration_min"],
+                id=session_id, candidate_name=name, candidate_id=cid,
+                exam_id=exam.id, exam_code=exam.code, exam_name=exam.name,
+                duration_min=exam.duration_min, paper=paper, policy=policy_of(exam),
                 created_at=started - timedelta(minutes=1), started_at=started,
                 last_seen_at=now if length is None else started + timedelta(minutes=length),
                 status="live" if length is None else "completed",
@@ -110,8 +129,7 @@ def seed(clear: bool, remove_only: bool = False) -> None:
                              "checks": {"browser": "Chrome 140", "camera": "1280x720",
                                         "engine": {"face": "GPU", "objects": "webgpu"}}},
                 calibration={"yaw": 1.2, "pitch": -3.4, "samples": 28},
-                answers=None if length is None else dict(zip(
-                    ("q1", "q2", "q3", "q4", "q5"), "BCCAD", strict=True)),
+                answers=demo_answers(exam, right),
             )
             for etype, at, secs in events:
                 event = Event(
@@ -124,9 +142,11 @@ def seed(clear: bool, remove_only: bool = False) -> None:
                     storage.save(event.snapshot_url, draw_snapshot(etype))
                 session.events.append(event)
             db.session.add(session)
+            if session.status != "live":
+                grade_session(session)
             score_session(session)
         db.session.commit()
-        print(f"Added {len(DEMO)} demo sessions for exam {exam_code}.")
+        print(f"Added {len(DEMO)} demo sessions for exam {exam.code}.")
 
 
 if __name__ == "__main__":

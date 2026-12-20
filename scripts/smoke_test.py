@@ -155,6 +155,14 @@ def run(base: str, exam_code: str, email: str, password: str) -> None:
         check("snapshot is stored", resp.status_code == 201, resp.text[:200])
         blocked = requests.get(f"{base}/admin/snapshots/{event_id}", timeout=TIMEOUT)
         check("snapshot is private", blocked.status_code == 401, blocked.status_code)
+        resp = requests.get(f"{api}/paper", headers=auth, timeout=TIMEOUT)
+        paper = resp.json() if resp.ok else {}
+        check("questions load", bool(paper.get("questions")), resp.text[:200])
+        check("answer key stays on the server", '"correct' not in resp.text)
+        first = paper["questions"][0]
+        resp = requests.put(f"{api}/answers/{first['id']}", headers=auth, timeout=TIMEOUT,
+                            json={"option": first["options"][0]["id"]})
+        check("answer is saved", resp.ok, resp.text[:200])
         resp = requests.post(f"{api}/finish", headers=auth, json={}, timeout=TIMEOUT)
         check("exam can be submitted", resp.ok, resp.text[:200])
 
@@ -164,6 +172,9 @@ def run(base: str, exam_code: str, email: str, password: str) -> None:
                   image.status_code)
             report = admin.get(f"{base}/admin/sessions/{session_id}/report.pdf", timeout=TIMEOUT)
             check("PDF report downloads", report.content[:5] == b"%PDF-", report.status_code)
+            detail = admin.get(f"{base}/admin/api/sessions/{session_id}", timeout=TIMEOUT).json()
+            check("answers are marked", detail["session"]["result"].get("graded") is True,
+                  detail["session"].get("result"))
     finally:
         if ws:
             ws.close()

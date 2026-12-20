@@ -169,7 +169,7 @@ function renderGallery() {
 function renderContext({ session: s, answers, client_info: info, calibration }) {
   const entries = Object.entries(answers || {});
   setText($("#answers-note"), entries.length
-    ? "As submitted. IntelliProctor doesn’t mark answers."
+    ? "As submitted."
     : s.status === "live" ? "They arrive when the candidate submits." : "No answers were submitted.");
   $("#answers").replaceChildren(...entries.map(([question, answer]) => h("li", {},
     h("span", { class: "muted mono" }, question.replace(/^q/, "")),

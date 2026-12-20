@@ -688,6 +688,38 @@
   border-radius: var(--radius-s);
 }
 
+.question__marks {
+  margin-top: var(--space-2);
+  font-size: var(--step--1);
+}
+
+/* Unchoosing matters when a wrong answer costs marks; quiet, like a pencil eraser. */
+.question__clear {
+  margin-top: var(--space-3);
+  padding: var(--space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+
+.question__clear:hover {
+  color: var(--text);
+}
+
+.save-state {
+  min-height: 1.5em;
+  color: var(--text-muted);
+}
+
+.save-state[data-state="offline"] {
+  color: var(--text);
+  font-weight: 600;
+}
+
 .question__nav {
   display: flex;
   gap: var(--space-3);

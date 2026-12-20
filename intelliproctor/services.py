@@ -11,6 +11,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 
+from .exams import grade_session, result_summary
 from .extensions import db, socketio
 from .models import VERDICTS, Event, ExamSession, iso, utcnow
 from .rules import load_rules
@@ -21,6 +22,8 @@ log = logging.getLogger(__name__)
 
 TOKEN_SALT = "intelliproctor.candidate-session"  # noqa: S105 (namespace, not a secret)
 TOKEN_MAX_AGE = 12 * 3600
+# Answers still count this long after the deadline (a slow network, a last click).
+ANSWER_GRACE = timedelta(seconds=120)
 JPEG_MAGIC = b"\xff\xd8\xff"
 MAX_SNAPSHOT_SIDE = 1280
 
@@ -73,6 +76,7 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "verdict": result.verdict,
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,
+        "result": result_summary(session),
         "event_count": len(session.events),
         "severity_counts": {
             level: sum(1 for e in session.events if e.severity == level)
@@ -121,6 +125,19 @@ def notify_admins(session: ExamSession, event: Event | None = None,
 
 # --------------------------------------------------------------------------- lifecycle
 
+def session_deadline(session: ExamSession) -> datetime | None:
+    if session.started_at is None:
+        return None
+    return session.started_at + timedelta(minutes=session.duration_min)
+
+
+def answers_open(session: ExamSession, at: datetime | None = None) -> bool:
+    """Can the candidate still change answers? Until the deadline, plus a short grace."""
+    deadline = session_deadline(session)
+    return (session.status == "live" and deadline is not None
+            and (at or utcnow()) <= deadline + ANSWER_GRACE)
+
+
 def close_open_events(session: ExamSession, at: datetime) -> None:
     for event in session.events:
         if event.ongoing:
@@ -134,6 +151,7 @@ def end_session(session: ExamSession, status: str, at: datetime | None = None) -
     close_open_events(session, at)
     session.status = status
     session.ended_at = session.ended_at or at
+    grade_session(session)
     return score_session(session)
 
 

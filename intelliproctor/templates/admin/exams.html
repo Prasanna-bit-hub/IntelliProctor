@@ -1,0 +1,94 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'exams' %}
+{% block title %}Exams – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-exams.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/exams.js') }}"></script>
+{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div>
+    <h1>Exams</h1>
+    <p class="page-head__sub" id="summary">Loading exams…</p>
+  </div>
+  <div class="toolbar">
+    <button class="button button--small" type="button" id="new-exam">New exam</button>
+  </div>
+</div>
+
+<div class="table-shell">
+  <table class="sessions exams" id="exams-table" aria-describedby="summary">
+    <caption class="visually-hidden">Exams, open ones first</caption>
+    <thead>
+      <tr>
+        <th scope="col">Exam</th>
+        <th scope="col">Check-in</th>
+        <th scope="col" class="num">Questions</th>
+        <th scope="col" class="num">Marks</th>
+        <th scope="col" class="num">Time</th>
+        <th scope="col" class="num">Pass mark</th>
+        <th scope="col" class="num">Candidates</th>
+        <th scope="col"><span class="visually-hidden">Candidate link</span></th>
+      </tr>
+    </thead>
+    <tbody id="rows">
+      {% for _ in range(3) %}
+      <tr class="row--skeleton" aria-hidden="true">
+        <td><span class="skeleton sk-name"></span><span class="skeleton sk-id"></span></td>
+        <td><span class="skeleton sk-short"></span></td>
+        <td class="num"><span class="skeleton sk-short"></span></td>
+        <td class="num"><span class="skeleton sk-short"></span></td>
+        <td class="num"><span class="skeleton sk-short"></span></td>
+        <td class="num"><span class="skeleton sk-short"></span></td>
+        <td class="num"><span class="skeleton sk-short"></span></td>
+        <td></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <div class="state" id="state-empty" hidden>
+    <h2>No exams yet</h2>
+    <p class="muted">Create an exam, add its questions, then open it for check-in and share its link.</p>
+  </div>
+
+  <div class="state" id="state-error" role="alert" hidden>
+    <h2>Exams didn’t load</h2>
+    <p class="muted" id="error-detail">The server didn’t respond.</p>
+    <button class="button button--small" type="button" id="retry">Try again</button>
+  </div>
+</div>
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+<dialog class="dialog" id="new-dialog" aria-labelledby="new-title">
+  <form id="new-form" novalidate>
+    <h2 id="new-title">New exam</h2>
+    <p>It starts closed. Add its questions, then open it for check-in.</p>
+    <div class="form-stack">
+      <div class="field">
+        <label for="new-name">Name</label>
+        <input class="input" id="new-name" name="name" maxlength="120" autocomplete="off" required>
+        <p class="field-error" id="new-name-error"></p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="new-code">Exam code</label>
+          <input class="input mono" id="new-code" name="code" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="new-code-hint" required>
+          <p class="hint" id="new-code-hint">Candidates type this, e.g. MATH-101</p>
+          <p class="field-error" id="new-code-error"></p>
+        </div>
+        <div class="field">
+          <label for="new-duration">Time limit</label>
+          <div class="unit"><input class="input mono" id="new-duration" name="duration_min" type="number" inputmode="numeric" min="1" max="600" value="20" required><span>min</span></div>
+          <p class="field-error" id="new-duration_min-error"></p>
+        </div>
+      </div>
+    </div>
+    <p class="field-error" id="new-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="new-cancel">Cancel</button>
+      <button class="button" type="submit">Create exam</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

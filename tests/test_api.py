@@ -41,7 +41,8 @@ def test_create_session_returns_token_and_exam(client, app):
     })
     assert resp.status_code == 201
     data = resp.get_json()
-    assert data["exam"] == {"code": "DEMO-101", "name": "Sample Exam", "duration_min": 20}
+    assert data["exam"] == {"code": "DEMO-101", "name": "Sample Exam", "duration_min": 20,
+                            "question_count": 5}
     assert data["token"]
     with app.app_context():
         session = db.session.get(ExamSession, data["session_id"])
@@ -247,14 +248,18 @@ def test_finish_closes_open_events_and_locks_the_session(client, app, candidate)
     session_id, headers = candidate
     body = event_body("no_face", duration_ms=3000, ongoing=True)
     client.post(events_url(session_id), headers=headers, json=body)
+    first = client.get(f"/api/sessions/{session_id}/paper", headers=headers).get_json()
+    question = first["questions"][0]
+    answer = {question["id"]: question["options"][0]["id"]}
     resp = client.post(f"/api/sessions/{session_id}/finish", headers=headers,
-                       json={"answers": {"q1": "b"}})
+                       json={"answers": answer})
     assert resp.get_json() == {"status": "completed"}  # no score shown to the candidate
 
     with app.app_context():
         session = db.session.get(ExamSession, session_id)
         assert session.status == "completed" and session.ended_at
-        assert session.answers == {"q1": "b"}
+        assert session.answers == answer
+        assert session.graded_at is not None and session.marks_total == 5
         event = db.session.get(Event, body["id"])
         assert event.ongoing is False and event.duration_ms >= 3000
         assert session.integrity_score == compute_score(session.events).score

@@ -1,0 +1,299 @@
+/* Exams: the list, the editor (questions + settings) and their dialogs.
+ * Same control-room density as the sessions pages: rules between items, no cards. */
+
+/* ------------------------------------------------------------------ list */
+
+.exams .status__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+/* The row link covers the row; the copy button has to sit above it. */
+.cell-action {
+  position: relative;
+  z-index: 2;
+  width: 1%;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* ------------------------------------------------------------------ forms */
+
+.form-stack {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.field-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: var(--space-4);
+}
+
+.unit {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.unit .input {
+  width: 7rem;
+}
+
+.unit span {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.input--narrow {
+  width: 7rem;
+}
+
+.dialog--wide {
+  width: min(40rem, 100% - 2rem);
+}
+
+.page-error {
+  margin-bottom: var(--space-4);
+}
+
+.lock-note {
+  margin-bottom: var(--space-5);
+  max-width: 70ch;
+  font-size: var(--step--1);
+}
+
+/* ------------------------------------------------------------------ questions */
+
+.qlist {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--line);
+}
+
+.q {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.q__head {
+  display: grid;
+  grid-template-columns: 2.25rem minmax(0, 1fr) auto;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.q__n {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.q__text {
+  max-width: 72ch;
+  font-weight: 500;
+  white-space: pre-line;
+}
+
+.q__marks {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  white-space: nowrap;
+}
+
+.q__options {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 0 calc(2.25rem + var(--space-3));
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+
+.q__opt {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.q__opt[data-correct] {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.q__letter {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.35rem;
+  height: 1.35rem;
+  border: 1px solid var(--line-strong);
+  border-radius: 50%;
+  font-size: var(--step--2);
+  font-weight: 500;
+}
+
+.q__opt[data-correct] .q__letter {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
+}
+
+.q__correct {
+  color: var(--accent);
+  font-size: var(--step--2);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.q__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: calc(2.25rem + var(--space-3));
+}
+
+/* ------------------------------------------------------------------ question dialog */
+
+.q-edit-options {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.q-edit-options legend {
+  padding: 0;
+  font-weight: 600;
+  font-size: var(--step--1);
+}
+
+.q-edit-options .hint {
+  margin: var(--space-1) 0 var(--space-3);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.q-edit-options ol {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.q-edit-opt {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.q-edit-opt__pick {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding-right: var(--space-1);
+  cursor: pointer;
+}
+
+.q-edit-opt__pick input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.q-edit-opt__pick .mono {
+  width: 1ch;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.q-edit-opt .input {
+  min-height: 40px;
+}
+
+/* ------------------------------------------------------------------ settings */
+
+.settings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-5) var(--space-7);
+  max-width: 76rem;
+}
+
+.settings fieldset {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.settings legend {
+  margin-bottom: var(--space-1);
+  padding: 0;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.settings .checkbox {
+  font-size: var(--step--1);
+}
+
+.settings .hint {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.settings__actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+input[readonly].input {
+  background: var(--surface-2);
+  color: var(--text-muted);
+}
+
+@media (max-width: 1080px) {
+  .settings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 720px) {
+  .settings {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .q__head {
+    grid-template-columns: 1.75rem minmax(0, 1fr);
+  }
+
+  .q__marks {
+    grid-column: 2;
+  }
+
+  .q__options,
+  .q__actions {
+    margin-left: calc(1.75rem + var(--space-3));
+  }
+
+  .exams th:nth-child(n + 4):nth-child(-n + 6),
+  .exams td:nth-child(n + 4):nth-child(-n + 6) {
+    display: none;
+  }
+}

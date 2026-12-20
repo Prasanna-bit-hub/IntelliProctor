@@ -97,6 +97,19 @@ export class CandidateApi {
     return request("POST", this.#url("/heartbeat"), { token: this.token });
   }
 
+  /** This candidate's questions (no answer key) and the answers saved so far. */
+  paper() {
+    return request("GET", this.#url("/paper"), { token: this.token });
+  }
+
+  /** Autosave one answer; `option` is an option id, or null to clear it. */
+  saveAnswer(questionId, option) {
+    return request("PUT", this.#url(`/answers/${encodeURIComponent(questionId)}`), {
+      token: this.token,
+      json: { option },
+    });
+  }
+
   finish(answers) {
     return request("POST", this.#url("/finish"), { token: this.token, json: { answers } });
   }

@@ -6,6 +6,10 @@ import importlib.util
 from pathlib import Path
 
 from flask import Blueprint, abort, current_app, render_template, send_file
+from sqlalchemy import select
+
+from .extensions import db
+from .models import Exam
 
 bp = Blueprint("dev", __name__, url_prefix="/dev")
 SAMPLES = {"zidane.jpg", "bus.jpg"}
@@ -29,7 +33,9 @@ def exam():
     """The real candidate page with a simulated camera, microphone and fullscreen."""
     return render_template(
         "candidate/index.html",
-        exam_code=next(iter(current_app.config["EXAMS"]), ""),
+        exam_code=db.session.scalar(
+            select(Exam.code).where(Exam.active.is_(True)).order_by(Exam.code)
+        ) or "",
         retention_days=current_app.config["RETENTION_DAYS"],
         fake_camera=True,
     )

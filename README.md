@@ -81,9 +81,11 @@ Open `.env` and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then start the server:
 ```
 
 - Candidate: <http://127.0.0.1:5000>, exam code `DEMO-101`
-- Admin: <http://127.0.0.1:5000/admin>
+- Admin: <http://127.0.0.1:5000/admin>. Write and open exams under **Exams**.
 
 Locally it uses SQLite in `instance/` and saves snapshots in `uploads/`. Both are ignored by git.
+
+The database is brought up to date every time the server starts, so there is no separate migration step, locally or on Render. A version 2 database is recognised and upgraded in place, keeping its sessions. After changing `models.py`, write a migration with `.\venv\Scripts\python.exe -m flask --app app db-revision "what changed"` and read it before committing. Migrations only ever add tables and columns, so the previous version keeps working while a deploy switches over.
 
 Useful commands:
 
@@ -111,7 +113,7 @@ All settings come from environment variables, or from `.env` during development.
 | `SUPABASE_SECRET_KEY` | yes | Server-side key, starts with `sb_secret_`. |
 | `SUPABASE_BUCKET` | no | Default `snapshots`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The admin account. Created, or its password updated, at every start. |
-| `EXAM_CODES` | yes | `CODE=Name:minutes`, separated by commas. For example `CS-101=Algorithms:45,DEMO-101=Sample Exam:20`. |
+| `EXAM_CODES` | no | Read once, on the first start with an empty database: `CODE=Name:minutes`, separated by commas. `DEMO-101` gets the five sample questions and opens; other codes start closed and empty. After that, exams are managed on the admin **Exams** page. |
 | `RETENTION_DAYS` | no | Snapshots older than this are deleted. Default 30. |
 | `APP_ORIGIN` | custom domain only | The site's public address. On Render it is filled in for you. |
 | `CLIENT_IP_HEADER` | behind Cloudflare | Header with the visitor's real address, used for rate limits. `render.yaml` sets it. |
@@ -137,7 +139,7 @@ Push the repository. The workflow in `.github/workflows/ci.yml` checks it twice:
 ### 3. Create the Render service
 
 1. At [dashboard.render.com](https://dashboard.render.com), choose **New > Blueprint**, connect the repository and pick the branch. Render reads [`render.yaml`](render.yaml).
-2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and `EXAM_CODES`.
+2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and, optionally, `EXAM_CODES`.
 3. Choose **Deploy Blueprint**. The first build takes a few minutes.
 
 ### 4. Check it
@@ -171,7 +173,7 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often.
 - **Developer tools are only guessed at**, from the window size.
 - **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
-- **Answers are saved on submit.** If an admin ends a session early, unsubmitted answers are lost. The five questions are samples; this isn't an exam-writing tool.
+- **Multiple choice only.** Each question has 2 to 6 options and exactly one right answer. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
 - **Phones are limited.** Some phone browsers don't allow fullscreen for web pages, and phones look for people and objects half as often.
 - **One server process.** Live updates and rate limits are kept in memory, so it can't be scaled to several workers without adding a message queue.
 - **PDF names.** The report's fonts cover Latin scripts. For other names it says so and prints the candidate ID.

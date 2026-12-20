@@ -1,0 +1,189 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'exams' %}
+{% block title %}{{ exam.name }} – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-exams.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/exam.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="exam-edit" id="exam-edit" data-exam-id="{{ exam.id }}" aria-busy="true">
+  <a class="back" href="{{ url_for('exam_admin.exams_page') }}">All exams</a>
+  <div class="page-head">
+    <div>
+      <h1 id="exam-title">{{ exam.name }}</h1>
+      <p class="facts">
+        <span class="mono" id="fact-code">{{ exam.code }}</span>
+        <span id="fact-checkin"></span>
+        <span id="fact-questions"></span>
+        <span id="fact-sessions"></span>
+      </p>
+    </div>
+    <div class="toolbar">
+      <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
+      <button class="button button--quiet button--small" type="button" id="duplicate">Duplicate</button>
+      <button class="button button--quiet button--small" type="button" id="delete-exam" hidden>Delete exam</button>
+      <button class="button button--small" type="button" id="toggle-active" disabled>Open for check-in</button>
+    </div>
+  </div>
+
+  <p class="alert lock-note" id="lock-note" hidden></p>
+  <p class="field-error page-error" id="page-error" role="alert"></p>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <section class="band" aria-labelledby="questions-h">
+    <div class="band__head">
+      <div>
+        <h2 id="questions-h">Questions</h2>
+        <p id="questions-sum">Loading…</p>
+      </div>
+      <button class="button button--small" type="button" id="add-question" hidden>Add question</button>
+    </div>
+    <ol class="qlist" id="qlist"></ol>
+    <div class="state state--boxed" id="q-empty" hidden>
+      <h3>No questions yet</h3>
+      <p class="muted">Add at least one question to open this exam for check-in. Each question has 2 to 6 options and exactly one correct answer.</p>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="settings-h">
+    <div class="band__head">
+      <div>
+        <h2 id="settings-h">Settings</h2>
+        <p>Candidates keep the settings they checked in with, so a change only affects later check-ins.</p>
+      </div>
+    </div>
+    <form class="settings" id="settings-form" novalidate>
+      <fieldset>
+        <legend>Exam</legend>
+        <div class="field">
+          <label for="s-name">Name</label>
+          <input class="input" id="s-name" name="name" maxlength="120" autocomplete="off" required>
+          <p class="field-error" id="s-name-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-code">Exam code</label>
+          <input class="input mono" id="s-code" name="code" maxlength="32" autocomplete="off" spellcheck="false" required>
+          <p class="field-error" id="s-code-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-duration_min">Time limit</label>
+          <div class="unit"><input class="input mono" id="s-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="600" required><span>min</span></div>
+          <p class="field-error" id="s-duration_min-error"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Passing and eligibility</legend>
+        <div class="field">
+          <label for="s-pass_percent">Pass mark</label>
+          <div class="unit"><input class="input mono" id="s-pass_percent" name="pass_percent" type="number" inputmode="numeric" min="0" max="100" required><span>%</span></div>
+          <p class="field-error" id="s-pass_percent-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-eligibility_min_integrity">Integrity needed for the next round</label>
+          <div class="unit"><input class="input mono" id="s-eligibility_min_integrity" name="eligibility_min_integrity" type="number" inputmode="numeric" min="0" max="100" required><span>of 100</span></div>
+          <p class="field-error" id="s-eligibility_min_integrity-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-auto_end_below">End the exam when integrity falls below</label>
+          <div class="unit"><input class="input mono" id="s-auto_end_below" name="auto_end_below" type="number" inputmode="numeric" min="0" max="59" aria-describedby="s-auto_end_below-hint" required><span>of 100</span></div>
+          <p class="hint" id="s-auto_end_below-hint">0 to 59. Candidates are warned at 70 and 60 first. 0 never ends an exam.</p>
+          <p class="field-error" id="s-auto_end_below-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-max_resumes">Emergency resumes per candidate</label>
+          <input class="input mono input--narrow" id="s-max_resumes" name="max_resumes" type="number" inputmode="numeric" min="0" max="5" required>
+          <p class="field-error" id="s-max_resumes-error"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="checkbox"><input type="checkbox" name="shuffle_questions" id="s-shuffle_questions"><span>Shuffle the question order for each candidate</span></label>
+        <label class="checkbox"><input type="checkbox" name="shuffle_options" id="s-shuffle_options"><span>Shuffle the options of each question</span></label>
+        <label class="checkbox"><input type="checkbox" name="show_result_to_candidate" id="s-show_result_to_candidate"><span>Show candidates their marks when they submit</span></label>
+        <p class="hint">A candidate’s order stays the same if they reload the page.</p>
+      </fieldset>
+
+      <div class="settings__actions">
+        <button class="button" type="submit" id="settings-save">Save settings</button>
+        <p class="muted" id="settings-status" role="status"></p>
+      </div>
+    </form>
+  </section>
+</article>
+
+<dialog class="dialog dialog--wide" id="q-dialog" aria-labelledby="q-title">
+  <form id="q-form" novalidate>
+    <h2 id="q-title">Add a question</h2>
+    <div class="form-stack">
+      <div class="field">
+        <label for="q-text">Question</label>
+        <textarea class="input" id="q-text" rows="3" maxlength="2000" required></textarea>
+        <p class="field-error" id="q-text-error"></p>
+      </div>
+      <fieldset class="q-edit-options" aria-describedby="q-options-hint">
+        <legend>Options</legend>
+        <p class="hint" id="q-options-hint">Select the one correct answer. 2 to 6 options.</p>
+        <ol id="q-options"></ol>
+        <button class="button button--quiet button--small" type="button" id="q-add-option">Add option</button>
+        <p class="field-error" id="q-options-error"></p>
+        <p class="field-error" id="q-correct-error"></p>
+      </fieldset>
+      <div class="field-row">
+        <div class="field">
+          <label for="q-marks">Marks</label>
+          <input class="input mono" id="q-marks" type="number" inputmode="decimal" min="0.01" max="100" step="0.01" required>
+          <p class="field-error" id="q-marks-error"></p>
+        </div>
+        <div class="field">
+          <label for="q-negative">Taken off for a wrong answer</label>
+          <input class="input mono" id="q-negative" type="number" inputmode="decimal" min="0" max="100" step="0.01" aria-describedby="q-negative-hint">
+          <p class="hint" id="q-negative-hint">0 for no negative marking. A blank answer always scores 0.</p>
+          <p class="field-error" id="q-negative_marks-error"></p>
+        </div>
+      </div>
+    </div>
+    <p class="field-error" id="q-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="q-cancel">Cancel</button>
+      <button class="button" type="submit" id="q-save">Save question</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dup-dialog" aria-labelledby="dup-title">
+  <form id="dup-form" novalidate>
+    <h2 id="dup-title">Duplicate this exam</h2>
+    <p>The copy has the same questions and settings. It starts closed, and you can edit it freely.</p>
+    <div class="form-stack">
+      <div class="field">
+        <label for="dup-name">Name</label>
+        <input class="input" id="dup-name" maxlength="120" autocomplete="off" required>
+        <p class="field-error" id="dup-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="dup-code">Exam code</label>
+        <input class="input mono" id="dup-code" maxlength="32" autocomplete="off" spellcheck="false" required>
+        <p class="field-error" id="dup-code-error"></p>
+      </div>
+    </div>
+    <p class="field-error" id="dup-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="dup-cancel">Cancel</button>
+      <button class="button" type="submit">Duplicate</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <p class="field-error" id="confirm-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="confirm-no"></button>
+    <button class="button button--strong" type="button" id="confirm-yes"></button>
+  </div>
+</dialog>
+{% endblock %}

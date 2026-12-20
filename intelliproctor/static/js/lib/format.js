@@ -50,3 +50,14 @@ export function formatDay(iso) {
 
 export const VERDICT_LABEL = { CLEAN: "Clean", REVIEW: "Review", FLAGGED: "Flagged" };
 export const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low" };
+
+/** Marks without trailing zeros: 2 -> "2", 2.5 -> "2.5", 0.25 -> "0.25". */
+export function formatMarks(value) {
+  const n = Number(value) || 0;
+  return String(Math.round(n * 100) / 100);
+}
+
+/** "1 mark", "2.5 marks". */
+export function marksLabel(value) {
+  return `${formatMarks(value)} ${Number(value) === 1 ? "mark" : "marks"}`;
+}

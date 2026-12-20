@@ -169,3 +169,19 @@ def jpeg_bytes(width=64, height=48, color=(200, 120, 40), fmt="JPEG") -> bytes:
     buf = io.BytesIO()
     Image.new("RGB", (width, height), color).save(buf, fmt)
     return buf.getvalue()
+
+
+def get_paper(client, session_id, headers) -> dict:
+    resp = client.get(f"/api/sessions/{session_id}/paper", headers=headers)
+    assert resp.status_code == 200, resp.get_json()
+    return resp.get_json()
+
+
+def save_answer(client, session_id, headers, question_id, option):
+    return client.put(f"/api/sessions/{session_id}/answers/{question_id}", headers=headers,
+                      json={"option": option})
+
+
+def admin_json(admin_client, method, url, json=None):
+    return admin_client.open(url, method=method, json=json,
+                             headers={"X-CSRFToken": admin_client.csrf})

@@ -14,17 +14,27 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, jsonify, make_response, request
 
+from .exams import (
+    build_paper,
+    candidate_paper,
+    find_exam,
+    normalize_answers,
+    option_count,
+    policy_of,
+)
 from .extensions import client_ip, csrf, db, limiter
-from .models import Event, ExamSession, iso, utcnow
+from .models import Event, ExamSession, iso, new_uuid, utcnow
 from .rules import load_rules
 from .services import (
     SnapshotError,
+    answers_open,
     clean_snapshot,
     end_session,
     make_session_token,
     notify_admins,
     read_session_token,
     score_session,
+    session_deadline,
     store_snapshot,
 )
 from .storage import StorageError
@@ -129,16 +139,25 @@ def create_session():
     code = clean_text(data.get("exam_code"), "exam_code", 32).upper()
     if data.get("consent") is not True:
         fail(400, "consent_required", "Please confirm the monitoring notice to continue.")
-    exam = current_app.config["EXAMS"].get(code)
+    exam = find_exam(code)
     if exam is None:
-        fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.")
+        fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.",
+             field="exam_code")
+    if not exam.active or not exam.questions:
+        fail(409, "exam_closed", "This exam isn't open for check-in. Check the code with "
+             "whoever runs your exam.", field="exam_code")
 
+    session_id = new_uuid()
     session = ExamSession(
+        id=session_id,
         candidate_name=name,
         candidate_id=candidate_id,
-        exam_code=exam["code"],
-        exam_name=exam["name"],
-        duration_min=exam["duration_min"],
+        exam_id=exam.id,
+        exam_code=exam.code,
+        exam_name=exam.name,
+        duration_min=exam.duration_min,
+        paper=build_paper(exam, session_id),
+        policy=policy_of(exam),
         client_info=small_dict(data.get("client_info"), "client_info"),
     )
     db.session.add(session)
@@ -149,7 +168,8 @@ def create_session():
     return jsonify({
         "session_id": session.id,
         "token": make_session_token(session.id),
-        "exam": exam,
+        "exam": {"code": exam.code, "name": exam.name, "duration_min": exam.duration_min,
+                 "question_count": len(exam.questions)},
         "rules_version": load_rules()["version"],
     }), 201
 
@@ -171,10 +191,9 @@ def start_exam(session_id: str):
             session.client_info = {**(session.client_info or {}), "checks": checks}
     db.session.commit()
     notify_admins(session)
-    ends_at = session.started_at + timedelta(minutes=session.duration_min)
     return jsonify({
         "started_at": iso(session.started_at),
-        "ends_at": iso(ends_at),
+        "ends_at": iso(session_deadline(session)),
         "duration_min": session.duration_min,
         "server_now": iso(utcnow()),
     })
@@ -196,12 +215,58 @@ def finish(session_id: str):
         db.session.commit()
         return jsonify({"status": session.status})
     data = json_body()
-    answers = small_dict(data.get("answers"), "answers", 4000)
-    session.answers = answers
+    submitted = small_dict(data.get("answers"), "answers", 20000)
+    if answers_open(session):
+        # Saved answers stand; what the page sends at the end fills any gap the autosave
+        # missed (it was offline, or the page predates an upgrade).
+        session.answers = {**(session.answers or {}), **normalize_answers(session, submitted)}
     result = end_session(session, "completed")
     db.session.commit()
     notify_admins(session, result=result)
     return jsonify({"status": session.status})
+
+
+# --------------------------------------------------------------------------- questions
+
+@bp.get("/sessions/<session_id>/paper")
+@limiter.limit("30 per minute", key_func=_session_key)
+def paper(session_id: str):
+    """This candidate's questions, in their order, with the answers saved so far. Only
+    once the exam has started, so nobody reads the questions during the setup check."""
+    session = authed_session(session_id)
+    if session.started_at is None:
+        fail(409, "exam_not_started", "The questions open when the exam starts.")
+    if not session.paper:
+        fail(409, "no_paper", "This session has no questions.")
+    data = candidate_paper(session)
+    db.session.commit()
+    resp = jsonify(data)
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.put("/sessions/<session_id>/answers/<question_id>")
+@limiter.limit("240 per minute", key_func=_session_key)
+def save_answer(session_id: str, question_id: str):
+    """Autosave one answer: {"option": <option id> | null}."""
+    session = authed_session(session_id)
+    if session.started_at is None:
+        fail(409, "exam_not_started", "Answers are saved once the exam has started.")
+    count = option_count(session, question_id)
+    if count is None:
+        fail(404, "question_not_found")
+    option = json_body().get("option", "missing")
+    if option is not None and (isinstance(option, bool) or not isinstance(option, int)
+                               or not 0 <= option < count):
+        fail(400, "invalid_field", "option must be one of the question's options, or null.",
+             field="option")
+    if not answers_open(session):
+        fail(409, "time_up", "Time is up, so answers can't change any more.")
+    # Lock the row: two quick answers must not overwrite each other's update.
+    db.session.refresh(session, with_for_update=True)
+    session.answers = {**(session.answers or {}), question_id: option}
+    db.session.commit()
+    return jsonify({"saved": True, "question_id": question_id, "option": option})
 
 
 # --------------------------------------------------------------------------- events

@@ -73,7 +73,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted">No exams are configured. Set <code class="mono">EXAM_CODES</code> in the server’s environment, for example <code class="mono">MATH-101=Algebra midterm:45</code>.</p>
+    <p class="muted">No exam is open for check-in. <a class="link" href="{{ url_for('exam_admin.exams_page') }}">Open or create one on the Exams page.</a></p>
     {% endif %}
   </div>
 

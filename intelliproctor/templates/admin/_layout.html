@@ -14,9 +14,12 @@
   </a>
   <nav class="admin-nav" aria-label="Admin">
     <a href="{{ url_for('admin.sessions_page') }}" {% if active == 'sessions' %}aria-current="page"{% endif %}>Sessions</a>
+    <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Exams</a>
   </nav>
   <div class="admin-bar__end">
+    {% if active == 'sessions' %}
     <p class="conn" id="conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span id="conn-text">Connecting…</span></p>
+    {% endif %}
     <span class="admin-user" title="Signed in as {{ current_user.email }}">{{ current_user.email }}</span>
     <form method="post" action="{{ url_for('admin.logout') }}">
       {{ logout_form.csrf_token }}

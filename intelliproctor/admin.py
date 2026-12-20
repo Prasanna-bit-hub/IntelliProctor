@@ -29,7 +29,7 @@ from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
 from .extensions import db, limiter, login_manager, socketio
-from .models import VERDICTS, Admin, Event, ExamSession, iso, utcnow
+from .models import VERDICTS, Admin, Event, Exam, ExamSession, iso, utcnow
 from .report import build_report
 from .services import (
     cleanup_snapshots,
@@ -135,9 +135,12 @@ def index():
 @login_required
 def sessions_page():
     origin = current_app.config["APP_ORIGIN"] or request.host_url.rstrip("/")
+    open_exams = db.session.scalars(
+        select(Exam).where(Exam.active.is_(True)).order_by(Exam.code)
+    ).all()
     exam_links = [
-        {"name": exam["name"], "code": code, "url": f"{origin}/?code={code}"}
-        for code, exam in current_app.config["EXAMS"].items()
+        {"name": exam.name, "code": exam.code, "url": f"{origin}/?code={exam.code}"}
+        for exam in open_exams if exam.questions
     ]
     return render_template("admin/sessions.html", logout_form=LogoutForm(), exam_links=exam_links,
                            retention_days=current_app.config["RETENTION_DAYS"])

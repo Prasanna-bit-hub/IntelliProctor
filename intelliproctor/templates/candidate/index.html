@@ -232,9 +232,11 @@
 
     <div class="exam" id="exam-body">
       <div class="question">
-        <p class="muted" id="question-count">Question 1 of 5</p>
+        <p class="muted" id="question-count">Loading your questions…</p>
         <h2 class="question__text" id="question-text" tabindex="-1"></h2>
+        <p class="question__marks muted" id="question-marks" hidden></p>
         <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
+        <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
         <div class="question__nav">
           <button class="button button--quiet" type="button" id="question-prev">Previous</button>
           <button class="button" type="button" id="question-next">Next question</button>
@@ -249,6 +251,7 @@
           <h2>Answer sheet</h2>
           <ol class="sheet__rows" id="sheet"></ol>
           <p class="muted" id="sheet-summary"></p>
+          <p class="save-state" id="save-state" role="status" data-state="saved"></p>
         </div>
       </aside>
     </div>
