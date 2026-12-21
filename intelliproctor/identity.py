@@ -162,7 +162,10 @@ def roster_photo_for(session: ExamSession) -> RosterPhoto | None:
 def enroll(session: ExamSession, embeddings, at: datetime | None = None) -> Event | None:
     """Store the check-in reference from several frames, and compare it with the roster photo.
     Returns the "doesn't match roster photo" event when there is one."""
+    from .id_verification import before_enroll  # it builds on this module
+
     _in_setup(session)
+    before_enroll(session)
     now = at or utcnow()
     need = identity_settings()["enroll_frames"]
     if not isinstance(embeddings, list) or not need <= len(embeddings) <= max(need, 5):

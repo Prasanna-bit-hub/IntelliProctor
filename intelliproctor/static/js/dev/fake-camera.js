@@ -3,6 +3,9 @@
 // referenced by a page in production. Drive it from the console, for example:
 //   __cam.mode = "normal" | "away" | "gone" | "other";   __cam.tab(true)   // true = hide the tab
 // "other" is a different person in the seat, for the identity check.
+// For the ID check: "card" (an ID close up, with the seated person's photo on it), "together"
+// (the person holding that ID beside their face), and "card_other" / "together_other" (an ID
+// with someone else's photo).
 const img = new Image();
 img.src = "/dev/sample/zidane.jpg";
 const other = new Image();
@@ -11,6 +14,23 @@ const canvas = document.createElement("canvas");
 canvas.width = 960;
 canvas.height = 720;
 const g = canvas.getContext("2d");
+
+// Where the two faces are in zidane.jpg: the seated person, and the one beside them.
+const PORTRAITS = { own: [868, 40, 232, 300], other: [500, 210, 204, 270] };
+
+/** A made-up ID card at (x, y, w): a light card, a portrait, and some lines of "text". */
+function drawCard(x, y, w, portrait) {
+  const h = w / 1.585;
+  g.fillStyle = "#ecebe4";
+  g.fillRect(x, y, w, h);
+  g.fillStyle = "#3d5a99";
+  g.fillRect(x, y, w, h * 0.16);
+  const [sx, sy, sw, sh] = PORTRAITS[portrait];
+  const pw = w * 0.3;
+  g.drawImage(img, sx, sy, sw, sh, x + w * 0.06, y + h * 0.24, pw, pw * (sh / sw));
+  g.fillStyle = "#55565c";
+  for (let i = 0; i < 4; i += 1) g.fillRect(x + w * 0.42, y + h * (0.3 + i * 0.13), w * (0.48 - i * 0.06), h * 0.05);
+}
 
 const cam = { mode: "normal", stream: null };
 setInterval(() => {
@@ -22,8 +42,15 @@ setInterval(() => {
     if (other.complete) g.drawImage(other, 42, 395, 200, 150, 0, 0, 960, 720);
     return;
   }
+  if (cam.mode === "card" || cam.mode === "card_other") {
+    drawCard(196, 182, 568, cam.mode === "card" ? "own" : "other"); // fills the card guide
+    return;
+  }
   if (cam.mode === "away") g.setTransform(-1, 0, 0, 1, 960, 0); // mirrored: gaze flips sides
   g.drawImage(img, 700, 0, 520, 390, 0, 0, 960, 720);
+  if (cam.mode === "together" || cam.mode === "together_other") {
+    drawCard(40, 450, 300, cam.mode === "together" ? "own" : "other");
+  }
 }, 33);
 
 const audio = new AudioContext();

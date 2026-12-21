@@ -17,6 +17,7 @@
       <li data-step="details" aria-current="step"><span class="steps__n">1</span><span class="steps__label">Your details</span></li>
       <li data-step="check"><span class="steps__n">2</span><span class="steps__label">Setup check</span></li>
       <li data-step="identity"><span class="steps__n">3</span><span class="steps__label">Identity</span></li>
+      <li data-step="idcheck" hidden><span class="steps__n">4</span><span class="steps__label">ID check</span></li>
       <li data-step="calibrate"><span class="steps__n">4</span><span class="steps__label">Calibrate</span></li>
       <li data-step="exam"><span class="steps__n">5</span><span class="steps__label">Exam</span></li>
     </ol>
@@ -106,6 +107,12 @@
               your camera. Your check-in photo, a photo of your ID if you add one, and a
               reference of your face: a list of numbers, not a picture, kept only on the
               exam server.</dd>
+          </div>
+          <div>
+            <dt>Your ID</dt>
+            <dd>If your exam asks for it, we’ll photograph your ID to confirm it’s you. Admins
+              see it. It’s deleted {{ id_retention_days }} days after results are released.
+              We never read or keep the number on it.</dd>
           </div>
           <div>
             <dt>Never saved</dt>
@@ -286,15 +293,106 @@
         </div>
 
         <div class="identity-card" id="identity-card" hidden>
-          <h2>Add a photo of your ID</h2>
-          <p class="muted">Optional. Hold your college ID next to your face, photo side to the
-            camera, then take the photo. Your reviewers can compare it with you.</p>
-          <div class="identity-card__row">
-            <img class="identity-card__preview" id="identity-card-preview" alt="The ID photo you took" hidden>
-            <button class="button button--quiet" type="button" id="identity-card-take">Take ID photo</button>
+          <!-- Only on drives without the ID check, which asks for the ID properly. -->
+          <div class="identity-card__optional" id="identity-card-optional">
+            <h2>Add a photo of your ID</h2>
+            <p class="muted">Optional. Hold your college ID next to your face, photo side to the
+              camera, then take the photo. Your reviewers can compare it with you.</p>
+            <div class="identity-card__row">
+              <img class="identity-card__preview" id="identity-card-preview" alt="The ID photo you took" hidden>
+              <button class="button button--quiet" type="button" id="identity-card-take">Take ID photo</button>
+            </div>
+            <p class="identity-card__status" id="identity-card-status" role="status"></p>
           </div>
-          <p class="identity-card__status" id="identity-card-status" role="status"></p>
           <button class="button button--wide" type="button" id="identity-continue">Continue to calibration</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3b. ID document: chosen, photographed close up and beside the face, from the camera
+       only (there is no file upload). The server decides. -->
+  <section class="step step--check step--idcheck" id="step-idcheck" data-step="idcheck" aria-labelledby="idcheck-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="idcheck-viewfinder" data-guide="idle" data-stage="card">
+        <video id="idcheck-video" class="viewfinder__video" playsinline muted></video>
+        <div class="card-guide" id="idcheck-card-guide" aria-hidden="true"></div>
+        <svg class="viewfinder__guide together-guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="150" cy="138" rx="60" ry="82"></ellipse>
+          <rect x="242" y="150" width="100" height="63" rx="7"></rect>
+        </svg>
+        <figcaption class="viewfinder__caption viewfinder__caption--prompt" id="idcheck-caption">Hold your ID inside the frame</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="idcheck-title" tabindex="-1">Show your ID</h1>
+        <p class="lede lede--small">This confirms the person taking the exam is the person on
+          the ID. Reviewers see the photos, and they’re deleted after results are released.</p>
+
+        <div class="id-capture" id="idcheck-capture">
+          <fieldset class="id-docs">
+            <legend>Which ID do you have with you?</legend>
+            <div class="id-docs__list" id="idcheck-doc-main"></div>
+            <details class="id-docs__more" id="idcheck-doc-more" hidden>
+              <summary>No college ID with you?</summary>
+              <div class="id-docs__list" id="idcheck-doc-others"></div>
+            </details>
+          </fieldset>
+
+          <div class="aadhaar" id="idcheck-aadhaar" hidden>
+            <svg class="aadhaar__card" viewBox="0 0 320 196" role="img" aria-labelledby="aadhaar-svg-title">
+              <title id="aadhaar-svg-title">An Aadhaar card with the first 8 digits of the number covered</title>
+              <rect class="aadhaar__body" x="2" y="2" width="316" height="192" rx="14"></rect>
+              <rect class="aadhaar__photo" x="22" y="40" width="70" height="86" rx="6"></rect>
+              <rect class="aadhaar__line" x="108" y="46" width="150" height="10" rx="5"></rect>
+              <rect class="aadhaar__line" x="108" y="68" width="110" height="10" rx="5"></rect>
+              <rect class="aadhaar__line" x="108" y="90" width="130" height="10" rx="5"></rect>
+              <text class="aadhaar__number" x="160" y="166" text-anchor="middle">1234 5678 9012</text>
+              <rect class="aadhaar__mask" x="66" y="144" width="137" height="32" rx="6"></rect>
+              <text class="aadhaar__mask-label" x="134" y="165" text-anchor="middle">covered</text>
+            </svg>
+            <p>Cover the first 8 digits of your Aadhaar number with your finger or a slip of
+              paper, or show a masked Aadhaar downloaded from UIDAI’s myAadhaar site.</p>
+            <label class="checkbox">
+              <input type="checkbox" id="idcheck-masked">
+              <span>My Aadhaar number is masked</span>
+            </label>
+          </div>
+
+          <ol class="checklist" id="idcheck-steps">
+            <li class="check-item" data-check="card" data-state="pending">
+              <span class="check-item__mark" aria-hidden="true"></span>
+              <div class="check-item__body">
+                <p class="check-item__title">Your ID, close up <span class="visually-hidden" data-sr>waiting</span></p>
+                <p class="check-item__detail">Fill the frame with the card, photo side to the camera.</p>
+              </div>
+            </li>
+            <li class="check-item" data-check="together" data-state="pending">
+              <span class="check-item__mark" aria-hidden="true"></span>
+              <div class="check-item__body">
+                <p class="check-item__title">You holding your ID <span class="visually-hidden" data-sr>waiting</span></p>
+                <p class="check-item__detail">Hold it beside your face, both in view.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="id-shots" id="idcheck-shots" hidden>
+            <img class="id-shots__img" id="idcheck-card-preview" alt="The photo of your ID" hidden>
+            <img class="id-shots__img id-shots__img--mirror" id="idcheck-together-preview" alt="The photo of you holding your ID" hidden>
+          </div>
+
+          <div class="check__actions">
+            <p class="identity__status" id="idcheck-status" role="status"></p>
+            <button class="button button--wide" type="button" id="idcheck-take">Take photo of your ID</button>
+            <button class="button button--quiet" type="button" id="idcheck-unreadable" hidden>Send it for a person to check</button>
+          </div>
+        </div>
+
+        <div class="id-wait" id="idcheck-wait" hidden>
+          <span class="spinner id-wait__spinner" aria-hidden="true"></span>
+          <h2>Verifying your ID</h2>
+          <p>A person is checking your ID. This usually takes a few minutes. Keep this page
+            open: it carries on by itself.</p>
         </div>
       </div>
     </div>

@@ -9,6 +9,7 @@ import { createBrowserWatcher } from "./detectors/browser-events.js";
 import { createFaceDetector } from "./detectors/face.js";
 import { createVisionWorker } from "./detectors/vision.js";
 import { IdentitySchedule, alignmentPoints, goodForIdentity } from "./engine/face-id.js";
+import { alignmentPointsYunet } from "./engine/id-card.js";
 import { RuleEngine } from "./engine/rules-engine.js";
 import {
   TalkDetector,
@@ -65,11 +66,12 @@ export class Proctor {
   }
 
   /** Load all models. onProgress(part, fraction) with part in face | objects. The vision
-   * worker ("objects") runs YOLO and the identity check's face model. */
+   * worker ("objects") runs YOLO, the identity check's face model and the ID check's face
+   * finder (YuNet, 233 KB). */
   async load(onProgress = () => {}) {
     this.face?.close();
     this.objects?.close();
-    const objects = createVisionWorker(this.det, { yolo: true, faceId: true,
+    const objects = createVisionWorker(this.det, { yolo: true, faceId: true, faceDet: true,
                                                    onProgress: (f) => onProgress("objects", f) });
     const [face, backend] = await Promise.all([
       createFaceDetector({ onProgress: (f) => onProgress("face", f) }),
@@ -144,6 +146,16 @@ export class Proctor {
       return null;
     }
     return { bitmap, m };
+  }
+
+  /** Faces YuNet finds in a bitmap, for the ID check. The bitmap goes to the worker. */
+  async findFaces(bitmap, scoreThreshold) {
+    return this.objects.faces(bitmap, scoreThreshold);
+  }
+
+  /** The embedding of a face YuNet found (its five points). The bitmap goes to the worker. */
+  async embedFace(bitmap, face) {
+    return this.objects.embed(bitmap, alignmentPointsYunet(face));
   }
 
   /** The face embedding of a grabbed frame (128 numbers). The bitmap goes to the worker. */

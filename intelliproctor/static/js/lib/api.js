@@ -53,7 +53,8 @@ export class CandidateApi {
     });
     const api = new CandidateApi({ sessionId: data.session_id, token: data.token, exam: data.exam });
     // email is masked by the server (p•••••@gmail.com): the end screen shows it.
-    api.save({ candidateName, email: data.email, track: data.track, chooseTrack: data.choose_track });
+    api.save({ candidateName, email: data.email, track: data.track, chooseTrack: data.choose_track,
+               idCheck: Boolean(data.id_check) });
     return api;
   }
 
@@ -208,6 +209,27 @@ export class CandidateApi {
       token: this.token,
       json: { embedding, trigger, yaw, face_width: faceWidth },
     });
+  }
+
+  // ID document check. Photos come from the live camera only, one at a time; then the attempt.
+
+  /** { required, state: capture | waiting | done | rejected, documents, tries_left, message? } */
+  idCheckState() {
+    return request("GET", this.#url("/id-check"), { token: this.token });
+  }
+
+  /** kind: "card" (close up) or "together" (beside the face). */
+  idCheckPhoto(kind, blob) {
+    return request("POST", this.#url(`/id-check/photo/${kind}`), {
+      token: this.token,
+      body: blob,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+  }
+
+  /** { document, masked_confirmed?, card_embedding | unreadable, together_embedding } */
+  idCheckSubmit(attempt) {
+    return request("POST", this.#url("/id-check"), { token: this.token, json: attempt });
   }
 
   uploadSnapshot(eventId, blob) {

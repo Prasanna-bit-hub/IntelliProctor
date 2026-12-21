@@ -13,6 +13,7 @@ def index():
         "candidate/index.html",
         exam_code=code,
         retention_days=current_app.config["RETENTION_DAYS"],
+        id_retention_days=current_app.config["ID_RETENTION_DAYS"],
     )
 
 

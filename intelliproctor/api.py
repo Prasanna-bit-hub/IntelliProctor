@@ -226,7 +226,7 @@ def create_session():
     tracks = offered_tracks(exam)
     key = candidate_key(candidate_id)
     if id_verification.blocked(exam.id, key):
-        fail(403, "id_blocked", "You can't check in to this exam again. Contact the drive's "
+        fail(403, "id_blocked", "You can’t check in to this exam again. Contact the drive’s "
              "organisers if you think this is a mistake.", field="candidate_id")
     entry = listed(exam, key)
     assigned = _listed_track(exam, entry) if exam.selection_mode == "assigned" else None
@@ -275,6 +275,7 @@ def create_session():
         "track": {"id": session.track_id, "name": session.track_name} if session.track_id
         else None,
         "choose_track": session.paper is None,
+        "id_check": id_verification.required(session),
         "email": mask_email(session.email),
         "rules_version": load_rules()["version"],
     }), 201

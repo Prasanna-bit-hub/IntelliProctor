@@ -27,8 +27,9 @@ function faceCrop(box, width, height) {
   return [x, y, side, side];
 }
 
-/** Runs until the candidate continues. onDone({ enrolled }) when they do. */
-export function initIdentity({ proctor, rules, api, onDone }) {
+/** Runs until the candidate continues. onDone({ enrolled }) when they do. With idCheck the
+ * ID check step follows, so the optional ID photo isn't offered here. */
+export function initIdentity({ proctor, rules, api, onDone, idCheck = false }) {
   const settings = rules.identity;
   const live = settings.liveness;
   const viewfinder = $("#identity-viewfinder");
@@ -182,6 +183,8 @@ export function initIdentity({ proctor, rules, api, onDone }) {
     setText(status, livenessPassed ? "Done. Your check-in photo is saved."
       : "Your check-in photo is saved. Your reviewers will compare it with you by hand.");
     retry.hidden = anyway.hidden = true;
+    $("#identity-card-optional").hidden = idCheck;
+    setText($("#identity-continue"), idCheck ? "Continue to the ID check" : "Continue to calibration");
     $("#identity-card").hidden = false;
     $("#identity-continue").focus();
   }

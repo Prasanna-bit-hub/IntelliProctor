@@ -40,6 +40,7 @@ TITLES = {
     "id_rejected": "ID rejected",
     "id_retake_requested": "ID photos asked for again",
     "id_photo_deleted": "ID photos deleted",
+    "id_recheck": "ID to be checked again",
 }
 
 ID_DOCUMENT_WORDS = {"college_id": "a college ID card", "aadhaar": "a masked Aadhaar",
@@ -51,7 +52,8 @@ ID_WHY_WORDS = {"weak": "a weak match", "no_match": "no match after every try",
                 "unreadable": "no readable face on the ID",
                 "together": "the face beside the ID didn't match",
                 "roster": "the check-in face doesn't match the roster photo",
-                "roster_vouches": "no ID match, but the roster photo matched"}
+                "roster_vouches": "no ID match, but the roster photo matched",
+                "no_checkin_face": "no face was checked in to compare the ID with"}
 
 VERDICT_WORDS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
 
@@ -143,6 +145,9 @@ def describe(entry: SessionLog) -> str:
                 return ("The candidate was asked to retake the Aadhaar photo with the number "
                         "covered.")
             return "The candidate was asked to take their ID photos again."
+        case "id_recheck":
+            return ("The candidate checked their face in again, so their ID has to be checked "
+                    "again against the new face.")
         case "id_photo_deleted":
             return "The Aadhaar number could be read, so the ID photos were deleted at once."
     return ""

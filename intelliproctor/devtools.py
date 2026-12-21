@@ -37,6 +37,7 @@ def exam():
             select(Exam.code).where(Exam.active.is_(True)).order_by(Exam.code)
         ) or "",
         retention_days=current_app.config["RETENTION_DAYS"],
+        id_retention_days=current_app.config["ID_RETENTION_DAYS"],
         fake_camera=True,
     )
 

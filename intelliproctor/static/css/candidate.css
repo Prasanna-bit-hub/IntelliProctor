@@ -628,6 +628,11 @@
   font-size: var(--step-1);
 }
 
+.identity-card__optional {
+  display: grid;
+  gap: var(--space-3);
+}
+
 .identity-card__row {
   display: flex;
   flex-wrap: wrap;
@@ -650,6 +655,170 @@
 
 .identity-card__status:empty {
   display: none;
+}
+
+/* ------------------------------------------------------------------ 3b. ID check */
+
+/* The card guide sits over exactly the part of the frame that is cropped (placed by
+ * idcheck.js); everything outside it is dimmed. */
+.card-guide {
+  position: absolute;
+  border: 2.5px dashed rgb(255 255 255 / 0.9);
+  border-radius: 10px;
+  box-shadow: 0 0 0 100vmax rgb(16 17 20 / 0.42);
+  pointer-events: none;
+  transition: border-color 240ms var(--ease-out);
+}
+
+.viewfinder[data-guide="ok"] .card-guide {
+  border-style: solid;
+  border-color: #93a3ff;
+}
+
+.together-guide ellipse,
+.together-guide rect {
+  fill: none;
+  stroke: rgb(255 255 255 / 0.85);
+  stroke-width: 2.5;
+  stroke-dasharray: 7 7;
+}
+
+.viewfinder[data-stage="card"] .together-guide,
+.viewfinder:not([data-stage="card"]) .card-guide,
+.viewfinder[data-stage="wait"] .together-guide {
+  display: none;
+}
+
+.id-capture {
+  display: grid;
+  gap: var(--space-5);
+  margin-top: var(--space-5);
+}
+
+.id-docs {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.id-docs legend {
+  margin-bottom: var(--space-3);
+  font-weight: 600;
+}
+
+.id-docs__list {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.id-doc {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  cursor: pointer;
+}
+
+.id-doc:has(input:checked) {
+  border-color: var(--accent);
+  background: var(--accent-soft, transparent);
+}
+
+.id-doc input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.id-docs__more {
+  margin-top: var(--space-3);
+}
+
+.id-docs__more summary {
+  width: fit-content;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.id-docs__more[open] summary {
+  margin-bottom: var(--space-3);
+}
+
+.aadhaar {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+}
+
+.aadhaar__card {
+  width: min(100%, 15rem);
+}
+
+.aadhaar__body {
+  fill: var(--surface);
+  stroke: var(--line);
+  stroke-width: 2;
+}
+
+.aadhaar__photo,
+.aadhaar__line {
+  fill: var(--line);
+}
+
+.aadhaar__number {
+  fill: var(--text);
+  font: 600 22px var(--font-mono, monospace);
+  letter-spacing: 0.06em;
+}
+
+.aadhaar__mask {
+  fill: var(--text);
+}
+
+.aadhaar__mask-label {
+  fill: var(--surface);
+  font: 600 13px var(--font-sans, sans-serif);
+}
+
+.id-shots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.id-shots__img {
+  width: 9rem;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background: var(--line);
+}
+
+.id-shots__img--mirror {
+  transform: scaleX(-1); /* the way it looked in the viewfinder */
+}
+
+.id-wait {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-top: var(--space-6);
+}
+
+.id-wait h2 {
+  font-size: var(--step-2);
+}
+
+.id-wait__spinner {
+  width: 1.75rem;
+  height: 1.75rem;
 }
 
 /* ------------------------------------------------------------------ 4. calibration */

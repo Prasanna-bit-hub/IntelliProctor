@@ -63,11 +63,12 @@ TO_REVIEW = ("review", "allowed")
 # Why a person has to look, in the reviewer's words.
 WHY_TEXT = {
     "weak": "The face on the ID is only a weak match.",
-    "no_match": "The face on the ID didn't match, after every try.",
+    "no_match": "The face on the ID didn’t match, after every try.",
     "unreadable": "No face could be read on the ID.",
-    "together": "The face beside the ID didn't match the check-in face.",
-    "roster": "The check-in face doesn't match the roster photo.",
-    "roster_vouches": "The face on the ID didn't match, but the roster photo did.",
+    "together": "The face beside the ID didn’t match the check-in face.",
+    "roster": "The check-in face doesn’t match the roster photo.",
+    "roster_vouches": "The face on the ID didn’t match, but the roster photo did.",
+    "no_checkin_face": "No face was checked in, so the ID couldn’t be compared.",
 }
 REASON_MAX = 500
 
@@ -141,7 +142,7 @@ def _verification(session: ExamSession) -> IdVerification:
 
 def _in_check_in(session: ExamSession) -> None:
     if not required(session):
-        raise IdCheckError("This exam doesn't ask for an ID.", "id_check_off", 409)
+        raise IdCheckError("This exam doesn’t ask for an ID.", "id_check_off", 409)
     if session.status != "live" or session.started_at is not None:
         raise IdCheckError("Check-in has finished.", "id_check_closed", 409)
 
@@ -167,7 +168,7 @@ def store_photo(session: ExamSession, kind: str, data: bytes) -> None:
     _in_check_in(session)
     v = _verification(session)
     if v.state not in ("capturing", "retake"):
-        raise IdCheckError("Your ID check isn't waiting for photos.", "id_check_not_open", 409)
+        raise IdCheckError("Your ID check isn’t waiting for photos.", "id_check_not_open", 409)
     key = check_key(f"{session.id}/{new_uuid()}.jpg")
     _storage().save(key, data)
     old = getattr(v, PHOTOS[kind])
@@ -205,11 +206,9 @@ def submit(session: ExamSession, data: dict, now: datetime | None = None
     raised. The caller commits."""
     now = now or utcnow()
     _in_check_in(session)
-    if session.face_reference is None:
-        raise IdCheckError("Do the face check-in first.", "enroll_first", 409)
     v = _verification(session)
     if v.state not in ("capturing", "retake"):
-        raise IdCheckError("Your ID check isn't waiting for photos.", "id_check_not_open", 409)
+        raise IdCheckError("Your ID check isn’t waiting for photos.", "id_check_not_open", 409)
     if not isinstance(data, dict):
         raise IdCheckError("Expected the ID check.", "invalid_field")
     document = data.get("document")
@@ -222,6 +221,7 @@ def submit(session: ExamSession, data: dict, now: datetime | None = None
     unreadable = data.get("unreadable") is True
     card = None if unreadable else parse_embedding(data.get("card_embedding"))
     together = parse_embedding(data.get("together_embedding"))
+    reference = session.face_reference
 
     # This attempt's photos replace the last attempt's.
     _delete_keys([v.card_photo, v.together_photo])
@@ -231,9 +231,10 @@ def submit(session: ExamSession, data: dict, now: datetime | None = None
     v.masked_confirmed = document == "aadhaar"
     v.submitted_at = now
     v.ask = None
-    v.together_similarity = similarity(together, session.face_reference)
-    v.similarity = None if card is None else similarity(card, session.face_reference)
-    v.band = "unreadable" if card is None else band_of(v.similarity)
+    v.together_similarity = None if reference is None else similarity(together, reference)
+    v.similarity = None if card is None or reference is None else similarity(card, reference)
+    v.band = ("unreadable" if card is None else None if reference is None
+              else band_of(v.similarity))
     if card is not None:
         v.card_embedding = card
     log_entry(session, "id_submitted", actor=CANDIDATE, at=now,
@@ -242,6 +243,8 @@ def submit(session: ExamSession, data: dict, now: datetime | None = None
     if card is not None and _blocked_card(session, card):
         reject(session, SYSTEM, "This ID was rejected earlier on this drive.", now)
         return v, None, None
+    if reference is None:  # the face check-in didn't work: nothing to compare with
+        return v, None, _to_a_person(session, v, "no_checkin_face", now)
 
     # A roster photo added after this candidate checked in hasn't been compared: it counts
     # neither way.
@@ -269,6 +272,20 @@ def submit(session: ExamSession, data: dict, now: datetime | None = None
     return v, None, _to_a_person(session, v, retry, now)
 
 
+def before_enroll(session: ExamSession) -> None:
+    """A new face check-in after the ID check would let someone else take over: the ID is
+    checked again against the new face. Not while a reviewer is deciding."""
+    v = session.id_verification
+    if not required(session) or v is None or v.submitted_at is None:
+        return
+    if v.state in WAITING:
+        raise IdCheckError("A reviewer is checking your ID. Wait for their answer.",
+                           "id_waiting", 409)
+    if v.state in SETTLED:
+        v.state, v.ask = "capturing", "recheck"
+        log_entry(session, "id_recheck")
+
+
 def expire_hold(session: ExamSession, now: datetime | None = None) -> Event | None:
     """Nobody decided in time: the candidate carries on, flagged, so a reviewer who was away
     can't cost them their exam."""
@@ -286,13 +303,14 @@ def expire_hold(session: ExamSession, now: datetime | None = None) -> Event | No
 
 ASK_TEXT = {
     "retake": "A reviewer asked you to take your ID photos again.",
+    "recheck": "You checked your face in again, so we need your ID photos again too.",
     "number_visible": ("Your Aadhaar number could be read, so that photo was deleted. Cover the "
                        "first 8 digits and take it again."),
 }
 RETRY_TEXT = {
-    "no_match": ("We couldn't match the photo on your ID to you. Hold the ID closer, out of "
+    "no_match": ("We couldn’t match the photo on your ID to you. Hold the ID closer, out of "
                  "bright light, and try again."),
-    "together": ("We couldn't see you clearly next to your ID. Face the camera and hold the "
+    "together": ("We couldn’t see you clearly next to your ID. Face the camera and hold the "
                  "ID beside your face."),
 }
 
@@ -315,8 +333,8 @@ def candidate_view(session: ExamSession, retry: str | None = None) -> dict:
     if shown == "capture" and retry:
         body["message"] = RETRY_TEXT[retry]
     if shown == "rejected":
-        body["message"] = ("We couldn't confirm your ID, so you can't take this exam. "
-                           "Contact the drive's organisers if you think this is a mistake.")
+        body["message"] = ("We couldn’t confirm your ID, so you can’t take this exam. "
+                           "Contact the drive’s organisers if you think this is a mistake.")
     return body
 
 
@@ -338,7 +356,7 @@ def _note(note, required_: bool) -> str | None:
 def _existing(session: ExamSession) -> IdVerification:
     v = session.id_verification
     if v is None or v.submitted_at is None:
-        raise IdCheckError("This candidate hasn't sent an ID yet.", "no_id_check", 404)
+        raise IdCheckError("This candidate hasn’t sent an ID yet.", "no_id_check", 404)
     return v
 
 
@@ -348,7 +366,7 @@ def approve(session: ExamSession, actor: str, note=None, now: datetime | None = 
     now = now or utcnow()
     v = _existing(session)
     if v.state not in (*WAITING, *TO_REVIEW):
-        raise IdCheckError("This ID doesn't need a decision.", "nothing_to_decide", 409)
+        raise IdCheckError("This ID doesn’t need a decision.", "nothing_to_decide", 409)
     v.state = "approved"
     _decided(v, actor, _note(note, False), now)
     log_entry(session, "id_approved", actor=actor, at=now, note=v.decision_note)
@@ -382,7 +400,7 @@ def ask_retake(session: ExamSession, actor: str, ask: str = "retake",
     now = now or utcnow()
     v = _existing(session)
     if session.status != "live" or session.started_at is not None:
-        raise IdCheckError("The exam has started, so the ID can't be taken again now.",
+        raise IdCheckError("The exam has started, so the ID can’t be taken again now.",
                            "exam_started", 409)
     if v.state == "rejected":
         raise IdCheckError("This ID was rejected.", "already_rejected", 409)

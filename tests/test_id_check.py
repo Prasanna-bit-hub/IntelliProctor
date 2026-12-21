@@ -200,7 +200,7 @@ def test_no_match_asks_again_then_waits_for_a_person(app, client, admin_client):
     session_id, headers = checked_in(client)
     first = attempt(app, client, session_id, headers, cos=NO_MATCH).get_json()
     assert first["state"] == "capture" and first["tries_left"] == 2
-    assert "couldn't match the photo on your ID" in first["message"]
+    assert "couldn’t match the photo on your ID" in first["message"]
     # A new attempt needs new photos.
     again = attempt(app, client, session_id, headers, cos=NO_MATCH, take_photos=False)
     assert again.status_code == 409 and again.get_json()["error"] == "photos_missing"
@@ -264,7 +264,7 @@ def test_rejecting_ends_the_session_and_blocks_the_id_and_the_card(app, client, 
     assert detail["outcome"] == "not_eligible"
     assert "id_rejected" in log_kinds(app, session_id)
     view = state(client, session_id, headers)
-    assert view["state"] == "rejected" and "can't take this exam" in view["message"]
+    assert view["state"] == "rejected" and "can’t take this exam" in view["message"]
     # The same candidate ID can't check in again.
     blocked = client.post("/api/sessions", json={
         "candidate_name": "Ada Lovelace", "candidate_id": " s-1001 ", "exam_code": DEMO_CODE,
@@ -485,3 +485,47 @@ def test_bands_come_from_server_settings(app, client):
     assert row(app, session_id).band == "weak"
     with app.app_context():
         assert idv.bands() == (0.6, 0.2)
+
+
+# --------------------------------------------------------------------------- check-in again
+
+def test_checking_the_face_in_again_means_checking_the_id_again(app, client):
+    enable_id(app)
+    session_id, headers = checked_in(client)
+    assert attempt(app, client, session_id, headers, cos=MATCH).get_json()["state"] == "done"
+    # A reload goes through the face check-in again: someone else could take over here.
+    assert liveness(client, session_id, headers).get_json()["passed"] is True
+    assert enroll(client, session_id, headers, face=unit(5)).status_code == 201
+    view = state(client, session_id, headers)
+    assert view["state"] == "capture" and "checked your face in again" in view["message"]
+    assert can_start(client, session_id, headers) == 409
+    assert "id_recheck" in log_kinds(app, session_id)
+
+
+def test_no_new_face_check_in_while_a_reviewer_decides(app, client):
+    enable_id(app)
+    session_id, headers = checked_in(client)
+    attempt(app, client, session_id, headers, cos=None)
+    assert liveness(client, session_id, headers).get_json()["passed"] is True
+    resp = enroll(client, session_id, headers)
+    assert resp.status_code == 409 and resp.get_json()["error"] == "id_waiting"
+
+
+def test_without_a_check_in_face_the_id_goes_to_a_person(app, client):
+    enable_id(app)
+    session_id, headers = new_candidate(client)  # the face check-in never worked
+    photos(client, session_id, headers)
+    resp = client.post(f"/api/sessions/{session_id}/id-check", headers=headers, json={
+        "document": "college_id", "card_embedding": unit(3), "together_embedding": unit(4)})
+    assert resp.get_json()["state"] == "waiting"
+    v = row(app, session_id)
+    assert (v.why, v.band, v.similarity) == ("no_checkin_face", None, None)
+
+
+def test_check_in_says_whether_an_id_is_needed(app, client):
+    body = {"candidate_name": "Ada", "candidate_id": "S-9", "exam_code": DEMO_CODE,
+            "consent": True, "email": "ada@example.com", "email_confirm": "ada@example.com"}
+    assert client.post("/api/sessions", json=body).get_json()["id_check"] is False
+    enable_id(app)
+    assert client.post("/api/sessions", json={**body, "candidate_id": "S-10"}).get_json()[
+        "id_check"] is True
