@@ -113,7 +113,8 @@ def admin_client(app):
 
 def new_candidate(client, **fields):
     body = {"candidate_name": "Ada Lovelace", "candidate_id": "S-1001",
-            "exam_code": "DEMO-101", "consent": True}
+            "exam_code": "DEMO-101", "consent": True,
+            "email": "ada@example.com", "email_confirm": "ada@example.com"}
     body.update(fields)
     resp = client.post("/api/sessions", json=body)
     assert resp.status_code == 201, resp.get_json()

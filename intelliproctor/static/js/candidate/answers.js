@@ -8,10 +8,12 @@ const MAX_BACKOFF_MS = 15000;
 
 /**
  * onState(state): "saving" | "saved" | "offline". onClosed(status): the session ended
- * on the server side. onTimeUp(): the server no longer accepts changes.
+ * on the server side. onTimeUp(): the server no longer accepts changes. onRejected(id, err):
+ * the server refused one answer for good (its section's time is up, say).
  */
-export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}, onTimeUp = () => {} } = {}) {
-  const pending = new Map(); // question id -> option id (or null to clear)
+export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}, onTimeUp = () => {},
+                                         onRejected = () => {} } = {}) {
+  const pending = new Map(); // question id -> option id, a list of them, or null to clear
   let timer = 0;
   let running = false;
   let failures = 0;
@@ -47,6 +49,7 @@ export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}
         if (!err.retryable) {
           console.warn("answer not saved", questionId, err);
           pending.delete(questionId);
+          onRejected(questionId, err);
           continue;
         }
         failures += 1;

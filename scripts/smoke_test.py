@@ -131,7 +131,9 @@ def run(base: str, exam_code: str, email: str, password: str) -> None:
 
     resp = requests.post(f"{base}/api/sessions", timeout=TIMEOUT, json={
         "candidate_name": "Smoke test", "candidate_id": "SMOKE-TEST", "exam_code": exam_code,
-        "consent": True})
+        "consent": True,
+        # A reserved test domain: the server never hands these to a real email provider.
+        "email": "smoke-test@example.invalid", "email_confirm": "smoke-test@example.invalid"})
     check("candidate can check in", resp.status_code == 201, resp.text[:200])
     session_id = resp.json()["session_id"]
     api = f"{base}/api/sessions/{session_id}"

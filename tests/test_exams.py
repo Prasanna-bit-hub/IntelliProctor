@@ -103,7 +103,9 @@ def test_exam_codes_are_only_read_while_there_are_no_exams(app):
 def test_check_in_needs_an_open_exam(admin_client, client):
     create_exam(admin_client, "DRAFT-1", active=False)
     resp = client.post("/api/sessions", json={"candidate_name": "A", "candidate_id": "1",
-                                              "exam_code": "DRAFT-1", "consent": True})
+                                              "exam_code": "DRAFT-1", "consent": True,
+                                              "email": "a@example.com",
+                                              "email_confirm": "a@example.com"})
     assert resp.status_code == 409 and resp.get_json()["error"] == "exam_closed"
     resp = client.post("/api/sessions", json={"candidate_name": "A", "candidate_id": "1",
                                               "exam_code": "NOPE-1", "consent": True})
@@ -136,7 +138,9 @@ def test_the_answer_key_never_reaches_the_candidate(client, admin_client):
     create_exam(admin_client, "KEY-1", questions=[question(), question("Pick B", ("A", "B"), 1)],
                 shuffle_questions=True, shuffle_options=True)
     resp = client.post("/api/sessions", json={"candidate_name": "Eve", "candidate_id": "E-1",
-                                              "exam_code": "KEY-1", "consent": True})
+                                              "exam_code": "KEY-1", "consent": True,
+                                              "email": "eve@example.com",
+                                              "email_confirm": "eve@example.com"})
     bodies = [resp.get_json()]
     session_id, headers = bodies[0]["session_id"], {
         "Authorization": f"Bearer {bodies[0]['token']}"}
@@ -166,6 +170,7 @@ def test_shuffled_papers_differ_between_candidates_but_not_between_reloads(admin
         session_id, headers = started(client, None, "SHUF-1")
         first = get_paper(client, session_id, headers)
         again = get_paper(client, session_id, headers)
+        assert first.pop("server_now") and again.pop("server_now")
         assert first == again
         orders.add(tuple((q["text"], tuple(o["id"] for o in q["options"]))
                          for q in first["questions"]))

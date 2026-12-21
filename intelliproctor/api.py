@@ -16,13 +16,16 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
+from . import section_clock
 from .audit import CANDIDATE, log_entry
+from .candidate_list import listed
 from .exams import (
+    ExamError,
     assign_track,
     candidate_paper,
     find_exam,
     normalize_answers,
-    option_count,
+    paper_item,
     policy_of,
     previous_track,
 )
@@ -36,7 +39,7 @@ from .identity import (
     store_photo,
 )
 from .ladder import apply_ladder, in_exam, rearm_final_warning
-from .models import Event, ExamSession, candidate_key, iso, new_uuid, utcnow
+from .models import Event, ExamSession, Question, candidate_key, iso, new_uuid, utcnow
 from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
 from .rules import load_rules
 from .services import (
@@ -52,7 +55,8 @@ from .services import (
     store_snapshot,
 )
 from .storage import StorageError
-from .tracks import offered_tracks
+from .tracks import offered_tracks, pool_of
+from .validation import clean_email, mask_email
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 csrf.exempt(bp)
@@ -165,6 +169,48 @@ def rules():
 
 # --------------------------------------------------------------------------- sessions
 
+def _open_exam(code: str):
+    exam = find_exam(code)
+    if exam is None:
+        fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.",
+             field="exam_code")
+    if not exam.active or not offered_tracks(exam):
+        fail(409, "exam_closed", "This exam isn't open for check-in. Check the code with "
+             "whoever runs your exam.", field="exam_code")
+    return exam
+
+
+def _listed_track(exam, entry):
+    """The track an ``assigned`` drive's list gives this candidate, if it's offered."""
+    offered = {t.id: t for t in offered_tracks(exam)}
+    if entry is None:
+        fail(403, "not_listed", "Your candidate ID isn't on this exam's list. Check it, or ask "
+             "whoever runs your exam.", field="candidate_id")
+    if entry.track_id not in offered:
+        fail(409, "no_track", "There's no track for you in this exam yet. Ask whoever runs "
+             "your exam.", field="candidate_id")
+    return offered[entry.track_id]
+
+
+@bp.post("/checkin/lookup")
+@limiter.limit("30 per minute; 300 per hour")
+def checkin_lookup():
+    """While the candidate types: is this ID on the drive's list, and where does their result
+    go? The email is masked: enough to recognise, not to read."""
+    data = json_body()
+    code = clean_text(data.get("exam_code"), "exam_code", 32).upper()
+    candidate_id = clean_text(data.get("candidate_id"), "candidate_id", 64)
+    exam = _open_exam(code)
+    entry = listed(exam, candidate_key(candidate_id))
+    assigned = exam.selection_mode == "assigned"
+    return jsonify({
+        "listed": entry is not None,
+        "email": mask_email(entry.email) if entry and entry.email else None,
+        "track": entry.track.name if assigned and entry and entry.track else None,
+        "assigned": assigned,
+    })
+
+
 @bp.post("/sessions")
 # Generous on purpose: a whole exam room can share one address.
 @limiter.limit("60 per minute; 600 per hour")
@@ -175,16 +221,25 @@ def create_session():
     code = clean_text(data.get("exam_code"), "exam_code", 32).upper()
     if data.get("consent") is not True:
         fail(400, "consent_required", "Please confirm the monitoring notice to continue.")
-    exam = find_exam(code)
-    if exam is None:
-        fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.",
-             field="exam_code")
+    exam = _open_exam(code)
     tracks = offered_tracks(exam)
-    if not exam.active or not tracks:
-        fail(409, "exam_closed", "This exam isn't open for check-in. Check the code with "
-             "whoever runs your exam.", field="exam_code")
-
     key = candidate_key(candidate_id)
+    entry = listed(exam, key)
+    assigned = _listed_track(exam, entry) if exam.selection_mode == "assigned" else None
+
+    # Results go by email. A listed address wins and can't be changed here.
+    if entry is not None and entry.email:
+        email = entry.email
+    else:
+        email = clean_email(data.get("email"))
+        if email is None:
+            fail(400, "invalid_field", "Enter your email address, like name@example.com.",
+                 field="email")
+        confirm = data.get("email_confirm")
+        if not isinstance(confirm, str) or confirm.strip().casefold() != email.casefold():
+            fail(400, "invalid_field", "The two email addresses don't match.",
+                 field="email_confirm")
+
     session = ExamSession(
         id=new_uuid(),
         candidate_name=name,
@@ -195,10 +250,12 @@ def create_session():
         exam_name=exam.name,
         duration_min=exam.duration_min,
         policy=policy_of(exam),
+        email=email,
         client_info=small_dict(data.get("client_info"), "client_info"),
     )
     # One track per candidate per drive; with a single track there is nothing to choose.
-    track = previous_track(exam, key) or (tracks[0] if len(tracks) == 1 else None)
+    track = (previous_track(exam, key) or assigned
+             or (tracks[0] if len(tracks) == 1 else None))
     if track is not None:
         assign_track(session, exam, track)
     db.session.add(session)
@@ -213,8 +270,64 @@ def create_session():
                  "question_count": len((session.paper or {}).get("questions", []))},
         "track": {"id": session.track_id, "name": session.track_name} if session.track_id
         else None,
+        "choose_track": session.paper is None,
+        "email": mask_email(session.email),
         "rules_version": load_rules()["version"],
     }), 201
+
+
+def _track_card(track) -> dict:
+    """What the role picker shows about a track: its sections and how much is in each."""
+    sections = []
+    for section in track.sections:
+        pool = len(pool_of(section).questions)
+        sections.append({"name": section.name,
+                         "questions": min(section.draw_count or pool, pool),
+                         "time_limit_min": section.time_limit_min})
+    return {"id": track.id, "name": track.name, "sections": sections,
+            "questions": sum(s["questions"] for s in sections)}
+
+
+@bp.get("/sessions/<session_id>/tracks")
+@limiter.limit("30 per minute", key_func=_session_key)
+def tracks(session_id: str):
+    """The tracks this candidate can choose from, and the one they have, if any."""
+    session = authed_session(session_id)
+    exam = session.exam
+    db.session.commit()
+    return jsonify({
+        "tracks": [_track_card(t) for t in offered_tracks(exam)] if exam else [],
+        "current": session.track_id,
+        "duration_min": session.duration_min,
+        "locked": session.started_at is not None,
+    })
+
+
+@bp.put("/sessions/<session_id>/track")
+@limiter.limit("20 per minute", key_func=_session_key)
+@one_at_a_time
+def choose_track(session_id: str):
+    """{"track_id": n}. Only before the exam starts, and only one track per drive."""
+    session = authed_session(session_id)
+    exam = session.exam
+    track_id = json_body().get("track_id")
+    track = next((t for t in offered_tracks(exam) if t.id == track_id), None) if exam else None
+    if track is None or isinstance(track_id, bool):
+        fail(400, "invalid_field", "Choose one of the tracks shown.", field="track_id")
+    if exam.selection_mode == "assigned":
+        fail(409, "track_assigned", "Your track is set by the candidate list.")
+    earlier = previous_track(exam, session.candidate_key or "", exclude=session.id)
+    if earlier is not None and earlier.id != track.id:
+        fail(409, "track_fixed", f"You've already taken this exam as {earlier.name}, so that's "
+             "your track.")
+    try:
+        assign_track(session, exam, track)
+    except ExamError as exc:
+        fail(exc.status, exc.code, exc.message)
+    db.session.commit()
+    notify_admins(session)
+    return jsonify({"track": {"id": track.id, "name": track.name},
+                    "question_count": len(session.paper["questions"])})
 
 
 @bp.post("/sessions/<session_id>/start")
@@ -276,6 +389,8 @@ def candidate_state(session: ExamSession) -> dict:
         body["resuming"] = session.paused_since is not None
         body["identity"] = ("enroll" if session.started_at is None
                             else "check" if session.face_reference is not None else "off")
+        if session.paper is None:
+            body["choose_track"] = True
     return body
 
 
@@ -335,8 +450,12 @@ def finish(session_id: str):
     submitted = small_dict(data.get("answers"), "answers", 20000)
     if answers_open(session):
         # Saved answers stand; what the page sends at the end fills any gap the autosave
-        # missed (it was offline, or the page predates an upgrade).
-        session.answers = {**(session.answers or {}), **normalize_answers(session, submitted)}
+        # missed (it was offline, or the page predates an upgrade). Not in a timed section
+        # that's closed or was never opened.
+        now = utcnow()
+        late = {qid: v for qid, v in normalize_answers(session, submitted).items()
+                if section_clock.answerable(session, qid, now)}
+        session.answers = {**(session.answers or {}), **late}
     result = end_session(session, "completed", reason="submitted")
     db.session.commit()
     notify_admins(session, result=result)
@@ -361,32 +480,98 @@ def paper(session_id: str):
         fail(409, "exam_not_started", "The questions open when the exam starts.")
     if not session.paper:
         fail(409, "no_paper", "This session has no questions.")
-    data = candidate_paper(session)
     db.session.commit()
+    return _paper_response(session)
+
+
+def _paper_response(session: ExamSession):
+    now = utcnow()
+    data = candidate_paper(session, section_clock.hidden_sections(session))
+    data["sections"] = section_clock.sections_view(session, now)
+    data["server_now"] = iso(now)
     resp = jsonify(data)
     resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/sessions/<session_id>/sections/<int:section_id>/open")
+@limiter.limit("30 per minute", key_func=_session_key)
+@one_at_a_time
+def open_section(session_id: str, section_id: int):
+    """Start a timed section's clock and send the paper with its questions."""
+    session = authed_session(session_id)
+    if session.started_at is None:
+        fail(409, "exam_not_started", "The questions open when the exam starts.")
+    try:
+        section_clock.open_section(session, section_id, utcnow())
+    except LookupError:
+        fail(404, "section_not_found")
+    except PermissionError:
+        fail(409, "time_up", "Time is up, so sections can't be opened any more.")
+    db.session.commit()
+    notify_admins(session)
+    return _paper_response(session)
+
+
+@bp.get("/sessions/<session_id>/questions/<question_id>/image")
+@limiter.limit("120 per minute", key_func=_session_key)
+def question_image(session_id: str, question_id: str):
+    """A question's image, only for a question on this candidate's paper that they can see."""
+    session = authed_session(session_id)
+    item = paper_item(session, question_id)
+    if session.started_at is None or item is None \
+            or item.get("section") in section_clock.hidden_sections(session):
+        fail(404, "image_not_found")
+    question = db.session.get(Question, question_id)
+    db.session.commit()
+    if question is None or not question.image:
+        fail(404, "image_not_found")
+    try:
+        data = current_app.extensions["snapshot_storage"].read(question.image)
+    except StorageError:
+        fail(502, "storage_unavailable", "The image didn't load. Try again.")
+    if data is None:
+        fail(404, "image_not_found")
+    resp = make_response(data)
+    resp.headers["Content-Type"] = "image/jpeg"
+    resp.headers["Cache-Control"] = "private, max-age=3600"
     return resp
 
 
 @bp.put("/sessions/<session_id>/answers/<question_id>")
 @limiter.limit("240 per minute", key_func=_session_key)
 def save_answer(session_id: str, question_id: str):
-    """Autosave one answer: {"option": <option id> | null}."""
+    """Autosave one answer: {"option": <option id> | null}, or for a question with several
+    correct answers {"option": [<option id>, ...] | null}."""
     session = authed_session(session_id)
     if session.started_at is None:
         fail(409, "exam_not_started", "Answers are saved once the exam has started.")
-    count = option_count(session, question_id)
-    if count is None:
+    item = paper_item(session, question_id)
+    if item is None:
         fail(404, "question_not_found")
     option = json_body().get("option", "missing")
-    if option is not None and (isinstance(option, bool) or not isinstance(option, int)
-                               or not 0 <= option < count):
+    if item.get("multi"):
+        if option is not None and (
+                not isinstance(option, list) or len(option) > len(item["options"])
+                or any(isinstance(v, bool) or not isinstance(v, int) or v not in item["options"]
+                       for v in option)):
+            fail(400, "invalid_field", "option must be a list of the question's options, or "
+                 "null.", field="option")
+        option = (sorted(set(option)) or None) if option is not None else None
+    elif option is not None and (isinstance(option, bool) or not isinstance(option, int)
+                                 or option not in item["options"]):
         fail(400, "invalid_field", "option must be one of the question's options, or null.",
              field="option")
     if session.paused_since is not None:
         fail(409, "exam_paused", "Answers are saved again once you're back in the exam.")
     if not answers_open(session):
         fail(409, "time_up", "Time is up, so answers can't change any more.")
+    closed = section_clock.section_open_for_answers(session, item.get("section"), utcnow())
+    if closed == "not_open":
+        fail(409, "section_not_open", "Open this section before answering its questions.")
+    if closed == "section_closed":
+        fail(409, "section_closed", "Time is up for this section, so its answers can't "
+             "change any more.", section=item.get("section"))
     # Lock the row: two quick answers must not overwrite each other's update.
     db.session.refresh(session, with_for_update=True)
     session.answers = {**(session.answers or {}), question_id: option}

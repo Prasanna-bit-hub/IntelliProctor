@@ -46,14 +46,20 @@ export class CandidateApi {
     Object.assign(this, { sessionId, token, exam });
   }
 
-  static async create({ candidateName, candidateId, examCode, consent, clientInfo }) {
+  static async create({ candidateName, candidateId, examCode, email, emailConfirm, consent, clientInfo }) {
     const data = await request("POST", "/api/sessions", {
       json: { candidate_name: candidateName, candidate_id: candidateId, exam_code: examCode,
-              consent, client_info: clientInfo },
+              email, email_confirm: emailConfirm, consent, client_info: clientInfo },
     });
     const api = new CandidateApi({ sessionId: data.session_id, token: data.token, exam: data.exam });
-    api.save({ candidateName });
+    // email is masked by the server (p•••••@gmail.com): the end screen shows it.
+    api.save({ candidateName, email: data.email, track: data.track, chooseTrack: data.choose_track });
     return api;
+  }
+
+  /** Is this candidate on the drive's list? { listed, email (masked), track, assigned } */
+  static lookup(examCode, candidateId) {
+    return request("POST", "/api/checkin/lookup", { json: { exam_code: examCode, candidate_id: candidateId } });
   }
 
   static restore() {
@@ -112,12 +118,41 @@ export class CandidateApi {
     return request("POST", this.#url("/emergency"), { token: this.token, json: { reason } });
   }
 
-  /** This candidate's questions (no answer key) and the answers saved so far. */
+  /** The tracks this candidate can choose from: { tracks, current, duration_min, locked }. */
+  tracks() {
+    return request("GET", this.#url("/tracks"), { token: this.token });
+  }
+
+  chooseTrack(trackId) {
+    return request("PUT", this.#url("/track"), { token: this.token, json: { track_id: trackId } });
+  }
+
+  /** This candidate's questions (no answer key), sections and the answers saved so far. */
   paper() {
     return request("GET", this.#url("/paper"), { token: this.token });
   }
 
-  /** Autosave one answer; `option` is an option id, or null to clear it. */
+  /** Start a timed section's clock; answers with the paper, now including its questions. */
+  openSection(sectionId) {
+    return request("POST", this.#url(`/sections/${encodeURIComponent(sectionId)}/open`), { token: this.token });
+  }
+
+  /** A question's image as a Blob (the token can't go in an <img> URL). */
+  async questionImage(questionId) {
+    let resp;
+    try {
+      resp = await fetch(this.#url(`/questions/${encodeURIComponent(questionId)}/image`), {
+        headers: { Authorization: `Bearer ${this.token}` }, credentials: "same-origin",
+      });
+    } catch {
+      throw new ApiError(0, { error: "network", message: "You appear to be offline." });
+    }
+    if (!resp.ok) throw new ApiError(resp.status, null);
+    return resp.blob();
+  }
+
+  /** Autosave one answer; `option` is an option id (a list of them for a question with
+   *  several correct answers), or null to clear it. */
   saveAnswer(questionId, option) {
     return request("PUT", this.#url(`/answers/${encodeURIComponent(questionId)}`), {
       token: this.token,

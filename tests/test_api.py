@@ -38,6 +38,7 @@ def test_create_session_returns_token_and_exam(client, app):
     resp = client.post("/api/sessions", json={
         "candidate_name": "  Ada\x07 Lovelace ", "candidate_id": "S-1",
         "exam_code": "demo-101", "consent": True,
+        "email": " Ada@Example.COM ", "email_confirm": "ada@example.com",
     })
     assert resp.status_code == 201
     data = resp.get_json()
@@ -48,11 +49,19 @@ def test_create_session_returns_token_and_exam(client, app):
         session = db.session.get(ExamSession, data["session_id"])
         assert session.candidate_name == "Ada Lovelace"
         assert session.status == "live" and session.started_at is None
+        assert session.email == "Ada@example.com"
+    assert data["email"] == "A•••••@example.com" and data["choose_track"] is False
+    assert data["track"]["name"] == "General"
 
 
 def test_create_session_validates_input(client):
-    base = {"candidate_name": "Ada", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True}
+    base = {"candidate_name": "Ada", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True,
+            "email": "ada@example.com", "email_confirm": "ADA@example.com"}
     cases = [
+        ({**base, "email": "ada@example"}, 400, "invalid_field"),
+        ({**base, "email": None}, 400, "invalid_field"),
+        ({**base, "email_confirm": "ada@example.org"}, 400, "invalid_field"),
+        ({**base, "email_confirm": None}, 400, "invalid_field"),
         ({**base, "consent": False}, 400, "consent_required"),
         ({**base, "consent": "yes"}, 400, "consent_required"),
         ({**base, "exam_code": "NOPE"}, 404, "unknown_exam_code"),
@@ -278,7 +287,8 @@ def test_session_creation_is_rate_limited(tmp_path):
     app = make_app(tmp_path, RATELIMIT_ENABLED=True)
     reset_limits()
     client = app.test_client()
-    body = {"candidate_name": "A", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True}
+    body = {"candidate_name": "A", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True,
+            "email": "a@example.com", "email_confirm": "a@example.com"}
     codes = [client.post("/api/sessions", json=body).status_code for _ in range(61)]
     assert codes[:60] == [201] * 60
     assert codes[60] == 429

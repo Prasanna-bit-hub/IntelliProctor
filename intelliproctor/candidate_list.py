@@ -7,9 +7,9 @@ candidates and updates the ones already listed (matched by candidate ID, ignorin
 spaces); nobody is removed unless the admin removes them.
 
 * In ``assigned`` drives only listed candidates can check in, and each sits their track.
-* In ``candidate_picks`` drives anyone with the code can check in; a listed candidate's
-  name and email come from the list.
+* In ``candidate_picks`` drives anyone with the code can check in, listed or not.
 * Either way a listed email is the one results go to, and the candidate can't change it.
+  The name is always the one typed at check-in; the list's is for the admin's reference.
 """
 
 from __future__ import annotations

@@ -57,6 +57,24 @@
               <p class="field-error" id="exam-code-error"></p>
             </div>
           </div>
+          <div class="field-row" id="email-fields">
+            <div class="field">
+              <label for="email">Email</label>
+              <input class="input" id="email" name="email" type="email" autocomplete="email"
+                     maxlength="254" required spellcheck="false" inputmode="email"
+                     aria-describedby="email-hint email-error">
+              <p class="hint" id="email-hint">Your result is emailed here after review.</p>
+              <p class="field-error" id="email-error"></p>
+            </div>
+            <div class="field">
+              <label for="email-confirm">Email again</label>
+              <input class="input" id="email-confirm" name="email_confirm" type="email"
+                     autocomplete="off" maxlength="254" required spellcheck="false"
+                     inputmode="email" aria-describedby="email-confirm-error">
+              <p class="field-error" id="email-confirm-error"></p>
+            </div>
+          </div>
+          <p class="listed" id="listed" role="status" hidden></p>
 
           <label class="checkbox consent">
             <input type="checkbox" id="consent" name="consent" required aria-describedby="consent-error notice-title">
@@ -105,6 +123,20 @@
         </dl>
       </aside>
     </div>
+  </section>
+
+  <!-- 1b. Choosing a track (drives where candidates pick one). Part of step 1. -->
+  <section class="step step--track" id="step-track" data-step="track" aria-labelledby="track-title" hidden>
+    <h1 id="track-title" class="display" tabindex="-1">Choose your track.</h1>
+    <p class="lede">Pick the role you’re applying for. Your questions depend on it, and you can’t change it once the exam starts.</p>
+    <form id="track-form" novalidate>
+      <fieldset class="tracks-pick">
+        <legend class="visually-hidden">Tracks</legend>
+        <div class="tracks-pick__grid" id="track-cards"></div>
+      </fieldset>
+      <p class="alert" id="track-error" role="alert"></p>
+      <button class="button button--wide" type="submit" id="track-submit" disabled>Continue to setup check</button>
+    </form>
   </section>
 
   <!-- 2. System check -->
@@ -297,7 +329,10 @@
         <h1 id="exam-name" tabindex="-1">Exam</h1>
         <p class="muted" id="exam-candidate"></p>
       </div>
-      <p class="timer" id="timer" role="timer"><span class="timer__value mono" id="time-left">--:--</span> <span class="timer__label">left</span></p>
+      <div class="timers">
+        <p class="timer" id="timer" role="timer"><span class="timer__value mono" id="time-left">--:--</span> <span class="timer__label">left</span></p>
+        <p class="timer timer--section" id="section-timer" role="timer" hidden><span class="timer__value mono" id="section-time-left">--:--</span> <span class="timer__label" id="section-timer-label">left in this section</span></p>
+      </div>
       <button class="button button--quiet" type="button" id="exam-submit">Submit exam</button>
     </div>
     <p class="visually-hidden" id="exam-announce" aria-live="polite"></p>
@@ -309,11 +344,24 @@
 
     <div class="exam" id="exam-body">
       <div class="question">
+        <p class="question__section" id="question-section" hidden></p>
         <p class="muted" id="question-count">Loading your questions…</p>
-        <h2 class="question__text" id="question-text" tabindex="-1"></h2>
-        <p class="question__marks muted" id="question-marks" hidden></p>
-        <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
-        <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
+        <div class="question__body" id="question-body">
+          <div class="question__text rich" id="question-text" tabindex="-1"></div>
+          <img class="question__image" id="question-image" alt="" hidden>
+          <p class="question__marks muted" id="question-marks" hidden></p>
+          <p class="question__hint" id="question-hint" hidden>Choose every correct answer.</p>
+          <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
+          <p class="question__closed" id="question-closed" hidden>Time is up for this section. Your answers in it are kept.</p>
+          <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
+        </div>
+        <div class="gate" id="section-gate" hidden>
+          <h2 class="gate__title" id="gate-title" tabindex="-1"></h2>
+          <p id="gate-text"></p>
+          <p class="gate__note">Its clock starts when you open it. When its time is up, its answers can’t change. You can still move between sections.</p>
+          <button class="button" type="button" id="gate-open">Open this section</button>
+          <p class="field-error" id="gate-error" role="alert"></p>
+        </div>
         <div class="question__nav">
           <button class="button button--quiet" type="button" id="question-prev">Previous</button>
           <button class="button" type="button" id="question-next">Next question</button>
@@ -404,14 +452,10 @@
     <p><button class="question__clear" type="button" id="stopped-new">Not you? Check in as someone else</button></p>
   </section>
 
-  <!-- Finished. Marks appear only when the exam's settings allow it; the integrity score never does. -->
+  <!-- Finished. Candidates never see marks here: results go by email, after review. -->
   <section class="step step--done" id="step-done" data-step="done" aria-labelledby="done-title" hidden>
-    <h1 id="done-title" class="display" tabindex="-1">That’s it, you’re done.</h1>
+    <h1 id="done-title" class="display" tabindex="-1">Submitted.</h1>
     <p class="lede" id="done-text"></p>
-    <div class="done__result" id="done-result" hidden>
-      <p class="done__marks"><span class="mono" id="done-percent"></span> <span id="done-of"></span></p>
-      <p id="done-pass"></p>
-    </div>
     <p class="done__note">Your camera and microphone are off and monitoring has stopped.
       You can close this tab.</p>
   </section>

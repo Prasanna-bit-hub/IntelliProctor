@@ -204,14 +204,15 @@ def build_paper(exam: Exam, session_id: str, track: Track) -> dict:
     return {"track": track.id, "sections": sections, "questions": items}
 
 
-def previous_track(exam: Exam, key: str) -> Track | None:
-    """The track this candidate ID already has in the drive: one track per candidate."""
-    track_id = db.session.scalar(
-        select(ExamSession.track_id).where(ExamSession.exam_id == exam.id,
-                                           ExamSession.candidate_key == key,
-                                           ExamSession.track_id.is_not(None))
-        .order_by(ExamSession.created_at).limit(1)
-    )
+def previous_track(exam: Exam, key: str, exclude: str | None = None) -> Track | None:
+    """The track this candidate ID already has in the drive (in a session other than
+    ``exclude``): one track per candidate."""
+    query = select(ExamSession.track_id).where(ExamSession.exam_id == exam.id,
+                                               ExamSession.candidate_key == key,
+                                               ExamSession.track_id.is_not(None))
+    if exclude is not None:
+        query = query.where(ExamSession.id != exclude)
+    track_id = db.session.scalar(query.order_by(ExamSession.created_at).limit(1))
     return db.session.get(Track, track_id) if track_id is not None else None
 
 

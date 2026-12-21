@@ -1,25 +1,30 @@
-// Candidate flow controller: details -> setup check -> identity -> calibrate -> exam -> done.
-// One page, so the camera stream and the loaded models carry through every step.
+// Candidate flow controller: details (-> track) -> setup check -> identity -> calibrate ->
+// exam -> done. One page, so the camera stream and the loaded models carry through every step.
 import { CandidateApi, fetchRules } from "../lib/api.js";
 import { $, $$, setText } from "../lib/dom.js";
-import { formatMarks } from "../lib/format.js";
 import { initCalibration } from "./calibrate.js";
 import { createSystemCheck } from "./check.js";
 import { initDetails } from "./details.js";
 import { startExam } from "./exam.js";
 import { initIdentity } from "./identity.js";
 import { showStopped } from "./stopped.js";
+import { chooseTrack } from "./track.js";
 
 const STEPS = ["details", "check", "identity", "calibrate", "exam"];
-const LABELS = { details: "Your details", check: "Setup check", identity: "Identity",
-                 calibrate: "Calibrate", exam: "Exam", stopped: "Exam stopped", done: "Finished" };
+const LABELS = { details: "Your details", track: "Choose your track", check: "Setup check",
+                 identity: "Identity", calibrate: "Calibrate", exam: "Exam", stopped: "Exam stopped",
+                 done: "Finished" };
+// Steps shown as part of another in the progress list.
+const PART_OF = { track: "details" };
 // Ended without a submit. A reviewer can resume it, so the page keeps the session and waits.
 const STOPPED = ["auto_ended", "terminated"];
 
+// Candidates never see marks: the result is emailed after review.
+const emailed = (email) => `Your result will be emailed to ${email || "you"} after review.`;
 const DONE_TEXT = {
-  submitted: "Your exam is submitted. Your reviewers have everything they need.",
-  time_up: "Time ran out, so we submitted the answers you’d given. Your reviewers have everything they need.",
-  closed: "This exam session has ended. If you didn’t expect that, contact whoever runs your exam.",
+  submitted: (email) => emailed(email),
+  time_up: (email) => `Time ran out, so we submitted the answers you’d given. ${emailed(email)}`,
+  closed: () => "This exam session has ended. If you didn’t expect that, contact whoever runs your exam.",
 };
 
 // identity: what the server says about the face check: "enroll" (check in first), "check"
@@ -29,7 +34,8 @@ const ctx = { api: null, rules: null, proctor: null, stream: null, resuming: fal
               identity: "enroll", startedBefore: false };
 
 function go(step) {
-  const index = STEPS.includes(step) ? STEPS.indexOf(step) : STEPS.length;
+  const shown = PART_OF[step] || step;
+  const index = STEPS.includes(shown) ? STEPS.indexOf(shown) : STEPS.length;
   document.body.dataset.step = step;
   for (const section of $$("section.step")) section.hidden = section.dataset.step !== step;
   for (const li of $$("#steps li")) {
@@ -38,10 +44,19 @@ function go(step) {
     if (i === index) li.setAttribute("aria-current", "step");
     else li.removeAttribute("aria-current");
   }
-  setText($("#steps-compact"), STEPS.includes(step) ? `Step ${index + 1} of ${STEPS.length}: ${LABELS[step]}` : LABELS[step]);
+  setText($("#steps-compact"), STEPS.includes(shown) ? `Step ${index + 1} of ${STEPS.length}: ${LABELS[step]}` : LABELS[step]);
   document.title = `${LABELS[step]} – IntelliProctor`;
   window.scrollTo(0, 0);
   $(`#step-${step} h1`)?.focus({ preventScroll: true });
+}
+
+/** In drives where candidates pick a track, they do it before the setup check. */
+async function pickTrackThenCheck() {
+  if (ctx.api.saved.chooseTrack) {
+    go("track");
+    await chooseTrack({ api: ctx.api });
+  }
+  startCheck();
 }
 
 async function startCheck() {
@@ -102,15 +117,6 @@ async function startCalibration(checks) {
   });
 }
 
-// Sent only when the exam's settings show results to candidates.
-function showResult(result) {
-  $("#done-result").hidden = !result;
-  if (!result) return;
-  setText($("#done-percent"), `${formatMarks(result.percent)}%`);
-  setText($("#done-of"), `${formatMarks(result.awarded)} of ${formatMarks(result.total)} marks`);
-  setText($("#done-pass"), result.passed ? "You passed." : "You didn’t reach the pass mark.");
-}
-
 function stopMonitoring() {
   ctx.stream?.getTracks().forEach((track) => track.stop());
   ctx.proctor?.close();
@@ -141,7 +147,7 @@ function stopped(view) {
   });
 }
 
-async function finish(reason, result) {
+async function finish(reason) {
   stopMonitoring();
   if (reason === "closed") {
     const view = await stoppedView(ctx.api);
@@ -150,10 +156,10 @@ async function finish(reason, result) {
       return;
     }
   }
+  const { email } = ctx.api.saved;
   CandidateApi.clear();
-  setText($("#done-title"), reason === "closed" ? "This session has ended." : "That’s it, you’re done.");
-  setText($("#done-text"), DONE_TEXT[reason]);
-  showResult(result);
+  setText($("#done-title"), reason === "closed" ? "This session has ended." : "Submitted.");
+  setText($("#done-text"), DONE_TEXT[reason](email));
   go("done");
 }
 
@@ -165,7 +171,8 @@ function reportFailure(err) {
 async function resume(restored) {
   // A refresh mid-flow keeps the session, but only while the server still has it open.
   try {
-    const { status, resuming, identity } = await restored.heartbeat();
+    const { status, resuming, identity, choose_track: chooseTrackNow } = await restored.heartbeat();
+    restored.save({ chooseTrack: Boolean(chooseTrackNow) });
     ctx.resuming = Boolean(resuming);
     ctx.identity = identity || "off";
     ctx.startedBefore = ctx.identity !== "enroll";
@@ -180,7 +187,7 @@ async function init() {
   const state = restored && (await resume(restored));
   if (state === "live") {
     ctx.api = restored;
-    startCheck();
+    pickTrackThenCheck().catch(reportFailure);
     return;
   }
   if (state === "ended") {
@@ -196,7 +203,7 @@ async function init() {
   initDetails({
     onCreated: (api) => {
       ctx.api = api;
-      startCheck();
+      pickTrackThenCheck().catch(reportFailure);
     },
   });
   // Fetch the rules while the candidate types; the check needs them.

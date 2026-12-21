@@ -1,4 +1,5 @@
-// Step 1: candidate details and consent.
+// Step 1: candidate details, the email their result goes to, and consent. When the candidate
+// is on the drive's list with an email, that address is used and the email fields go away.
 import { CandidateApi } from "../lib/api.js";
 import { $, setText } from "../lib/dom.js";
 
@@ -11,8 +12,15 @@ const SERVER_FIELDS = {
   candidate_name: "candidate-name",
   candidate_id: "candidate-id",
   exam_code: "exam-code",
+  email: "email",
+  email_confirm: "email-confirm",
   consent: "consent",
 };
+// A first check; the server has the final say.
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s.]{2,}$/;
+
+let listed = null;    // the last lookup's answer
+let lookedUp = "";    // the code and ID it was for
 
 function fieldError(id, message) {
   const input = $(`#${id}`);
@@ -31,24 +39,76 @@ function clientInfo() {
   };
 }
 
+const emailFromList = () => Boolean(listed?.email);
+
+function showListed() {
+  $("#email-fields").hidden = emailFromList();
+  const parts = [];
+  if (emailFromList()) parts.push(`Your result will be emailed to ${listed.email}, the address on your exam’s candidate list.`);
+  if (listed?.track) parts.push(`Your track: ${listed.track}.`);
+  $("#listed").hidden = parts.length === 0;
+  setText($("#listed"), parts.join(" "));
+}
+
+/** Ask whether this ID is on the drive's list, once the code and the ID are both typed. */
+async function lookup() {
+  const code = $("#exam-code").value.trim().toUpperCase();
+  const id = $("#candidate-id").value.trim();
+  const key = `${code}\n${id.toUpperCase()}`;
+  if (!code || !id || key === lookedUp) return;
+  lookedUp = key;
+  try {
+    listed = await CandidateApi.lookup(code, id);
+  } catch {
+    listed = null; // an unknown or closed code is reported when they continue
+  }
+  if (key === lookedUp) showListed();
+}
+
+function emailProblems() {
+  if (emailFromList()) return [];
+  const email = $("#email").value.trim();
+  const confirm = $("#email-confirm").value.trim();
+  if (!email) return [["email", "Enter your email address. Your result is sent there."]];
+  if (!EMAIL.test(email)) return [["email", "Enter your email address, like name@example.com."]];
+  if (confirm.toLowerCase() !== email.toLowerCase()) {
+    return [["email-confirm", confirm ? "The two email addresses don’t match." : "Type your email address again."]];
+  }
+  return [];
+}
+
 export function initDetails({ onCreated }) {
   const form = $("#details-form");
   const submit = $("#details-submit");
   const formError = $("#details-error");
 
-  for (const id of [...Object.keys(REQUIRED), "consent"]) {
+  for (const id of [...Object.keys(REQUIRED), "email", "email-confirm", "consent"]) {
     $(`#${id}`).addEventListener("input", () => fieldError(id, ""));
   }
-  $("#exam-code").addEventListener("blur", (e) => { e.target.value = e.target.value.trim().toUpperCase(); });
+  $("#exam-code").addEventListener("blur", (e) => {
+    e.target.value = e.target.value.trim().toUpperCase();
+    lookup();
+  });
+  $("#candidate-id").addEventListener("blur", lookup);
+  // Pasting into the second field defeats its purpose.
+  $("#email-confirm").addEventListener("paste", (e) => e.preventDefault());
+  if ($("#exam-code").value && $("#candidate-id").value) lookup();
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
     setText(formError, "");
+    await lookup();
     let firstInvalid = null;
     for (const [id, message] of Object.entries(REQUIRED)) {
       const empty = !$(`#${id}`).value.trim();
       fieldError(id, empty ? message : "");
       if (empty && !firstInvalid) firstInvalid = $(`#${id}`);
+    }
+    fieldError("email", "");
+    fieldError("email-confirm", "");
+    for (const [id, message] of emailProblems()) {
+      fieldError(id, message);
+      if (!firstInvalid) firstInvalid = $(`#${id}`);
     }
     const consent = $("#consent").checked;
     fieldError("consent", consent ? "" : "Tick the box to agree before you continue.");
@@ -65,13 +125,15 @@ export function initDetails({ onCreated }) {
         candidateName: $("#candidate-name").value.trim(),
         candidateId: $("#candidate-id").value.trim(),
         examCode: $("#exam-code").value.trim().toUpperCase(),
+        email: emailFromList() ? null : $("#email").value.trim(),
+        emailConfirm: emailFromList() ? null : $("#email-confirm").value.trim(),
         consent: true,
         clientInfo: clientInfo(),
       });
       onCreated(api);
     } catch (err) {
       const field = SERVER_FIELDS[err.body?.field] || (err.code === "unknown_exam_code" ? "exam-code" : null);
-      if (field) {
+      if (field && !$(`#${field}`).closest("[hidden]")) {
         fieldError(field, err.message);
         $(`#${field}`).focus();
       } else if (err.status === 429) {

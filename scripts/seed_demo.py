@@ -120,6 +120,8 @@ def seed(clear: bool, remove_only: bool = False) -> None:
             paper = build_paper(exam, session_id, track)
             session = ExamSession(
                 id=session_id, candidate_name=name, candidate_id=cid,
+                # A reserved test domain, so a demo session can never be emailed for real.
+                email=f"{cid.lower()}@example.invalid",
                 candidate_key=candidate_key(cid), track_id=track.id, track_name=track.name,
                 exam_id=exam.id, exam_code=exam.code, exam_name=exam.name,
                 duration_min=exam.duration_min, paper=paper, policy=policy_of(exam, track),
