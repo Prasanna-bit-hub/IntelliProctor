@@ -95,7 +95,8 @@ def load_admin(admin_id: str) -> Admin | None:
 @login_manager.unauthorized_handler
 def unauthorized():
     if request.path.startswith(("/admin/api/", "/admin/snapshots/", "/admin/identity/",
-                                "/admin/roster-photos/")) or request.is_json:
+                                "/admin/roster-photos/", "/admin/question-images/")) \
+            or request.is_json:
         return jsonify({"error": "unauthorized", "message": "Please sign in."}), 401
     return redirect(url_for("admin.login", next=request.full_path.rstrip("?")))
 

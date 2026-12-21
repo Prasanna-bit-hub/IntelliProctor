@@ -115,6 +115,8 @@ def readiness(exam: Exam) -> list[str]:
     if not tracks:
         return ["Turn on at least one track."]
     problems = []
+    if exam.selection_mode == "assigned":
+        problems += list_problems(exam, {t.id for t in tracks})
     left = placeholder_count(exam)
     if left:
         problems.append(f"{left} placeholder{'s' if left != 1 else ''} left. Replace or delete "
@@ -141,6 +143,28 @@ def readiness(exam: Exam) -> list[str]:
                 problems.append(f"{where} draws {section.draw_count} questions, but its pool "
                                 f"has only {size}" + (" left" if uses[pool.id] > 1 else "") + ".")
     return problems
+
+
+def list_problems(exam: Exam, offered_ids: set[int]) -> list[str]:
+    """Why an ``assigned`` drive's candidate list can't be checked in against yet."""
+    entries = exam.roster_entries
+    if not entries:
+        return ["Upload the candidate list. In this drive each candidate is assigned a track, "
+                "so only listed candidates can check in."]
+    problems = []
+    missing = sum(1 for e in entries if e.track_id is None)
+    off = sum(1 for e in entries if e.track_id is not None and e.track_id not in offered_ids)
+    if missing:
+        problems.append(f"{_people(missing)} on the candidate list "
+                        f"{'has' if missing == 1 else 'have'} no track.")
+    if off:
+        problems.append(f"{_people(off)} on the candidate list {'is' if off == 1 else 'are'} "
+                        "assigned to a track that’s turned off.")
+    return problems
+
+
+def _people(n: int) -> str:
+    return f"{n} candidate{'s' if n != 1 else ''}"
 
 
 def ensure_ready(exam: Exam) -> None:
@@ -300,7 +324,7 @@ def copy_structure(source: Exam, target: Exam) -> None:
                          correct_options=list(q.correct_options or []) or None,
                          partial_marks=q.partial_marks, difficulty=q.difficulty,
                          tags=list(q.tags or []) or None, explanation=q.explanation,
-                         image=None)
+                         image=q.image)  # the caller copies the file to a key of its own
     for track in source.tracks:
         for section in track.sections:
             if section.shares_section_id in sections:

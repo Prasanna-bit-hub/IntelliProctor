@@ -1,6 +1,5 @@
-// Admin exams list: every exam with its check-in state, and a dialog to create one.
+// Admin drives list: every drive with its check-in state, and a dialog to create one.
 import { $, h, setText } from "../lib/dom.js";
-import { formatMarks } from "../lib/format.js";
 import { adminFetch } from "./http.js";
 
 const tbody = $("#rows");
@@ -13,7 +12,8 @@ function checkInCell(exam) {
   }
   return h("td", {},
     h("span", { class: "status status--ended" }, "Closed"),
-    !exam.question_count && h("span", { class: "sub" }, "No questions yet"));
+    exam.problems.length > 0 && h("span", { class: "sub" },
+      exam.placeholders ? `${plural(exam.placeholders, "placeholder")} left` : "Not ready to open"));
 }
 
 async function copy(text, button) {
@@ -35,10 +35,9 @@ function row(exam) {
       h("a", { href: `/admin/exams/${exam.id}` }, exam.name),
       h("span", { class: "sub mono" }, exam.code)),
     checkInCell(exam),
+    h("td", { class: "num mono" }, String(exam.track_count)),
     h("td", { class: "num mono" }, String(exam.question_count)),
-    h("td", { class: "num mono" }, formatMarks(exam.total_marks)),
     h("td", { class: "num mono" }, `${exam.duration_min} min`),
-    h("td", { class: "num mono" }, `${exam.pass_percent}%`),
     h("td", { class: "num mono" }, String(exam.session_count)),
     h("td", { class: "cell-action" }, exam.active ? copyButton : null));
 }
@@ -52,18 +51,18 @@ async function load() {
     $("#exams-table").hidden = exams.length === 0;
     const open = exams.filter((e) => e.active).length;
     setText($("#summary"), exams.length
-      ? `${plural(exams.length, "exam")}, ${open} open for check-in`
-      : "No exams yet");
+      ? `${plural(exams.length, "drive")}, ${open} open for check-in`
+      : "No drives yet");
   } catch (err) {
     if (err.status === 401) return;
     tbody.replaceChildren();
     setText($("#error-detail"), err.message);
     $("#state-error").hidden = false;
-    setText($("#summary"), "Exams didn’t load");
+    setText($("#summary"), "Drives didn’t load");
   }
 }
 
-// ---------------------------------------------------------------- new exam
+// ---------------------------------------------------------------- new drive
 
 const dialog = $("#new-dialog");
 const form = $("#new-form");

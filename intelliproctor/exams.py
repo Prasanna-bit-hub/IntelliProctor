@@ -570,7 +570,8 @@ def question_dict(q: Question) -> dict:
         "difficulty": q.difficulty,
         "tags": list(q.tags or []),
         "explanation": q.explanation,
-        "image": bool(q.image),
+        # Changes with the image, so the admin page's cached copy is never a stale one.
+        "image": q.image.rsplit("/", 1)[-1][:8] if q.image else None,
         "placeholder": is_placeholder(q),
     }
 
@@ -589,6 +590,7 @@ def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dic
         "track_count": sum(1 for t in exam.tracks if t.enabled),
         "placeholders": placeholder_count(exam),
         "problems": readiness(exam),
+        "listed": len(exam.roster_entries),
         "session_count": sessions,
         "locked": sessions > 0,
         "link": f"{origin}/?code={exam.code}",

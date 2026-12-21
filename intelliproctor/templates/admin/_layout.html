@@ -14,7 +14,7 @@
   </a>
   <nav class="admin-nav" aria-label="Admin">
     <a href="{{ url_for('admin.sessions_page') }}" {% if active == 'sessions' %}aria-current="page"{% endif %}>Sessions<span class="nav-count" title="Emergency requests waiting"{% if not pending_emergencies %} hidden{% endif %} id="emergency-count">{{ pending_emergencies }}</span><span class="visually-hidden" id="emergency-count-label">{% if pending_emergencies %} ({{ pending_emergencies }} emergency {{ 'request' if pending_emergencies == 1 else 'requests' }} waiting){% endif %}</span></a>
-    <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Exams</a>
+    <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Drives</a>
   </nav>
   <div class="admin-bar__end">
     {% if active == 'sessions' %}

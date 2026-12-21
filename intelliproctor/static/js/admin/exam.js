@@ -1,16 +1,19 @@
-// Admin exam editor: questions (add, edit, reorder, delete), settings, check-in, duplicate.
-import { $, $$, h, setText } from "../lib/dom.js";
-import { formatMarks, marksLabel } from "../lib/format.js";
+// Admin drive page: the drive's head, readiness, settings, check-in, duplicate and delete.
+// Tracks and questions are in bank.js, import in bank-import.js, the candidate list in
+// candidates.js and roster photos in roster.js.
+import { $, h, setText } from "../lib/dom.js";
+import { initImport } from "./bank-import.js";
+import { initBank, openFirstUnfinished, renderBank } from "./bank.js";
+import { initCandidates } from "./candidates.js";
 import { adminFetch } from "./http.js";
 import { initRoster } from "./roster.js";
 
 const root = $("#exam-edit");
 const api = `/admin/api/exams/${root.dataset.examId}`;
-const LETTERS = "ABCDEF";
-const MAX_OPTIONS = 6;
 const SETTINGS = ["name", "code", "duration_min", "pass_percent", "eligibility_min_integrity",
                   "auto_end_below", "max_resumes"];
-const FLAGS = ["shuffle_questions", "shuffle_options", "show_result_to_candidate"];
+const FLAGS = ["shuffle_questions", "shuffle_options"];
+const CHOICES = ["selection_mode", "release_policy"];
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 let exam = null;
@@ -25,73 +28,43 @@ function renderHead() {
   setText($("#exam-title"), exam.name);
   setText($("#fact-code"), exam.code);
   setText($("#fact-checkin"), exam.active ? "Open for check-in" : "Closed");
-  setText($("#fact-questions"), `${plural(exam.question_count, "question")}, ${marksLabel(exam.total_marks)}`);
+  setText($("#fact-tracks"), `${plural(exam.track_count, "track")} offered`);
+  setText($("#fact-questions"), `${plural(exam.question_count, "question")} in the bank`);
   setText($("#fact-sessions"), exam.session_count ? plural(exam.session_count, "candidate") : "No candidates yet");
 
   const toggle = $("#toggle-active");
-  toggle.disabled = !exam.active && exam.question_count === 0; // the empty state says why
+  toggle.disabled = !exam.active && exam.problems.length > 0; // the readiness box says why
   setText(toggle, exam.active ? "Close check-in" : "Open for check-in");
   toggle.classList.toggle("button--quiet", exam.active);
   $("#copy-link").hidden = !exam.active;
   $("#delete-exam").hidden = exam.locked;
-  $("#add-question").hidden = exam.locked;
 
   const lock = $("#lock-note");
   lock.hidden = !exam.locked;
   setText(lock, exam.locked
-    ? `${plural(exam.session_count, "candidate has", "candidates have")} taken this exam, so its questions and code are fixed and every result keeps its meaning. To change them, duplicate the exam.`
+    ? `${plural(exam.session_count, "candidate has", "candidates have")} checked in to this drive, so its sections, questions and code are fixed and every result keeps its meaning. You can still rename tracks, change their pass marks and choose which are offered. To change more, duplicate the drive.`
     : "");
-}
 
-function optionItem(option, index) {
-  return h("li", { class: "q__opt", "data-correct": option.correct || null },
-    h("span", { class: "q__letter mono", "aria-hidden": "true" }, LETTERS[index]),
-    h("span", { class: "q__opt-text" }, option.text),
-    option.correct && h("span", { class: "q__correct" }, h("span", { "aria-hidden": "true" }, "✓ "), "Correct"));
-}
-
-function questionItem(q, index) {
-  const last = index === exam.questions.length - 1;
-  const actions = exam.locked ? null : h("div", { class: "q__actions" },
-    h("button", { class: "button button--quiet button--small", type: "button", disabled: index === 0 || null,
-                  onclick: () => move(index, -1), "aria-label": `Move question ${index + 1} up` }, "Move up"),
-    h("button", { class: "button button--quiet button--small", type: "button", disabled: last || null,
-                  onclick: () => move(index, 1), "aria-label": `Move question ${index + 1} down` }, "Move down"),
-    h("button", { class: "button button--quiet button--small", type: "button",
-                  onclick: () => openQuestion(q), "aria-label": `Edit question ${index + 1}` }, "Edit"),
-    h("button", { class: "button button--quiet button--small", type: "button",
-                  onclick: () => deleteQuestion(q, index), "aria-label": `Delete question ${index + 1}` }, "Delete"));
-  const scoring = q.negative_marks
-    ? `${marksLabel(q.marks)}, −${formatMarks(q.negative_marks)} if wrong`
-    : marksLabel(q.marks);
-  return h("li", { class: "q", dataset: { id: q.id } },
-    h("div", { class: "q__head" },
-      h("span", { class: "q__n mono", "aria-hidden": "true" }, String(index + 1)),
-      h("p", { class: "q__text" }, h("span", { class: "visually-hidden" }, `Question ${index + 1}: `), q.text),
-      h("span", { class: "q__marks mono" }, scoring)),
-    h("ol", { class: "q__options", "aria-label": "Options" }, q.options.map(optionItem)),
-    actions);
-}
-
-function renderQuestions() {
-  $("#qlist").replaceChildren(...exam.questions.map(questionItem));
-  $("#q-empty").hidden = exam.questions.length > 0;
-  setText($("#questions-sum"), exam.questions.length
-    ? `${plural(exam.questions.length, "question")} worth ${marksLabel(exam.total_marks)}, in the order candidates see them${exam.shuffle_questions ? " unless shuffled" : ""}.`
-    : "None yet.");
+  const box = $("#readiness");
+  box.hidden = exam.problems.length === 0;
+  setText($("#readiness-lead"), exam.active
+    ? "Check-in is open, but:"
+    : `Before you open check-in, fix ${exam.problems.length === 1 ? "this" : `these ${exam.problems.length} things`}:`);
+  $("#readiness-list").replaceChildren(...exam.problems.map((p) => h("li", null, p)));
 }
 
 function fillSettings() {
   const form = $("#settings-form");
   for (const key of SETTINGS) form.elements[key].value = exam[key];
   for (const key of FLAGS) form.elements[key].checked = Boolean(exam[key]);
+  for (const key of CHOICES) form.elements[key].value = exam[key];
   form.elements.code.readOnly = exam.locked;
   form.elements.code.title = exam.locked ? "Fixed: candidates have used this code" : "";
 }
 
 function render({ settings = false } = {}) {
   renderHead();
-  renderQuestions();
+  renderBank(exam);
   if (settings) fillSettings();
   root.removeAttribute("aria-busy");
 }
@@ -99,17 +72,25 @@ function render({ settings = false } = {}) {
 async function load() {
   try {
     exam = (await adminFetch(api)).exam;
+    openFirstUnfinished(exam);
     render({ settings: true });
   } catch (err) {
     if (err.status === 404) {
-      pageError("This exam no longer exists.");
+      pageError("This drive no longer exists.");
     } else if (err.status !== 401) {
-      pageError(`The exam didn’t load: ${err.message}`);
+      pageError(`The drive didn’t load: ${err.message}`);
     }
   }
 }
 
-/** Run a change, then show the exam the server sends back. */
+/** Show the drive the server sent back after a change. */
+function apply(next, message) {
+  exam = next;
+  render();
+  if (message) announce(message);
+}
+
+/** Run a change, then show the drive the server sends back. */
 async function change(promise, message) {
   pageError();
   try {
@@ -162,13 +143,17 @@ function ask({ title, text, yes, no, run }) {
 }
 $("#confirm-no").addEventListener("click", () => confirmDialog.close());
 
+const ctx = { api, ask, announce, apply, change, exam: () => exam };
+initBank(ctx);
+initImport(ctx);
+initCandidates(ctx);
 initRoster({ api, ask, announce });
 
 $("#delete-exam").addEventListener("click", () => ask({
-  title: "Delete this exam?",
-  text: `This deletes ${exam.name} and its ${plural(exam.question_count, "question")}. No candidate has taken it. You can’t undo this.`,
-  yes: "Delete exam",
-  no: "Keep exam",
+  title: "Delete this drive?",
+  text: `This deletes ${exam.name}, its ${plural(exam.tracks.length, "track")} and ${plural(exam.question_count, "question")}. No candidate has checked in to it. You can’t undo this.`,
+  yes: "Delete drive",
+  no: "Keep drive",
   run: async () => {
     await adminFetch(api, { method: "DELETE" });
     window.location.assign("/admin/exams");
@@ -199,167 +184,6 @@ $("#dup-form").addEventListener("submit", async (event) => {
     const field = ["name", "code"].includes(err.body?.field) ? err.body.field : null;
     if (field) setText($(`#dup-${field}-error`), err.message);
     else if (err.status !== 401) setText($("#dup-error"), err.message);
-  }
-});
-
-// ---------------------------------------------------------------- questions
-
-async function move(index, by) {
-  const ids = exam.questions.map((q) => q.id);
-  const [id] = ids.splice(index, 1);
-  ids.splice(index + by, 0, id);
-  if (await change(adminFetch(`${api}/questions/order`, { method: "PUT", json: { ids } }),
-                   `Question moved to position ${index + by + 1}.`)) {
-    // Keep focus on the same control of the moved question.
-    const label = by < 0 ? "up" : "down";
-    const item = $(`#qlist li[data-id="${CSS.escape(id)}"]`);
-    const button = item && [...item.querySelectorAll("button")].find((b) => b.textContent === `Move ${label}` && !b.disabled);
-    (button || item?.querySelector("button"))?.focus();
-  }
-}
-
-function deleteQuestion(q, index) {
-  ask({
-    title: `Delete question ${index + 1}?`,
-    text: `“${q.text.length > 120 ? `${q.text.slice(0, 117)}…` : q.text}” and its options will be removed.${
-      exam.questions.length === 1 && exam.active ? " It’s the last question, so check-in will close." : ""}`,
-    yes: "Delete question",
-    no: "Keep it",
-    run: async () => {
-      exam = (await adminFetch(`${api}/questions/${encodeURIComponent(q.id)}`, { method: "DELETE" })).exam;
-      render();
-      announce("Question deleted.");
-    },
-  });
-}
-
-const qDialog = $("#q-dialog");
-const qForm = $("#q-form");
-let editing = null; // question being edited, or null when adding
-let draft = [];     // [{ text, correct }]
-
-function renderOptions(focusIndex = null) {
-  const list = $("#q-options");
-  list.replaceChildren(...draft.map((option, i) => {
-    const radio = h("input", { type: "radio", name: "q-correct", value: String(i),
-                               "aria-label": `Option ${LETTERS[i]} is the correct answer` });
-    radio.checked = option.correct;
-    radio.addEventListener("change", () => {
-      draft.forEach((o, j) => { o.correct = j === i; });
-      setText($("#q-correct-error"), "");
-    });
-    const input = h("input", { class: "input", type: "text", maxlength: "500", value: option.text,
-                               "aria-label": `Option ${LETTERS[i]}` });
-    input.addEventListener("input", () => { draft[i].text = input.value; });
-    const remove = h("button", { class: "button button--quiet button--small", type: "button",
-                                 "aria-label": `Remove option ${LETTERS[i]}`,
-                                 disabled: draft.length <= 2 || null }, "Remove");
-    remove.addEventListener("click", () => {
-      draft.splice(i, 1);
-      renderOptions(Math.min(i, draft.length - 1));
-    });
-    return h("li", { class: "q-edit-opt" },
-      h("label", { class: "q-edit-opt__pick" }, radio,
-        h("span", { class: "mono", "aria-hidden": "true" }, LETTERS[i])),
-      input, remove);
-  }));
-  $("#q-add-option").disabled = draft.length >= MAX_OPTIONS;
-  if (focusIndex !== null) list.querySelectorAll("input.input")[focusIndex]?.focus();
-}
-
-function clearQuestionErrors() {
-  for (const id of ["text", "options", "correct", "marks", "negative_marks"]) setText($(`#q-${id}-error`), "");
-  setText($("#q-error"), "");
-  for (const el of $$("[aria-invalid]", qForm)) el.removeAttribute("aria-invalid");
-}
-
-function openQuestion(q = null) {
-  editing = q;
-  clearQuestionErrors();
-  setText($("#q-title"), q ? `Edit question ${exam.questions.indexOf(q) + 1}` : "Add a question");
-  $("#q-text").value = q?.text ?? "";
-  draft = q ? q.options.map((o) => ({ ...o })) : [0, 1, 2, 3].map(() => ({ text: "", correct: false }));
-  $("#q-marks").value = q ? formatMarks(q.marks) : "1";
-  $("#q-negative").value = q ? formatMarks(q.negative_marks) : "0";
-  renderOptions();
-  qDialog.showModal();
-  $("#q-text").focus();
-}
-
-$("#add-question").addEventListener("click", () => openQuestion());
-$("#q-cancel").addEventListener("click", () => qDialog.close());
-$("#q-add-option").addEventListener("click", () => {
-  draft.push({ text: "", correct: false });
-  renderOptions(draft.length - 1);
-});
-
-const QUESTION_FIELDS = { text: "#q-text", marks: "#q-marks", negative_marks: "#q-negative" };
-
-function showQuestionError(field, message) {
-  setText($(`#q-${field}-error`), message);
-  const input = QUESTION_FIELDS[field] && $(QUESTION_FIELDS[field]);
-  if (input) {
-    input.setAttribute("aria-invalid", "true");
-    input.focus();
-  } else {
-    $("#q-options input")?.focus();
-  }
-}
-
-const MARKS_PATTERN = /^\d{1,3}(\.\d{1,2})?$/;
-
-// The common mistakes, caught before sending. The server checks everything again.
-function questionProblem({ text, options, marks, negative_marks: negative }) {
-  if (!text.trim()) return ["text", "Question is required."];
-  const seen = [];
-  for (const [i, option] of options.entries()) {
-    const value = option.text.trim().toLocaleLowerCase();
-    if (!value) return ["options", `Option ${LETTERS[i]} is empty.`];
-    if (seen.includes(value)) return ["options", `Option ${LETTERS[i]} repeats an earlier option.`];
-    seen.push(value);
-  }
-  if (options.filter((o) => o.correct).length !== 1) return ["correct", "Mark exactly one option as correct."];
-  if (!MARKS_PATTERN.test(marks) || Number(marks) < 0.01 || Number(marks) > 100) {
-    return ["marks", "Marks must be from 0.01 to 100, with at most two decimal places."];
-  }
-  if (!MARKS_PATTERN.test(negative) || Number(negative) > 100) {
-    return ["negative_marks", "Negative marks must be from 0 to 100, with at most two decimal places."];
-  }
-  if (Number(negative) > Number(marks)) return ["negative_marks", "Negative marks can't be more than the question's marks."];
-  return null;
-}
-
-qForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  clearQuestionErrors();
-  const payload = {
-    text: $("#q-text").value,
-    options: draft.map((o) => ({ text: o.text, correct: o.correct })),
-    marks: $("#q-marks").value.trim(),
-    negative_marks: $("#q-negative").value.trim() || "0",
-  };
-  const problem = questionProblem(payload);
-  if (problem) {
-    showQuestionError(...problem);
-    return;
-  }
-  const save = $("#q-save");
-  save.disabled = true;
-  try {
-    const url = editing ? `${api}/questions/${encodeURIComponent(editing.id)}` : `${api}/questions`;
-    exam = (await adminFetch(url, { method: editing ? "PUT" : "POST", json: payload })).exam;
-    render();
-    qDialog.close();
-    announce(editing ? "Question saved." : "Question added.");
-  } catch (err) {
-    const field = err.body?.field;
-    if (field && $(`#q-${field}-error`)) {
-      showQuestionError(field, err.message);
-    } else if (err.status !== 401) {
-      setText($("#q-error"), err.message);
-    }
-  } finally {
-    save.disabled = false;
   }
 });
 
@@ -411,6 +235,7 @@ settingsForm.addEventListener("submit", async (event) => {
   json.code = json.code.toUpperCase();
   if (exam.locked) delete json.code;
   for (const key of FLAGS) json[key] = settingsForm.elements[key].checked;
+  for (const key of CHOICES) json[key] = settingsForm.elements[key].value;
   const problem = settingsProblem(json);
   if (problem) {
     showSettingError(...problem);
@@ -428,13 +253,14 @@ settingsForm.addEventListener("submit", async (event) => {
       showSettingError(field, err.message);
     } else if (err.status !== 401) {
       setText($("#settings-status"), `Not saved: ${err.message}`);
+      if (err.body?.problems) pageError(err.body.problems.join(" "));
     }
   } finally {
     save.disabled = false;
   }
 });
 
-// The CSV prints times in the reviewer's time zone, like the PDF report.
+// The CSV prints times in the reviewer’s time zone, like the PDF report.
 const csv = $("#download-csv");
 csv.href += `?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
 

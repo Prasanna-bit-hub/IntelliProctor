@@ -10,13 +10,17 @@ turned on or off, and their pass mark changed (sessions keep the one they starte
 from __future__ import annotations
 
 import json
+import logging
+import uuid
 from datetime import UTC, datetime
 
 from flask import Blueprint, Response, abort, current_app, jsonify, render_template, request
 from flask_login import current_user, login_required
 from sqlalchemy import select
+from werkzeug.exceptions import RequestEntityTooLarge
 
-from .admin import LogoutForm
+from . import candidate_list, question_bank
+from .admin import LogoutForm, _stored_photo
 from .exams import (
     ExamError,
     apply_exam_fields,
@@ -33,7 +37,7 @@ from .identity import IdentityError, delete_roster_photo, roster_dict, save_rost
 from .models import Exam, Question, RosterPhoto, Section, Track
 from .report import resolve_tz
 from .services import SnapshotError, clean_snapshot
-from .storage import StorageError
+from .storage import StorageError, question_image_key
 from .tracks import (
     MAX_SECTIONS,
     MAX_TRACKS,
@@ -50,6 +54,8 @@ from .tracks import (
 )
 
 bp = Blueprint("exam_admin", __name__, url_prefix="/admin")
+log = logging.getLogger(__name__)
+MAX_UPLOAD_BYTES = 5_000_000  # a spreadsheet of questions or candidates
 
 
 def _origin() -> str:
@@ -110,6 +116,35 @@ def _still_ready(exam: Exam) -> None:
 def exam_error(exc: ExamError):
     db.session.rollback()
     return jsonify(exc.to_dict()), exc.status
+
+
+@bp.errorhandler(RequestEntityTooLarge)
+def too_large(_exc):
+    return jsonify({"error": "too_large", "field": "file",
+                    "message": "That file is too large."}), 413
+
+
+def _upload(field: str, limit: int):
+    """The uploaded file (FileStorage) and its bytes; larger bodies than usual are allowed."""
+    request.max_content_length = limit + 64_000  # room for the rest of the form
+    upload = request.files.get(field)
+    if upload is None or not upload.filename:
+        raise ExamError("Choose a file.", field)
+    data = upload.read(limit + 1)
+    if len(data) > limit:
+        raise ExamError(f"Use a file under {limit // 1_000_000} MB.", field, 413, "too_large")
+    return upload, data
+
+
+def _drop_files(keys: list[str]) -> None:
+    """Delete stored question images once the change that dropped them is committed."""
+    keys = [k for k in keys if k]
+    if not keys:
+        return
+    try:
+        current_app.extensions["snapshot_storage"].delete_many(keys)
+    except StorageError:
+        log.warning("couldn't delete %d question image(s); they're no longer used", len(keys))
 
 
 def _detail(exam: Exam, status: int = 200):
@@ -175,6 +210,7 @@ def api_exam(exam_id: int):
 def api_update_exam(exam_id: int):
     exam = _exam(exam_id)
     apply_exam_fields(exam, _body(), partial=True)
+    _still_ready(exam)
     db.session.commit()
     return _detail(exam)
 
@@ -186,8 +222,10 @@ def api_delete_exam(exam_id: int):
     if exam_locked(exam):
         raise ExamError("Candidates have taken this drive, so it can't be deleted. Close it "
                         "instead.", None, 409, "exam_locked")
+    images = question_bank.question_image_keys(exam.questions)
     db.session.delete(exam)
     db.session.commit()
+    _drop_files(images)
     return jsonify({"deleted": True})
 
 
@@ -196,8 +234,26 @@ def api_delete_exam(exam_id: int):
 def api_duplicate_exam(exam_id: int):
     data = request.get_json(silent=True) or {}
     copy = duplicate_exam(_exam(exam_id), data.get("code") or None, data.get("name") or None)
+    _copy_images(copy)
     db.session.commit()
     return _detail(copy, 201)
+
+
+def _copy_images(copy: Exam) -> None:
+    """Give each copied question its own copy of the image, so deleting one keeps the other."""
+    storage = current_app.extensions["snapshot_storage"]
+    for q in copy.questions:
+        if not q.image:
+            continue
+        try:
+            data = storage.read(q.image)
+            key = question_image_key(str(uuid.uuid4()))
+            if data:
+                storage.save(key, data)
+            q.image = key if data else None
+        except StorageError:
+            log.warning("a question image wasn't copied")
+            q.image = None
 
 
 # --------------------------------------------------------------------------- tracks
@@ -240,6 +296,7 @@ def api_delete_track(exam_id: int, track_id: int):
     if any(s.shares_section_id in own for s in all_sections(exam) if s.track is not track):
         raise ExamError("Sections of other tracks share this track's questions. Change them "
                         "first.", None, 409, "shared")
+    images = question_bank.question_image_keys(q for s in track.sections for q in s.questions)
     for section in track.sections:
         for q in list(section.questions):
             exam.questions.remove(q)
@@ -247,6 +304,7 @@ def api_delete_track(exam_id: int, track_id: int):
     renumber_tracks(exam)
     _still_ready(exam)
     db.session.commit()
+    _drop_files(images)
     return _detail(exam)
 
 
@@ -301,12 +359,14 @@ def api_delete_section(exam_id: int, section_id: int):
         raise ExamError("Other sections share this section's questions. Change them first.",
                         None, 409, "shared")
     track = section.track
+    images = question_bank.question_image_keys(section.questions)
     for q in list(section.questions):
         exam.questions.remove(q)
     track.sections.remove(section)
     renumber_sections(track)
     _still_ready(exam)
     db.session.commit()
+    _drop_files(images)
     return _detail(exam)
 
 
@@ -377,6 +437,7 @@ def api_delete_question(exam_id: int, question_id: str):
     question = _question(exam, question_id)
     ensure_unlocked(exam)
     section = question.section
+    image = question.image
     if section is not None:  # first: removing it from the drive deletes it at the next flush
         section.questions.remove(question)
         renumber_questions(section)
@@ -386,6 +447,7 @@ def api_delete_question(exam_id: int, question_id: str):
     if exam.active and readiness(exam):
         exam.active = False  # nothing left to sit in one of its sections
     db.session.commit()
+    _drop_files([image])
     return _detail(exam)
 
 
@@ -407,6 +469,145 @@ def api_reorder_questions(exam_id: int):
     db.session.commit()
     db.session.refresh(exam)
     return _detail(exam)
+
+
+# --------------------------------------------------------------------------- question images
+
+@bp.post("/api/exams/<int:exam_id>/questions/<question_id>/image")
+@login_required
+def api_set_question_image(exam_id: int, question_id: str):
+    """multipart/form-data: image (JPEG, PNG or WebP, under 2 MB). Kept as a JPEG."""
+    exam = _exam(exam_id)
+    question = _question(exam, question_id)
+    ensure_unlocked(exam)
+    _, data = _upload("image", question_bank.MAX_IMAGE_BYTES)
+    clean = question_bank.clean_question_image(data)
+    try:
+        old = question_bank.set_question_image(question, clean)
+    except StorageError as exc:
+        raise ExamError("Couldn't store the image. Try again.", "image", 502,
+                        "storage_unavailable") from exc
+    db.session.commit()
+    _drop_files(old)
+    return _detail(exam)
+
+
+@bp.delete("/api/exams/<int:exam_id>/questions/<question_id>/image")
+@login_required
+def api_remove_question_image(exam_id: int, question_id: str):
+    exam = _exam(exam_id)
+    question = _question(exam, question_id)
+    ensure_unlocked(exam)
+    old, question.image = question.image, None
+    db.session.commit()
+    _drop_files([old])
+    return _detail(exam)
+
+
+@bp.get("/question-images/<question_id>.jpg")
+@login_required
+def question_image(question_id: str):
+    question = db.session.get(Question, question_id)
+    if question is None or not question.image:
+        abort(404)
+    return _stored_photo(question.image)
+
+
+# --------------------------------------------------------------------------- import, export
+
+@bp.get("/exams/question-template.csv")
+@login_required
+def question_template():
+    resp = Response("\ufeff" + question_bank.template_csv(), mimetype="text/csv")
+    resp.headers["Content-Disposition"] = 'attachment; filename="question-template.csv"'
+    return resp
+
+
+@bp.get("/exams/<int:exam_id>/questions.csv")
+@login_required
+def exam_questions_csv(exam_id: int):
+    """The drive's question bank, in the import template's columns (answers included)."""
+    exam = _exam(exam_id)
+    resp = Response("\ufeff" + question_bank.export_csv(exam), mimetype="text/csv")
+    resp.headers["Content-Disposition"] = (
+        f'attachment; filename="questions-{exam.code}.csv"')
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/api/exams/<int:exam_id>/questions/import")
+@login_required
+def api_import_questions(exam_id: int):
+    """multipart/form-data: file (.csv or .xlsx). Without confirm=1 it only previews.
+    With it, it saves every row (skip_duplicates=1, the default, leaves duplicates out)."""
+    exam = _exam(exam_id)
+    ensure_unlocked(exam)
+    upload, data = _upload("file", MAX_UPLOAD_BYTES)
+    rows = question_bank.preview(exam, question_bank.read_rows(upload.filename, data))
+    preview = {"summary": question_bank.summary(rows), "rows": [r.to_dict() for r in rows]}
+    if request.form.get("confirm") != "1":
+        return jsonify(preview)
+    done = question_bank.import_rows(exam, rows,
+                                     skip_duplicates=request.form.get("skip_duplicates") != "0")
+    _still_ready(exam)
+    db.session.commit()
+    db.session.refresh(exam)
+    return jsonify({"imported": done, "exam": exam_dict(exam, _origin(), with_questions=True)})
+
+
+# --------------------------------------------------------------------------- candidate list
+
+def _entries(exam: Exam) -> list[dict]:
+    return [candidate_list.entry_dict(e)
+            for e in sorted(exam.roster_entries, key=lambda e: e.candidate_key)]
+
+
+@bp.get("/api/exams/<int:exam_id>/candidates")
+@login_required
+def api_candidates(exam_id: int):
+    return jsonify({"candidates": _entries(_exam(exam_id))})
+
+
+@bp.post("/api/exams/<int:exam_id>/candidates")
+@login_required
+def api_upload_candidates(exam_id: int):
+    """multipart/form-data: file (.csv or .xlsx: candidate_id, name, email, track). Without
+    confirm=1 it only previews; with it, it adds and updates the listed candidates."""
+    exam = _exam(exam_id)
+    upload, data = _upload("file", MAX_UPLOAD_BYTES)
+    rows = candidate_list.preview(exam, candidate_list.read_rows(upload.filename, data))
+    preview = {"summary": candidate_list.summary(rows), "rows": [r.to_dict() for r in rows]}
+    if request.form.get("confirm") != "1":
+        return jsonify(preview)
+    done = candidate_list.save_rows(exam, rows)
+    _still_ready(exam)
+    db.session.commit()
+    return jsonify({"saved": done, "candidates": _entries(exam),
+                    "exam": exam_dict(exam, _origin(), with_questions=True)})
+
+
+@bp.delete("/api/exams/<int:exam_id>/candidates/<int:entry_id>")
+@login_required
+def api_delete_candidate(exam_id: int, entry_id: int):
+    exam = _exam(exam_id)
+    entry = next((e for e in exam.roster_entries if e.id == entry_id), None)
+    if entry is None:
+        abort(404)
+    exam.roster_entries.remove(entry)
+    _still_ready(exam)
+    db.session.commit()
+    return jsonify({"candidates": _entries(exam),
+                    "exam": exam_dict(exam, _origin(), with_questions=True)})
+
+
+@bp.delete("/api/exams/<int:exam_id>/candidates")
+@login_required
+def api_clear_candidates(exam_id: int):
+    exam = _exam(exam_id)
+    exam.roster_entries.clear()
+    _still_ready(exam)
+    db.session.commit()
+    return jsonify({"candidates": [], "exam": exam_dict(exam, _origin(), with_questions=True)})
 
 
 # --------------------------------------------------------------------------- roster photos

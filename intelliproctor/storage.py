@@ -1,8 +1,8 @@
 """Snapshot storage: a local folder in development, a private Supabase bucket in production.
 
 Keys always look like ``<session-uuid>/<uuid>.jpg`` (event snapshots, check-in and ID card
-photos) or ``roster/<uuid>.jpg`` (roster photos); anything else is refused so a key can never
-escape the storage root.
+photos), ``roster/<uuid>.jpg`` (roster photos) or ``questions/<uuid>.jpg`` (question
+images); anything else is refused so a key can never escape the storage root.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ import requests
 log = logging.getLogger(__name__)
 
 _UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
-KEY_RE = re.compile(rf"^(?:{_UUID}|roster)/{_UUID}\.jpg$")
+KEY_RE = re.compile(rf"^(?:{_UUID}|roster|questions)/{_UUID}\.jpg$")
 
 
 class StorageError(RuntimeError):
@@ -33,6 +33,10 @@ def snapshot_key(session_id: str, event_id: str) -> str:
 
 def roster_key(photo_id: str) -> str:
     return check_key(f"roster/{photo_id}.jpg")
+
+
+def question_image_key(image_id: str) -> str:
+    return check_key(f"questions/{image_id}.jpg")
 
 
 def check_key(key: str) -> str:

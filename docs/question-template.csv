@@ -1,0 +1,7 @@
+track,section,type,question,option_a,option_b,option_c,option_d,option_e,option_f,correct,marks,negative_marks,difficulty,tags,explanation,partial_marks
+Frontend Developer,Frontend Developer,single,[PLACEHOLDER — replace me] Your question. One option is correct.,First option,Second option,Third option,Fourth option,,,B,1,0,easy,"html, css",Only admins see this.,
+Frontend Developer,Frontend Developer,multi,"[PLACEHOLDER — replace me] A question with code. Put code between two lines of three backticks:
+```
+your code here
+```
+Several options can be correct.",First option,Second option,Third option,Fourth option,Fifth option,,"A,C",2,0.5,medium,javascript,,yes
