@@ -7,6 +7,7 @@ import {
 } from "../lib/format.js";
 import { createBreakdown } from "./breakdown.js";
 import { createDecisionDialog } from "./emergency.js";
+import { createEmails } from "./session-emails.js";
 import { renderIdentity } from "./identity.js";
 import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
@@ -25,6 +26,7 @@ const lightbox = createLightbox();
 const breakdown = createBreakdown($("#breakdown"), $("#breakdown-box"));
 const timeline = createTimeline($("#timeline"), { onSelect: selectEvent });
 const decision = createDecisionDialog({ onDone: () => load() });
+const emails = createEmails(id, { announce: (text) => setText($("#announce"), text), onChange: () => load() });
 
 // ---------------------------------------------------------------- header and score
 
@@ -354,6 +356,7 @@ async function load() {
     $("#state-error").hidden = true;
     $("#content").hidden = false;
     render();
+    emails.refresh();
   } catch (err) {
     if (err.status === 401) return;
     if (err.status === 404) gone();

@@ -764,3 +764,36 @@ input[readonly].input {
     justify-self: start;
   }
 }
+
+/* ------------------------------------------------------------------ results by track */
+
+.stats-table {
+  width: 100%;
+  margin-top: var(--space-4);
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.stats-table th,
+.stats-table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.stats-table tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.stats-table thead th {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.stats-table tbody th {
+  font-weight: 600;
+}
+
+.stats-table .num {
+  text-align: right;
+}

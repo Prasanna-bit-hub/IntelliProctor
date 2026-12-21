@@ -7,6 +7,7 @@ import json
 import logging
 import math
 import random
+import re
 from datetime import timedelta
 
 import pytest
@@ -387,6 +388,8 @@ def test_embeddings_never_appear_in_responses_or_logs(app, client, admin_client,
         roster = db.session.query(RosterPhoto).one().embedding
     secrets = [*session.face_reference, *roster, *ME, *unit(7)]
     text = "\n".join(bodies + [r.getMessage() for r in caplog.records])
+    # Timestamps like 13:52:20.146000 hold digits that a value such as 0.1460 matches by chance.
+    text = re.sub(r"\d{2}:\d{2}:\d{2}\.\d+", "<time>", text)
     for value in secrets:
         for written in (repr(value), f"{value:.6f}", f"{value:.4f}"):
             assert written not in text, written

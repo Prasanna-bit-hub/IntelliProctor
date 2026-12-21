@@ -28,6 +28,10 @@ TITLES = {
     "resumed": "Back in the exam",
     "verdict_changed": "Verdict changed",
     "outcome_changed": "Outcome changed",
+    "result_released": "Result emailed",
+    "result_corrected": "Correction emailed",
+    "result_held": "Result email held back",
+    "email_resent": "Email sent again",
 }
 
 VERDICT_WORDS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
@@ -87,7 +91,21 @@ def describe(entry: SessionLog) -> str:
         case "outcome_changed":
             new = OUTCOME_LABELS.get(data.get("outcome"))
             return f"Set to {new}." if new else "Back to the calculated outcome."
+        case "result_released":
+            return f"The result went to the candidate: {_shortlisted(data)}."
+        case "result_corrected":
+            return (f"The outcome changed after the result was sent, so the candidate was told: "
+                    f"{_shortlisted(data)}.")
+        case "result_held":
+            return ("The outcome changed to Needs review before the result went out, so it "
+                    "wasn't sent. Release it again once it's decided.")
+        case "email_resent":
+            return f"The {data.get('email', 'email')} email was sent again."
     return ""
+
+
+def _shortlisted(data: dict) -> str:
+    return "shortlisted" if data.get("shortlisted") else "not shortlisted"
 
 
 def log_dict(entry: SessionLog) -> dict:

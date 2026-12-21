@@ -948,3 +948,62 @@ a.idphoto__frame:hover img {
   grid-row: 1;
   grid-column: 2;
 }
+
+/* ------------------------------------------------------------------ emails */
+
+.emails .field-error:empty {
+  display: none;
+}
+
+.emails-table {
+  width: 100%;
+  margin-top: var(--space-4);
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+.emails-table th {
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  color: var(--text-muted);
+  font-weight: 500;
+  text-align: left;
+}
+
+.emails-table td {
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+
+.emails-table tr:last-child td {
+  border-bottom: 0;
+}
+
+.emails__to {
+  overflow-wrap: anywhere;
+}
+
+.emails__actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.emails__actions > * + * {
+  margin-left: var(--space-3);
+}
+
+.email-status {
+  font-weight: 600;
+}
+
+.email-status--failed {
+  color: var(--sev-high, var(--text));
+}
+
+.email-status--queued,
+.email-status--sending,
+.email-status--dropped,
+.email-status--skipped {
+  color: var(--text-muted);
+}

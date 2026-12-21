@@ -13,8 +13,9 @@ from intelliproctor.extensions import db
 from intelliproctor.models import ExamSession
 from intelliproctor.outcome import ELIGIBLE, NEEDS_REVIEW, NOT_ELIGIBLE, compute_outcome
 
-CSV_COLUMNS = ["Name", "Candidate ID", "Marks", "Out of", "Percent", "Result", "Integrity",
-               "Verdict", "Identity", "Outcome", "Outcome set by", "Status", "Resumes"]
+CSV_COLUMNS = ["Name", "Candidate ID", "Email", "Track", "Marks", "Out of", "Percent",
+               "Result", "Integrity", "Verdict", "Identity", "Outcome", "Outcome set by",
+               "Result email", "Status", "Resumes"]
 
 
 def outcome(passed=True, percent=80, integrity=95, verdict="CLEAN", status="completed",
@@ -179,13 +180,14 @@ def test_results_csv(app, client, admin_client):
     with app.app_context():
         exam_id = find_exam(DEMO_CODE).id
     rows = read_csv(admin_client, exam_id, "?tz=Asia/Kolkata")
-    assert rows[0][:13] == CSV_COLUMNS
-    assert rows[0][13:] == ["Started (Asia/Kolkata)", "Ended (Asia/Kolkata)"]
+    assert rows[0][:16] == CSV_COLUMNS
+    assert rows[0][16:] == ["Started (Asia/Kolkata)", "Ended (Asia/Kolkata)"]
     by_name = {row[0]: dict(zip(rows[0], row, strict=True)) for row in rows[1:]}
     grace = by_name["Grace Hopper"]
     assert (grace["Marks"], grace["Out of"], grace["Percent"], grace["Result"]) == (
         "4", "5", "80", "Pass")
     assert (grace["Outcome"], grace["Outcome set by"]) == ("Needs review", "admin@example.com")
+    assert (grace["Email"], grace["Result email"]) == ("ada@example.com", "Not released")
     risky = by_name["'=HYPERLINK(\"http://x\")"]
     assert risky["Candidate ID"] == "'+S-2"
     assert (risky["Result"], risky["Outcome"], risky["Outcome set by"]) == (

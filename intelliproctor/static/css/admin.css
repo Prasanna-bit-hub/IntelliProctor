@@ -294,6 +294,10 @@
   font-size: var(--step--1);
 }
 
+.sub--alert {
+  color: var(--sev-high);
+}
+
 .status {
   display: inline-flex;
   align-items: center;

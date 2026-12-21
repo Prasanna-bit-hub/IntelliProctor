@@ -5,6 +5,7 @@
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin-exams.css') }}">
 <script type="module" src="{{ url_for('static', filename='js/admin/exam.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/admin/track-stats.js') }}"></script>
 {% endblock %}
 {% block main %}
 <article class="exam-edit" id="exam-edit" data-exam-id="{{ exam.id }}" aria-busy="true">
@@ -23,6 +24,7 @@
     <div class="toolbar">
       <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
       <a class="button button--quiet button--small" id="download-csv" href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}" download>Download results (CSV)</a>
+      <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
       <button class="button button--quiet button--small" type="button" id="duplicate">Duplicate</button>
       <button class="button button--quiet button--small" type="button" id="delete-exam" hidden>Delete drive</button>
       <button class="button button--small" type="button" id="toggle-active" disabled>Open for check-in</button>
@@ -52,6 +54,33 @@
     </div>
     <p class="muted bank-note">Each candidate sits one track. A section gives every candidate its own random draw from its questions, and a section can draw from another track’s section, like one Aptitude bank for every role. Code between lines of three backticks (<span class="mono">```</span>) is shown as code.</p>
     <div class="tracks" id="tracks"></div>
+  </section>
+
+  <section class="band track-results" id="track-results" aria-labelledby="track-results-h" hidden>
+    <div class="band__head">
+      <div>
+        <h2 id="track-results-h">Results by track</h2>
+        <p>Shortlisted means the outcome is Eligible, out of the candidates marked so far.</p>
+      </div>
+      <div class="toolbar">
+        <a class="button button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
+      </div>
+    </div>
+    <div class="table-shell">
+      <table class="stats-table" data-csv="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}">
+        <caption class="visually-hidden">Candidates, average marks and shortlisted, per track</caption>
+        <thead>
+          <tr>
+            <th scope="col">Track</th>
+            <th scope="col" class="num">Candidates</th>
+            <th scope="col" class="num">Average marks</th>
+            <th scope="col" class="num">Shortlisted</th>
+            <th scope="col"><span class="visually-hidden">Download</span></th>
+          </tr>
+        </thead>
+        <tbody id="track-results-rows"></tbody>
+      </table>
+    </div>
   </section>
 
   <section class="band" aria-labelledby="settings-h">

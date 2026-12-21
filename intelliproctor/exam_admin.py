@@ -168,13 +168,18 @@ def exam_page(exam_id: int):
 @bp.get("/exams/<int:exam_id>/results.csv")
 @login_required
 def exam_results_csv(exam_id: int):
-    """Every candidate's marks, integrity and outcome. ?tz= sets the time zone of times."""
+    """Every candidate's marks, integrity and outcome. ?tz= sets the time zone of times;
+    ?track= keeps one track's candidates."""
     exam = _exam(exam_id)
-    body = "\ufeff" + results_csv(exam, resolve_tz(request.args.get("tz")))  # BOM for Excel
+    track = _track(exam, request.args.get("track", type=int)) if request.args.get("track") \
+        else None
+    body = "\ufeff" + results_csv(exam, resolve_tz(request.args.get("tz")),
+                                  track.id if track else None)  # BOM for Excel
     stamp = datetime.now(UTC).strftime("%Y%m%d-%H%M")
+    part = f"-track-{track.position + 1}" if track else ""
     resp = Response(body, mimetype="text/csv")
-    resp.headers["Content-Disposition"] = (
-        f'attachment; filename="results-{exam.code}-{stamp}.csv"')  # codes are [A-Z0-9-]
+    resp.headers["Content-Disposition"] = (  # codes are [A-Z0-9-]
+        f'attachment; filename="results-{exam.code}{part}-{stamp}.csv"')
     resp.headers["Cache-Control"] = "no-store"
     return resp
 

@@ -62,6 +62,8 @@ def score_session(session: ExamSession) -> ScoreResult:
 # --------------------------------------------------------------------------- serialisers
 
 def session_summary(session: ExamSession, result: ScoreResult | None = None) -> dict:
+    from .results import email_summary  # results builds on this module
+
     result = result or score_session(session)
     return {
         "id": session.id,
@@ -69,6 +71,7 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "candidate_id": session.candidate_id,
         "exam_code": session.exam_code,
         "exam_name": session.exam_name,
+        "track_name": session.track_name,
         "status": session.status,
         "phase": phase_of(session),
         "created_at": iso(session.created_at),
@@ -86,6 +89,7 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "result": result_summary(session),
         "identity": dict(zip(("state", "issues"), identity_state(session), strict=True)),
         **session_outcome(session).to_dict(),
+        "email": email_summary(session),
         "event_count": len(session.events),
         "severity_counts": {
             level: sum(1 for e in session.events if e.severity == level)

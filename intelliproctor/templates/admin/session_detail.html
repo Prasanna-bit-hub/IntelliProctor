@@ -94,6 +94,29 @@
       </section>
     </div>
 
+    <section class="band emails" id="emails" aria-labelledby="emails-h" hidden>
+      <div class="band__head">
+        <div>
+          <h2 id="emails-h">Emails</h2>
+          <p class="muted" id="emails-lead"></p>
+        </div>
+        <div class="toolbar">
+          <a class="button button--quiet button--small" id="result-preview" target="_blank" rel="noopener" hidden>Preview result email</a>
+          <button class="button button--small" type="button" id="release-result" hidden>Release result</button>
+        </div>
+      </div>
+      <p class="field-error" id="emails-error" role="alert"></p>
+      <div class="table-shell">
+        <table class="emails-table" id="emails-table" hidden>
+          <caption class="visually-hidden">Emails to this candidate, newest first</caption>
+          <thead>
+            <tr><th scope="col">Email</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">When</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+          </thead>
+          <tbody id="emails-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="band identity" id="identity" aria-labelledby="identity-h" hidden>
       <div class="band__head">
         <h2 id="identity-h">Identity</h2>
@@ -229,6 +252,16 @@
       <button class="button" type="submit" id="verdict-save">Save verdict</button>
     </div>
   </form>
+</dialog>
+
+<dialog class="dialog" id="release-dialog" aria-labelledby="release-title">
+  <h2 id="release-title">Release this result?</h2>
+  <p id="release-dialog-text"></p>
+  <p class="field-error" id="release-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="release-cancel">Cancel</button>
+    <button class="button" type="button" id="release-confirm">Send result</button>
+  </div>
 </dialog>
 
 <dialog class="dialog" id="outcome-dialog" aria-labelledby="outcome-title">

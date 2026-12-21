@@ -28,9 +28,15 @@
         <option value="none" data-label="Not decided yet">Not decided yet</option>
       </select>
     </label>
+    <label class="filter-select" id="track-filter-wrap" hidden>
+      <span class="visually-hidden">Track</span>
+      <select class="input input--small" id="track-filter">
+        <option value="">Any track</option>
+      </select>
+    </label>
     <label class="search">
-      <span class="visually-hidden">Search by name, candidate ID or exam</span>
-      <input class="input input--small" type="search" id="search" placeholder="Search name, ID or exam" autocomplete="off" spellcheck="false">
+      <span class="visually-hidden">Search by name, candidate ID, exam or track</span>
+      <input class="input input--small" type="search" id="search" placeholder="Search name, ID, exam or track" autocomplete="off" spellcheck="false">
     </label>
   </div>
 </div>
@@ -51,6 +57,7 @@
       <tr>
         <th scope="col"><button class="sort" type="button" data-sort="name">Candidate</button></th>
         <th scope="col" class="col-opt">Exam</th>
+        <th scope="col" class="col-opt">Track</th>
         <th scope="col"><button class="sort" type="button" data-sort="started">Started</button></th>
         <th scope="col" class="num col-opt">Length</th>
         <th scope="col">Status</th>
@@ -70,6 +77,7 @@
       <tr class="row--skeleton" aria-hidden="true">
         <td><span class="skeleton sk-name"></span><span class="skeleton sk-id"></span></td>
         <td class="col-opt"><span class="skeleton sk-mid"></span></td>
+        <td class="col-opt"><span class="skeleton sk-short"></span></td>
         <td><span class="skeleton sk-short"></span></td>
         <td class="col-opt"><span class="skeleton sk-short"></span></td>
         <td><span class="skeleton sk-short"></span></td>

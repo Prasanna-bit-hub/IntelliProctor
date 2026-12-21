@@ -28,7 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
-from . import mail
+from . import mail, results
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -289,7 +289,9 @@ def api_override_verdict(session_id: str):
     log_entry(session, "verdict_changed", actor=current_user.email,
               note=session.override_note, verdict=verdict)
     result = score_session(session)
+    results.after_outcome_change(session, current_user.email)
     db.session.commit()
+    mail.wake()
     notify_admins(session, result=result)
     return jsonify({"session": session_summary(session, result), "score": result.to_dict()})
 
@@ -313,7 +315,9 @@ def api_override_outcome(session_id: str):
     log_entry(session, "outcome_changed", actor=current_user.email,
               note=session.outcome_note, outcome=outcome)
     result = score_session(session)
+    results.after_outcome_change(session, current_user.email)
     db.session.commit()
+    mail.wake()
     notify_admins(session, result=result)
     return jsonify({"session": session_summary(session, result)})
 

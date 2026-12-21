@@ -1,5 +1,21 @@
 # Changelog
 
+## 5.0.0 (unreleased)
+
+Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles, questions loaded from a spreadsheet, and results that reach candidates by email. It's built before version 4 (the redesign), so the redesign covers these screens too. ID document verification comes next, in a later part of this version.
+
+- **Drives and tracks.** Exams are now drives, managed under **Drives**. A drive offers tracks (roles such as Frontend Developer), each with its own pass mark and sections. A new drive starts with eight common tracks holding placeholder questions, and can't open while an offered track still has one.
+- **Sections.** Each section draws its own random set of questions for every candidate, can share another track's pool (one Aptitude bank for every role), can have a cut-off below which the candidate isn't eligible, and can have a time limit. A timed section's clock starts when the candidate opens it, and answers in it close when it runs out.
+- **Questions.** One right answer or several, with optional part marks and negative marks, a picture, and code between lines of three backticks. **Import questions** reads CSV or Excel in the template's columns and lists every row's problems before saving. **Export questions** writes the bank back out.
+- **Who sits what.** Candidates pick their role from the drive's offered tracks, and the choice is locked once they start. Or the drive's candidate list assigns tracks by candidate ID; it can also hold each candidate's email.
+- **Check-in.** Candidates enter their email twice. A listed candidate sees the list's address, partly hidden.
+- **Results by email.** A receipt when the candidate submits; their result (marks per section, and shortlisted or not) when it's released; a correction if the outcome changes after that. No email mentions integrity, the verdict or a flag. Brevo or Resend over HTTP, with retries and a per-minute cap; locally, emails are written to `instance/outbox/`. **Emails** in the admin previews each kind, light and dark.
+- **Releasing results.** Per drive: manual (a **Release results** page with a preview, or one session at a time), or automatic for clean results 30 minutes after submitting. A rejection that a proctoring flag is part of is never sent automatically, and Needs review is never sent until someone decides it. The session page lists every email with its status and **Send again**.
+- **Figures per track.** The drive page shows candidates, average marks and the share shortlisted for each track, each with its own CSV. The sessions list has a Track column and filter, and the results CSV gains Email, Track, marks per section and the result email's status.
+- **Candidates never see marks** on the exam page. The "Show candidates their marks when they submit" setting is gone; the done screen says where the result will be emailed.
+
+Migration `0006` runs when the app starts and only adds tables and columns. Version 3 exams get one track and one section holding their questions, so their sessions and results stay as they were.
+
 ## 3.0.0
 
 Version 3 turns a proctoring log into an exam: marks, a pass or fail, and an outcome a reviewer can act on. It also checks that the person who checked in is the person taking the exam.

@@ -5,11 +5,12 @@ import {
   VERDICT_LABEL,
 } from "../lib/format.js";
 import { createRequestsPanel } from "./emergency.js";
+import { resultEmailLine } from "./emails-ui.js";
 import { adminFetch } from "./http.js";
 import { connectLive } from "./live.js";
 
 const state = {
-  sessions: new Map(), filter: "all", outcome: "", query: "", loaded: false, error: null,
+  sessions: new Map(), filter: "all", outcome: "", track: "", query: "", loaded: false, error: null,
   sort: { key: "started", desc: true },
 };
 const tbody = $("#rows");
@@ -100,10 +101,12 @@ function outcomeCell(s) {
   if (!s.outcome) {
     return h("td", {}, h("span", { class: "muted" }, s.status === "live" ? "After the exam" : "Not decided"));
   }
+  const email = resultEmailLine(s.email);
   return h("td", {},
     h("span", { class: "verdict-cell" },
       h("span", { class: `outcome outcome--${s.outcome}` }, OUTCOME_LABEL[s.outcome]),
-      s.outcome_override && overrideMark("Outcome set by a reviewer")));
+      s.outcome_override && overrideMark("Outcome set by a reviewer")),
+    email ? h("span", { class: `sub${s.email.result_status === "failed" ? " sub--alert" : ""}` }, email) : null);
 }
 
 function verdictCell(s) {
@@ -147,6 +150,7 @@ function row(s) {
       h("a", { href }, s.candidate_name),
       h("span", { class: "sub mono" }, s.candidate_id)),
     h("td", { class: "col-opt" }, s.exam_name, h("span", { class: "sub mono" }, s.exam_code)),
+    h("td", { class: "col-opt" }, s.track_name || h("span", { class: "muted" }, "–")),
     startedCell(s),
     h("td", { class: "num mono col-opt", dataset: { length: s.id } }, formatDuration(lengthMs(s))),
     statusCell(s),
@@ -164,8 +168,9 @@ function matches(s) {
   if (state.filter === "live" && s.status !== "live") return false;
   if (["CLEAN", "REVIEW", "FLAGGED"].includes(state.filter) && s.verdict !== state.filter) return false;
   if (state.outcome && (s.outcome || "none") !== state.outcome) return false;
+  if (state.track && s.track_name !== state.track) return false;
   if (!state.query) return true;
-  const hay = `${s.candidate_name} ${s.candidate_id} ${s.exam_name} ${s.exam_code}`.toLowerCase();
+  const hay = `${s.candidate_name} ${s.candidate_id} ${s.exam_name} ${s.exam_code} ${s.track_name || ""}`.toLowerCase();
   return hay.includes(state.query);
 }
 
@@ -200,6 +205,19 @@ function renderSortHeaders() {
   }
 }
 
+// The track filter lists every track name in the loaded sessions, with a count.
+function renderTrackFilter(all) {
+  const tally = new Map();
+  for (const s of all) if (s.track_name) tally.set(s.track_name, (tally.get(s.track_name) || 0) + 1);
+  const select = $("#track-filter");
+  $("#track-filter-wrap").hidden = tally.size === 0;
+  if (state.track && !tally.has(state.track)) tally.set(state.track, 0);
+  const names = [...tally.keys()].sort((a, b) => a.localeCompare(b));
+  select.replaceChildren(h("option", { value: "" }, "Any track"),
+    ...names.map((name) => h("option", { value: name }, `${name} (${tally.get(name)})`)));
+  select.value = state.track;
+}
+
 function render() {
   if (!state.loaded) return;
   const all = [...state.sessions.values()].sort(compare);
@@ -210,6 +228,7 @@ function render() {
     const label = option.dataset.label;
     if (label) option.textContent = `${label} (${c[option.value] ?? 0})`;
   }
+  renderTrackFilter(all);
   const order = SORTS[state.sort.key].words[state.sort.desc ? 0 : 1];
   setText($("#summary"), all.length
     ? `${all.length} ${all.length === 1 ? "session" : "sessions"}, ${c.live} live now. Sorted by ${order}.`
@@ -282,6 +301,11 @@ $("#outcome-filter").addEventListener("change", (e) => {
   render();
 });
 
+$("#track-filter").addEventListener("change", (e) => {
+  state.track = e.target.value;
+  render();
+});
+
 $("#search").addEventListener("input", (e) => {
   state.query = e.target.value.trim().toLowerCase();
   render();
@@ -292,6 +316,8 @@ $("#clear-filters").addEventListener("click", () => {
   $("#search").value = "";
   state.outcome = "";
   $("#outcome-filter").value = "";
+  state.track = "";
+  $("#track-filter").value = "";
   $("#filters button[data-filter='all']").click();
 });
 

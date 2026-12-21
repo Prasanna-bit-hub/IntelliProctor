@@ -40,13 +40,14 @@ flowchart LR
   pdf --> admin
 ```
 
-1. The candidate checks in, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
+1. The candidate checks in with their email (typed twice), picks the role they're applying for if the drive lets them, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
 2. They prove they're a live person (blink twice, turn left, then right) and their face is saved as the reference for the rest of the exam. See [Identity check](#identity-check).
 3. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 4. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
-5. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
+5. Each candidate gets their own draw of questions from their track's sections. A timed section has its own clock, which starts when the candidate opens it. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
 6. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
-7. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
+7. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the drive's results.
+8. The candidate gets a receipt by email when they submit, and their result (marks, and shortlisted or not) when it's released. See [Results by email](#results-by-email).
 
 Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/rules.json), which the browser and the server both read.
 
@@ -69,11 +70,35 @@ Marks and integrity together decide the outcome, in [`outcome.py`](intelliprocto
 
 | Outcome | When |
 | --- | --- |
-| ✕ Not eligible | Below the pass mark, or the verdict is flagged, or the exam was ended automatically |
+| ✕ Not eligible | Below the track's pass mark or a section's cut-off, or the verdict is flagged, or the exam was ended automatically |
 | ◆ Needs review | Passed, but the verdict is review, or integrity is below the exam's minimum (70 unless you change it) |
 | ✓ Eligible | Passed, integrity at or above the minimum, and the verdict is clean |
 
-A reviewer can set a different outcome once the exam has ended. They must add a note, and the page, the PDF and the CSV show who changed it and when. The calculated outcome stays visible next to theirs. Candidates see their marks at the end only if the exam's "Show candidates their marks when they submit" setting is on; they never see integrity, verdict or outcome.
+A reviewer can set a different outcome once the exam has ended. They must add a note, and the page, the PDF and the CSV show who changed it and when. The calculated outcome stays visible next to theirs. Candidates never see marks or an outcome on the exam page; the result comes by email, and never mentions integrity, the verdict or flags.
+
+### Drives, tracks and questions
+
+A drive is one recruitment exam with one code, such as a campus drive. Under **Drives** in the admin:
+
+- **Tracks** are the roles a drive offers, such as Frontend Developer. Each has its own pass mark and its own sections. A new drive starts with eight common tracks holding placeholder questions; delete the ones you don't need and replace the placeholders.
+- **Sections** draw a set number of questions at random for each candidate, can draw from another track's section (one Aptitude bank for every role), can have a cut-off, and can have a time limit.
+- **Questions** have one right answer or several (with optional part marks), optional negative marks, a picture, and code between lines of three backticks. **Import questions** takes a CSV or Excel file in the template's columns and shows every row's problems before anything is saved.
+- **Who sits what**: candidates pick their track from the drive's offered tracks, or the drive's candidate list assigns one by candidate ID. The candidate list can also hold each candidate's email, which then wins over the one they type.
+
+Once anyone has checked in, a drive's sections, questions and code are fixed, so every candidate is marked against the same paper.
+
+### Results by email
+
+The candidate gets three kinds of email: a **receipt** when they submit, their **result** when it's released, and a **correction** if the outcome changes after the result went out. You can see each one under **Emails** in the admin.
+
+Each drive has a release policy:
+
+- **Manual** (the default): open **Release results** on the drive page. Ready results are ticked; a candidate who isn't eligible partly because of a proctoring flag isn't, and is marked so you check first. Preview any email, then send. You can also release one session from its page.
+- **Automatic for clean results**: a result goes out by itself `RESULT_AUTO_RELEASE_MINUTES` (30) after the candidate submits, but only when nothing needs a person: verdict clean, no identity issue, no reviewer change, and an outcome of Eligible or Not eligible on marks. Everything else waits for you. A rejection that a proctoring flag is part of is never sent automatically.
+
+Results marked Needs review can't be released until someone decides them. If a released result's outcome changes, the candidate gets a correction; if it changes before the email has gone, the email is updated instead, or held back while the outcome is Needs review. Every release, correction and resend is in the session's log, and the session page shows each email's status with **Send again**.
+
+Emails go through Brevo or Resend over their HTTP API, from one background thread, with retries (1, 5, 30 and 120 minutes) and a per-minute cap. Addresses at reserved test domains, such as `example.com`, are never handed to a provider. If sending stops working, the admin pages show a banner.
 
 ### Warnings, the automatic end, and emergency resume
 
@@ -137,9 +162,9 @@ Open `.env` and set `ADMIN_EMAIL` and `ADMIN_PASSWORD`. Then start the server:
 ```
 
 - Candidate: <http://127.0.0.1:5000>, exam code `DEMO-101`
-- Admin: <http://127.0.0.1:5000/admin>. Write and open exams under **Exams**.
+- Admin: <http://127.0.0.1:5000/admin>. Set up and open drives under **Drives**.
 
-Locally it uses SQLite in `instance/` and saves snapshots in `uploads/`. Both are ignored by git.
+Locally it uses SQLite in `instance/` and saves snapshots in `uploads/`. Both are ignored by git. Emails aren't sent locally: each one is written to `instance/outbox/` as an `.html` and a `.txt` file. **Emails** in the admin previews every kind, light and dark.
 
 The database is brought up to date every time the server starts, so there is no separate migration step, locally or on Render. A version 2 database is recognised and upgraded in place, keeping its sessions. After changing `models.py`, write a migration with `.\venv\Scripts\python.exe scripts\db_revision.py "what changed"` and read it before committing. Migrations only ever add tables and columns, so the previous version keeps working while a deploy switches over.
 
@@ -169,7 +194,14 @@ All settings come from environment variables, or from `.env` during development.
 | `SUPABASE_SECRET_KEY` | yes | Server-side key, starts with `sb_secret_`. |
 | `SUPABASE_BUCKET` | no | Default `snapshots`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The admin account. Created, or its password updated, at every start. |
-| `EXAM_CODES` | no | Read once, on the first start with an empty database: `CODE=Name:minutes`, separated by commas. `DEMO-101` gets the five sample questions and opens; other codes start closed and empty. After that, exams are managed on the admin **Exams** page. |
+| `EXAM_CODES` | no | Read once, on the first start with an empty database: `CODE=Name:minutes`, separated by commas. `DEMO-101` gets the five sample questions and opens; other codes start closed and empty. After that, drives are managed on the admin **Drives** page. |
+| `EMAIL_PROVIDER` | yes | `brevo` (the default in production), `resend`, or `console` (the default locally: writes emails to a folder). |
+| `EMAIL_API_KEY` | yes | The provider's API key. |
+| `EMAIL_FROM` | yes | The sender address, verified with the provider. |
+| `EMAIL_FROM_NAME` | no | The sender name candidates see. Default `IntelliProctor`. |
+| `EMAIL_MAX_PER_MINUTE` | no | Most emails sent in a minute. Default 30. Keep under the provider's own limit. |
+| `EMAIL_OUTBOX_DIR` | no | Where `console` writes emails. Default `instance/outbox`. |
+| `RESULT_AUTO_RELEASE_MINUTES` | no | How long after submitting an automatic drive sends a clean result. Default 30. |
 | `RETENTION_DAYS` | no | Snapshots, identity photos, face embeddings and roster photos older than this are deleted. Default 30. |
 | `IDENTITY_THRESHOLD` | no | Cosine similarity two faces need to count as the same person, 0.05 to 0.95. Default 0.363. See [Identity check](#identity-check). |
 | `APP_ORIGIN` | custom domain only | The site's public address. On Render it is filled in for you. |
@@ -193,19 +225,27 @@ Push the repository. The workflow in `.github/workflows/ci.yml` checks it twice:
    - **Connect**, or the project settings: the project URL. This is `SUPABASE_URL`.
    - **Settings > API Keys**: a secret key, starting with `sb_secret_`. This is `SUPABASE_SECRET_KEY`.
 
-### 3. Create the Render service
+### 3. Set up email with Brevo
+
+Brevo's free plan sends 300 emails a day.
+
+1. Create an account at [brevo.com](https://www.brevo.com).
+2. Under **Senders, Domains & Dedicated IPs**, add the address results will come from and confirm the code Brevo emails to it. A domain you control is best: authenticate it there with the DNS records Brevo gives you (DKIM and DMARC), so results don't land in spam. Free webmail addresses such as Gmail are often treated as spam when sent through another service.
+3. Under **SMTP & API > API Keys**, create an API key and copy it. This is `EMAIL_API_KEY`; the address from step 2 is `EMAIL_FROM`.
+
+### 4. Create the Render service
 
 1. At [dashboard.render.com](https://dashboard.render.com), choose **New > Blueprint**, connect the repository and pick the branch. Render reads [`render.yaml`](render.yaml).
-2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` and, optionally, `EXAM_CODES`.
+2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and, optionally, `EXAM_CODES`. `EMAIL_PROVIDER` is already `brevo`.
 3. Choose **Deploy Blueprint**. The first build takes a few minutes.
 
-### 4. Check it
+### 5. Check it
 
 ```powershell
 .\venv\Scripts\python.exe scripts\smoke_test.py https://your-app.onrender.com --exam-code DEMO-101
 ```
 
-This checks in as "Smoke test", sends an event with a snapshot and submits. Then do it for real: open the site on another laptop or a phone, take an exam, and watch the dashboard.
+This checks in as "Smoke test", sends an event with a snapshot and submits. Its receipt goes to a reserved test address, so nothing is sent. Then do it for real, with your own email address: open the site on another laptop or a phone, take an exam, and watch the dashboard.
 
 ### What free hosting means in practice
 
@@ -221,6 +261,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Then
 - Snapshots are deleted after `RETENTION_DAYS`. This runs when the server starts, from a button on the dashboard, and from the `cleanup-snapshots` command. Deleting a session deletes its snapshots.
 - **Face data is biometric.** The consent notice says the face is compared with the check-in photo, and what is kept. Embeddings are stored only on the server, never in a URL, a log or the browser's storage, and no API response contains them. Check-in, ID and roster photos and embeddings are deleted under the same `RETENTION_DAYS` rule; the similarity scores stay, so the graph still reads. Deleting a session or an exam deletes its face data.
 - Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
+- Emails hold the candidate's name, the drive, their track, their marks and whether they're shortlisted. Never integrity, the verdict or a flag. The content of each email is kept with the session, so you can see what was sent, and is deleted with it.
 
 You are responsible for having a lawful basis to proctor people where you are.
 
@@ -232,7 +273,8 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **Liveness stops photos, not deepfakes.** A virtual camera playing a video of someone else blinking and turning can pass it.
 - **Developer tools are only guessed at**, from the window size.
 - **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
-- **Multiple choice only.** Each question has 2 to 6 options and exactly one right answer. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
+- **Multiple choice only.** Each question has 2 to 6 options and one right answer or several. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
+- **Email can be late or lost.** A provider can delay, bounce or spam-filter an email, and Brevo's free plan stops at 300 a day. The session page shows each email's status; send it again from there.
 - **Phones are limited.** Some phone browsers don't allow fullscreen for web pages, and phones look for people and objects half as often.
 - **One server process.** Live updates and rate limits are kept in memory, so it can't be scaled to several workers without adding a message queue.
 - **PDF names.** The report's fonts cover Latin scripts. For other names it says so and prints the candidate ID.
@@ -245,7 +287,14 @@ intelliproctor/
   api.py                   candidate API: sessions, events, snapshots
   admin.py                 admin pages and API
   scoring.py, rules.json   the one score function and the rules it reads
-  exams.py, grading.py     exams, each candidate's paper, and marking
+  exams.py, grading.py     drives, each candidate's paper, and marking
+  tracks.py                tracks and sections, and the questions each section draws
+  section_clock.py         timed sections
+  question_bank.py         question import and export
+  candidate_list.py        the drive's candidate list: tracks and emails by candidate ID
+  mail.py                  the email queue and the providers (Brevo, Resend, console)
+  email_content.py         what each email says; templates/email/ lays them out
+  results.py               releasing results, corrections, figures per track
   outcome.py               eligibility: the one outcome function
   ladder.py, resume.py     warnings, the automatic end, and emergency resume
   audit.py                 the warnings-and-decisions log
