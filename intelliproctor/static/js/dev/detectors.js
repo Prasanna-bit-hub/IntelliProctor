@@ -1,6 +1,8 @@
-// Development check: runs both detectors on still images and prints what they see.
+// Development check: runs the detectors on still images and prints what they see: MediaPipe
+// faces, YOLO people and phones, and YuNet faces with an SFace embedding (the ID check's).
 import { createFaceDetector } from "../detectors/face.js";
-import { createObjectDetector } from "../detectors/vision.js";
+import { createObjectDetector, createVisionWorker } from "../detectors/vision.js";
+import { alignmentPointsYunet } from "../engine/id-card.js";
 import { fetchRules } from "../lib/api.js";
 
 const out = document.getElementById("out");
@@ -35,6 +37,22 @@ async function main() {
     zidane: await objects.detect(faceImg),
     bus: await objects.detect(busImg),
   };
+
+  // The ID check's models: YuNet finds the faces, SFace embeds the largest one.
+  const idModels = createVisionWorker(rules.detection, { yolo: false, faceId: true, faceDet: true,
+    onProgress: (f) => { results.progress.idCheck = Math.round(f * 100); show(); } });
+  await idModels.loaded;
+  const t1 = performance.now();
+  const faces = await idModels.faces(await createImageBitmap(faceImg), rules.identity.id_card.face_score);
+  results.yunet = {
+    ms: Math.round(performance.now() - t1),
+    faces: faces.map((f) => ({ box: [f.x, f.y, f.w, f.h].map(Math.round), score: +f.score.toFixed(3) })),
+  };
+  if (faces.length) {
+    const vector = await idModels.embed(await createImageBitmap(faceImg), alignmentPointsYunet(faces[0]));
+    results.yunet.embeddingLength = vector.length;
+  }
+  idModels.close();
   status.textContent = "Done";
   results.done = true;
   show();

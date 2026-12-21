@@ -44,6 +44,15 @@ def _float(value: str | None, default: float) -> float:
 # OpenCV's published cosine-similarity threshold for SFace (tuned on LFW). Webcam frames are
 # harder than LFW, so measure your own with scripts/identity_eval.py before tightening it.
 DEFAULT_IDENTITY_THRESHOLD = 0.363
+# The ID check compares the face on a card (small, old, often glary) with the live face, so it
+# needs its own, lower bands. Starting values, not measurements: measure yours with
+# scripts/identity_eval.py --id.
+DEFAULT_ID_MATCH_THRESHOLD = 0.30
+DEFAULT_ID_WEAK_THRESHOLD = 0.20
+
+
+def _band(value: str | None, default: float) -> float:
+    return min(max(_float(value, default), 0.05), 0.95)
 
 
 def normalize_database_url(url: str) -> str:
@@ -127,8 +136,16 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         "RETENTION_DAYS": _int(env.get("RETENTION_DAYS"), 30),
         # Identity check: two faces whose embeddings' cosine similarity is below this aren't
         # the same person. Kept on the server; the candidate's browser never sees it.
-        "IDENTITY_THRESHOLD": min(max(_float(env.get("IDENTITY_THRESHOLD"),
-                                             DEFAULT_IDENTITY_THRESHOLD), 0.05), 0.95),
+        "IDENTITY_THRESHOLD": _band(env.get("IDENTITY_THRESHOLD"), DEFAULT_IDENTITY_THRESHOLD),
+        # ID check: a card face at or above ID_MATCH_THRESHOLD matches; from ID_WEAK_THRESHOLD
+        # it's weak (carry on, for review); below, no match. Server only, like the above.
+        "ID_MATCH_THRESHOLD": (id_match := _band(env.get("ID_MATCH_THRESHOLD"),
+                                                 DEFAULT_ID_MATCH_THRESHOLD)),
+        "ID_WEAK_THRESHOLD": min(_band(env.get("ID_WEAK_THRESHOLD"), DEFAULT_ID_WEAK_THRESHOLD),
+                                 id_match),
+        # ID photos are deleted this many days after the result is released (or after
+        # RETENTION_DAYS from the exam, if no result is ever released).
+        "ID_RETENTION_DAYS": max(_int(env.get("ID_RETENTION_DAYS"), 7), 0),
         "RETENTION_ON_STARTUP": _bool(env.get("RETENTION_ON_STARTUP"), True),
         "STALE_SESSION_MINUTES": _int(env.get("STALE_SESSION_MINUTES"), 10),
         "MAX_SNAPSHOT_BYTES": _int(env.get("MAX_SNAPSHOT_BYTES"), 750_000),

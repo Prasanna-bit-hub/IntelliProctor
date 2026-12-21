@@ -59,6 +59,16 @@
       "max_attempts": 3,
       "blink_closed": 0.5,
       "blink_open": 0.25
+    },
+    "id_card": {
+      "max_tries": 3,
+      "guide_width": 0.6,
+      "metric_width": 480,
+      "min_sharpness": 100,
+      "glare_level": 250,
+      "max_glare": 0.015,
+      "min_face_height": 0.18,
+      "face_score": 0.7
     }
   },
   "rules": {

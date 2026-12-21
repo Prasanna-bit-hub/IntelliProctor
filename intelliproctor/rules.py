@@ -34,7 +34,18 @@ IDENTITY_DEFAULTS = {
     "enroll_frames": 3,
     "liveness": {"blinks": 2, "turn_deg": 20, "timeout_ms": 30000, "max_attempts": 3,
                  "blink_closed": 0.5, "blink_open": 0.25},
+    # The ID document check's capture limits, which the browser applies before it sends a
+    # photo. Measure them with scripts/identity_eval.py --id. The match bands aren't here:
+    # they're server settings (ID_MATCH_THRESHOLD, ID_WEAK_THRESHOLD).
+    "id_card": {"max_tries": 3, "guide_width": 0.6, "metric_width": 480, "min_sharpness": 100,
+                "glare_level": 250, "max_glare": 0.015, "min_face_height": 0.18,
+                "face_score": 0.7},
 }
+# (lowest, highest) for each id_card limit.
+ID_CARD_RANGES = {"max_tries": (1, 10), "guide_width": (0.3, 0.95),
+                  "metric_width": (160, 1280), "min_sharpness": (0, 10_000),
+                  "glare_level": (128, 255), "max_glare": (0, 1), "min_face_height": (0, 1),
+                  "face_score": (0.3, 0.99)}
 
 
 class RulesError(ValueError):
@@ -74,6 +85,15 @@ def validate_rules(data: dict) -> dict:
     identity = data.get("identity", {})
     if not isinstance(identity, dict) or not isinstance(identity.get("liveness", {}), dict):
         raise RulesError("identity must be an object with a liveness object")
+    id_card = identity.get("id_card", {})
+    if not isinstance(id_card, dict):
+        raise RulesError("identity.id_card must be an object")
+    for key, value in id_card.items():
+        if key not in ID_CARD_RANGES:
+            raise RulesError(f"identity.id_card: unknown setting {key}")
+        lo, hi = ID_CARD_RANGES[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+            raise RulesError(f"identity.id_card.{key} must be a number from {lo} to {hi}")
     return data
 
 
@@ -92,4 +112,5 @@ def identity_settings(rules: dict | None = None) -> dict:
     The match threshold isn't here: it's a server setting the browser never sees."""
     given = (rules or load_rules()).get("identity", {})
     return {**IDENTITY_DEFAULTS, **given,
-            "liveness": {**IDENTITY_DEFAULTS["liveness"], **given.get("liveness", {})}}
+            "liveness": {**IDENTITY_DEFAULTS["liveness"], **given.get("liveness", {})},
+            "id_card": {**IDENTITY_DEFAULTS["id_card"], **given.get("id_card", {})}}

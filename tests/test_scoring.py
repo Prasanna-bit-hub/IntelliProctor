@@ -99,6 +99,11 @@ def test_shipped_rules_are_valid():
     lambda r: r["rules"]["no_face"].update(cooldown_ms=-1),
     lambda r: r["rules"]["no_face"].update(snapshot="yes"),
     lambda r: r["scoring"]["verdict"].update(review_min=95),
+    lambda r: r["identity"]["id_card"].update(max_glare=2),
+    lambda r: r["identity"]["id_card"].update(face_score="high"),
+    lambda r: r["identity"]["id_card"].update(max_tries=True),
+    lambda r: r["identity"]["id_card"].update(ocr=True),
+    lambda r: r["identity"].update(id_card=[]),
 ])
 def test_invalid_rules_are_rejected(mutate):
     rules = copy.deepcopy(load_rules())

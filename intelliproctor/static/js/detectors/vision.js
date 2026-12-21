@@ -1,12 +1,13 @@
-// Main-thread wrapper around the vision worker (YOLO for people and phones, SFace for faces).
-import { FACE_ID_MODEL_URL, YOLO_MODEL_URL } from "../lib/config.js";
+// Main-thread wrapper around the vision worker (YOLO for people and phones, SFace for face
+// embeddings, YuNet for finding faces on ID documents).
+import { FACE_DETECT_MODEL_URL, FACE_ID_MODEL_URL, YOLO_MODEL_URL } from "../lib/config.js";
 
 /**
- * Start the worker. `yolo` and `faceId` choose the models it loads. Resolves `loaded` to the
- * backend in use ("webgpu" or "wasm") once they're ready.
+ * Start the worker. `yolo`, `faceId` and `faceDet` choose the models it loads. Resolves
+ * `loaded` to the backend in use ("webgpu" or "wasm") once they're ready.
  */
-export function createVisionWorker(det, { yolo = true, faceId = false, onProgress = () => {},
-                                          preferWebGPU = true } = {}) {
+export function createVisionWorker(det, { yolo = true, faceId = false, faceDet = false,
+                                          onProgress = () => {}, preferWebGPU = true } = {}) {
   const worker = new Worker(new URL("./vision-worker.js", import.meta.url), { type: "module" });
   const pending = new Map();
   let nextId = 1;
@@ -19,7 +20,7 @@ export function createVisionWorker(det, { yolo = true, faceId = false, onProgres
   worker.onmessage = ({ data }) => {
     if (data.type === "progress") onProgress(data.value);
     else if (data.type === "ready") ready.resolve(data.backend);
-    else if (["result", "embedding", "error"].includes(data.type)) {
+    else if (["result", "embedding", "faces", "error"].includes(data.type)) {
       const waiter = pending.get(data.id);
       if (data.type === "error" && !waiter) ready.reject(new Error(data.message));
       if (!waiter) return;
@@ -32,7 +33,8 @@ export function createVisionWorker(det, { yolo = true, faceId = false, onProgres
     ready.reject(new Error(event.message || "The detection worker failed to start"));
   };
   worker.postMessage({ type: "init", det, preferWebGPU, yoloUrl: yolo ? YOLO_MODEL_URL : null,
-                       faceIdUrl: faceId ? FACE_ID_MODEL_URL : null });
+                       faceIdUrl: faceId ? FACE_ID_MODEL_URL : null,
+                       faceDetUrl: faceDet ? FACE_DETECT_MODEL_URL : null });
 
   const send = (message, transfer) => {
     const id = nextId++;
@@ -56,6 +58,12 @@ export function createVisionWorker(det, { yolo = true, faceId = false, onProgres
     async embed(bitmap, points) {
       const reply = await send({ type: "embed", bitmap, points }, [bitmap]);
       return reply.vector;
+    },
+    /** Every face YuNet finds in an ImageBitmap (handed to the worker), in its pixels, best
+     * first: { x, y, w, h, score, points }. */
+    async faces(bitmap, scoreThreshold = 0.7) {
+      const reply = await send({ type: "faces", bitmap, scoreThreshold }, [bitmap]);
+      return reply.faces;
     },
     close() {
       worker.terminate();
