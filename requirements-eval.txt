@@ -1,0 +1,4 @@
+# Only for scripts/identity_eval.py, which measures the identity check on your own photos.
+# Not needed to run or deploy the app.
+opencv-python==4.13.0.92
+numpy==2.4.6

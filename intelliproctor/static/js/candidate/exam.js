@@ -45,7 +45,7 @@ function localAnswers(saved, questions) {
  * "submitted", "time_up" or "closed" (ended from the server side: by a reviewer, or by the
  * proctoring system, which the caller asks the server about).
  */
-export function startExam({ api, proctor, times, onDone }) {
+export function startExam({ api, proctor, times, onDone, identity = null }) {
   const toasts = createToasts();
   // Count down on the server's clock, so a wrong device clock or a refresh changes nothing.
   const skew = Date.parse(times.server_now) - clock();
@@ -279,7 +279,7 @@ export function startExam({ api, proctor, times, onDone }) {
   tick();
   if (over) return;
   timer = setInterval(tick, 500);
-  proctor.start();
+  proctor.start({ identity });
 
   loadPaper().then((paper) => {
     if (!paper || over) return;

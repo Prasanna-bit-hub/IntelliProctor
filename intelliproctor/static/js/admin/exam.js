@@ -2,6 +2,7 @@
 import { $, $$, h, setText } from "../lib/dom.js";
 import { formatMarks, marksLabel } from "../lib/format.js";
 import { adminFetch } from "./http.js";
+import { initRoster } from "./roster.js";
 
 const root = $("#exam-edit");
 const api = `/admin/api/exams/${root.dataset.examId}`;
@@ -160,6 +161,8 @@ function ask({ title, text, yes, no, run }) {
   confirmDialog.showModal();
 }
 $("#confirm-no").addEventListener("click", () => confirmDialog.close());
+
+initRoster({ api, ask, announce });
 
 $("#delete-exam").addEventListener("click", () => ask({
   title: "Delete this exam?",

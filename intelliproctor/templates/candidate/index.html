@@ -16,10 +16,11 @@
     <ol class="steps" id="steps">
       <li data-step="details" aria-current="step"><span class="steps__n">1</span><span class="steps__label">Your details</span></li>
       <li data-step="check"><span class="steps__n">2</span><span class="steps__label">Setup check</span></li>
-      <li data-step="calibrate"><span class="steps__n">3</span><span class="steps__label">Calibrate</span></li>
-      <li data-step="exam"><span class="steps__n">4</span><span class="steps__label">Exam</span></li>
+      <li data-step="identity"><span class="steps__n">3</span><span class="steps__label">Identity</span></li>
+      <li data-step="calibrate"><span class="steps__n">4</span><span class="steps__label">Calibrate</span></li>
+      <li data-step="exam"><span class="steps__n">5</span><span class="steps__label">Exam</span></li>
     </ol>
-    <p class="steps-compact" id="steps-compact">Step 1 of 4: Your details</p>
+    <p class="steps-compact" id="steps-compact">Step 1 of 5: Your details</p>
   </nav>
 </header>
 
@@ -77,9 +78,16 @@
               the frame, talking, and leaving the exam tab or fullscreen.</dd>
           </div>
           <div>
+            <dt>Your face</dt>
+            <dd>We compare your face to your check-in photo to confirm it’s you, at check-in and
+              now and then during the exam.</dd>
+          </div>
+          <div>
             <dt>Saved</dt>
             <dd>The time and length of each of those moments, usually with one still photo from
-              your camera.</dd>
+              your camera. Your check-in photo, a photo of your ID if you add one, and a
+              reference of your face: a list of numbers, not a picture, kept only on the
+              exam server.</dd>
           </div>
           <div>
             <dt>Never saved</dt>
@@ -92,7 +100,7 @@
           </div>
           <div>
             <dt>How long</dt>
-            <dd>Photos are deleted after {{ retention_days }} days.</dd>
+            <dd>Photos and your face reference are deleted after {{ retention_days }} days.</dd>
           </div>
         </dl>
       </aside>
@@ -191,7 +199,76 @@
     </div>
   </section>
 
-  <!-- 3. Calibration -->
+  <!-- 3. Identity: a liveness check, then the check-in reference. The server decides. -->
+  <section class="step step--check step--identity" id="step-identity" data-step="identity" aria-labelledby="identity-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="identity-viewfinder" data-guide="idle">
+        <video id="identity-video" class="viewfinder__video" playsinline muted></video>
+        <svg class="viewfinder__guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="200" cy="142" rx="74" ry="98"></ellipse>
+        </svg>
+        <figcaption class="viewfinder__caption viewfinder__caption--prompt" id="identity-caption">Center your face in the oval</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="identity-title" tabindex="-1">Confirm it’s you</h1>
+        <p class="lede lede--small">First a quick check that a real person is at the camera.
+          Then we save your check-in photo, and during the exam we compare your face with it
+          now and then.</p>
+
+        <ol class="checklist" id="identity-steps">
+          <li class="check-item" data-check="blink" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Blink twice <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Normal blinks are fine.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="turn" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Turn your head to the left <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Slowly, until this ticks.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="turn_back" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Now turn it to the right <span class="visually-hidden" data-sr>waiting</span></p>
+            </div>
+          </li>
+          <li class="check-item" data-check="center" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Look straight at the camera <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Hold still for a moment while we take your check-in photo.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="check__actions">
+          <p class="identity__status" id="identity-status" role="status"></p>
+          <button class="button button--wide" type="button" id="identity-begin">Start the check</button>
+          <button class="button button--wide" type="button" id="identity-retry" hidden>Try again</button>
+          <button class="button button--quiet" type="button" id="identity-anyway" hidden>Continue without it</button>
+        </div>
+
+        <div class="identity-card" id="identity-card" hidden>
+          <h2>Add a photo of your ID</h2>
+          <p class="muted">Optional. Hold your college ID next to your face, photo side to the
+            camera, then take the photo. Your reviewers can compare it with you.</p>
+          <div class="identity-card__row">
+            <img class="identity-card__preview" id="identity-card-preview" alt="The ID photo you took" hidden>
+            <button class="button button--quiet" type="button" id="identity-card-take">Take ID photo</button>
+          </div>
+          <p class="identity-card__status" id="identity-card-status" role="status"></p>
+          <button class="button button--wide" type="button" id="identity-continue">Continue to calibration</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Calibration -->
   <section class="step step--calibrate" id="step-calibrate" data-step="calibrate" aria-labelledby="calibrate-title" hidden>
     <div class="calibrate">
       <div class="calibrate__target" id="calibrate-target" data-state="idle" aria-hidden="true">
@@ -213,7 +290,7 @@
     </div>
   </section>
 
-  <!-- 4. Exam -->
+  <!-- 5. Exam -->
   <section class="step step--exam" id="step-exam" data-step="exam" aria-labelledby="exam-name" hidden>
     <div class="exam-bar">
       <div class="exam-bar__who">

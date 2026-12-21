@@ -57,7 +57,7 @@ def test_report_prints_the_override_and_its_note_as_plain_text(admin_client, cli
                              json={"verdict": "CLEAN", "note": "Fire drill <b>& alarm</b>"})
     assert resp.status_code == 200
     text = text_of(pdf_of(admin_client, candidate[0])[0])
-    assert "The score alone says review" in text
+    assert "The calculation says review" in text
     assert "Fire drill <b>& alarm</b>" in text
 
 

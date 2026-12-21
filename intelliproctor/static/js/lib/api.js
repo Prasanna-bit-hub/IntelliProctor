@@ -93,7 +93,7 @@ export class CandidateApi {
     return request("POST", this.#url("/start"), { token: this.token, json: { calibration, checks } });
   }
 
-  /** { status, warning, acknowledged, resuming } while live; { status } once it has ended. */
+  /** { status, warning, acknowledged, resuming, identity } while live; { status } once ended. */
   heartbeat() {
     return request("POST", this.#url("/heartbeat"), { token: this.token });
   }
@@ -144,6 +144,34 @@ export class CandidateApi {
         confidence: ev.confidence,
         meta: ev.meta,
       },
+    });
+  }
+
+  // Identity check. Embeddings go to the server only: never into storage or a URL.
+
+  /** The blinks and head turns measured; the server answers { passed, attempts_left }. */
+  identityLiveness(report) {
+    return request("POST", this.#url("/identity/liveness"), { token: this.token, json: { report } });
+  }
+
+  identityEnroll(embeddings) {
+    return request("POST", this.#url("/identity/enroll"), { token: this.token, json: { embeddings } });
+  }
+
+  /** kind: "checkin" or "id_card". */
+  identityPhoto(kind, blob) {
+    return request("POST", this.#url(`/identity/photo/${kind}`), {
+      token: this.token,
+      body: blob,
+      headers: { "Content-Type": "image/jpeg" },
+    });
+  }
+
+  /** One comparison during the exam. The reply has snapshot_for when it asks for the frame. */
+  identityCheck({ embedding, trigger, yaw, faceWidth }) {
+    return request("POST", this.#url("/identity/check"), {
+      token: this.token,
+      json: { embedding, trigger, yaw, face_width: faceWidth },
     });
   }
 

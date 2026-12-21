@@ -1,6 +1,7 @@
 """Identity check: liveness, enrollment, the server's similarity decision, roster photos,
 and keeping face data out of responses and logs."""
 
+import csv
 import io
 import json
 import logging
@@ -158,8 +159,23 @@ def test_enrollment_rules(app, client):
     assert enroll(client, session_id, headers).get_json()["error"] == "enrollment_closed"
 
 
+def test_the_page_is_told_whether_to_enroll_or_check(app, client):
+    session_id, headers = new_candidate(client)
+    beat = lambda: client.post(f"/api/sessions/{session_id}/heartbeat",  # noqa: E731
+                               headers=headers).get_json()["identity"]
+    assert beat() == "enroll"
+    liveness(client, session_id, headers)
+    enroll(client, session_id, headers)
+    assert beat() == "enroll"  # still in the setup: a reload enrolls again
+    start_exam(client, session_id, headers)
+    assert beat() == "check"
+    assert check(client, session_id, headers, trigger="rejoin").status_code == 200
+
+
 def test_a_session_that_skips_the_identity_check_is_marked(app, client, admin_client, candidate):
     session_id, headers = candidate
+    heartbeat = client.post(f"/api/sessions/{session_id}/heartbeat", headers=headers)
+    assert heartbeat.get_json()["identity"] == "off"
     assert check(client, session_id, headers).get_json()["error"] == "not_enrolled"
     identity = summary(admin_client, session_id)["identity"]
     assert (identity["state"], identity["issues"]) == ("warn", ["not_checked"])
@@ -171,7 +187,7 @@ def test_the_server_decides_with_its_own_threshold(app, client, admin_client):
     session_id, headers = checked_in(app, client)
     assert check(client, session_id, headers, near(ME, THRESHOLD + 0.01)).get_json() == {
         "ok": True, "proctoring": {"status": "live", "warning": 0, "acknowledged": False,
-                                   "resuming": False}}
+                                   "resuming": False, "identity": "check"}}
     assert check(client, session_id, headers, near(ME, THRESHOLD - 0.01)).status_code == 200
     with app.app_context():
         results = [c.result for c in db.session.query(IdentityCheck).order_by(IdentityCheck.id)]
@@ -216,6 +232,26 @@ def test_two_failures_in_a_row_raise_identity_mismatch(app, client, admin_client
     resp = admin_json(admin_client, "POST", f"/admin/api/sessions/{session_id}/verdict",
                       {"verdict": "CLEAN", "note": "Same person, bad light. Checked the photos."})
     assert resp.get_json()["session"]["verdict"] == "CLEAN"
+
+
+def test_the_identity_result_reaches_the_pdf_and_the_csv(app, client, admin_client):
+    session_id, headers = checked_in(app, client)
+    for _ in range(2):
+        check(client, session_id, headers, unit(7))
+    check(client, session_id, headers, ME, yaw=40)  # skipped: a bad angle
+
+    pdf = admin_client.get(f"/admin/sessions/{session_id}/report.pdf").data
+    text = " ".join(page.extract_text() for page in PdfReader(io.BytesIO(pdf)).pages)
+    text = " ".join(text.split())
+    assert "Flagged because of an identity problem, whatever the score." in text
+    assert "Identity Needs a look." in text
+    assert "only shows that the same person took the whole exam" in text  # no roster photo
+    assert "3 checks: 0 matched, 2 didn’t match, 1 skipped" in text
+    assert "Checks that didn’t match" in text and "isn’t proof of identity" in text
+
+    rows = list(csv.DictReader(io.StringIO(
+        admin_client.get("/admin/exams/1/results.csv").get_data(as_text=True))))
+    assert [r["Identity"] for r in rows] == ["Needs a look: face mismatch"]
 
 
 def test_one_failure_between_matches_is_not_a_mismatch(app, client):

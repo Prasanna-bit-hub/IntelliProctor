@@ -113,6 +113,42 @@
       </div>
     </form>
   </section>
+
+  <section class="band roster" aria-labelledby="roster-h">
+    <div class="band__head">
+      <div>
+        <h2 id="roster-h">Roster photos</h2>
+        <p>A reference photo for each candidate ID. A candidate with one must match it at check-in, or their session is flagged “Check-in face doesn’t match roster photo”. Use a clear, face-on photo of the candidate alone.</p>
+      </div>
+      <p class="muted" id="roster-count"></p>
+    </div>
+
+    <div class="roster__add">
+      <form class="roster__one" id="roster-one" novalidate>
+        <div class="field">
+          <label for="roster-id">Candidate ID</label>
+          <input class="input mono" id="roster-id" maxlength="64" autocomplete="off" spellcheck="false">
+          <p class="field-error" id="roster-id-error"></p>
+        </div>
+        <div class="field">
+          <label for="roster-file">Photo</label>
+          <input class="input" id="roster-file" type="file" accept="image/jpeg,image/png,image/webp">
+          <p class="field-error" id="roster-file-error"></p>
+        </div>
+        <button class="button button--small" type="submit" id="roster-add">Add photo</button>
+      </form>
+      <div class="field roster__many">
+        <label for="roster-many">Or add many at once</label>
+        <input class="input" id="roster-many" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip" aria-describedby="roster-many-hint">
+        <p class="hint" id="roster-many-hint">Photos named after the candidate ID, like <span class="mono">S-1001.jpg</span>, or a ZIP of them. A new photo replaces the one for that ID.</p>
+      </div>
+    </div>
+    <p class="roster__status" id="roster-status" role="status"></p>
+    <ul class="roster__problems" id="roster-problems"></ul>
+    <ul class="roster__list" id="roster-list"></ul>
+    <p class="muted roster__note" id="roster-retention"></p>
+    <p class="muted roster__note">Faces are found and measured in this browser; the server keeps a crop of the face and the measurement, never the original photo.</p>
+  </section>
 </article>
 
 <dialog class="dialog dialog--wide" id="q-dialog" aria-labelledby="q-title">

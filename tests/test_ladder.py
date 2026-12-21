@@ -1,9 +1,12 @@
 """The warning ladder and the auto-end: decided on the server, never by the browser."""
 
+import threading
+import time
 from datetime import timedelta
 
 from conftest import admin_json, event_body
 
+from intelliproctor import api as candidate_api
 from intelliproctor.extensions import db
 from intelliproctor.ladder import auto_end_threshold
 from intelliproctor.models import ExamSession
@@ -60,7 +63,8 @@ def test_warnings_come_first_then_the_server_ends_the_exam(app, client, candidat
     session_id, _ = candidate
     assert state(client, candidate)["warning"] == 0                        # 80
     assert state(client, candidate) == {"status": "live", "warning": 1,    # 60: below 70
-                                        "acknowledged": False, "resuming": False}
+                                        "acknowledged": False, "resuming": False,
+                                        "identity": "off"}
     assert state(client, candidate)["warning"] == 2                        # 40: below 60
     # Below the limit of 50 already, but only just warned: the exam goes on.
     assert state(client, candidate)["status"] == "live"                    # 20
@@ -102,6 +106,38 @@ def test_one_more_issue_after_the_warning_gap_ends_it_at_once(app, client, candi
     assert state(client, candidate)["status"] == "auto_ended"              # 20
 
 
+def test_reports_arriving_together_give_one_final_warning(app, candidate, monkeypatch):
+    """Two events, or an event and a heartbeat, can arrive at the same moment. Each one
+    crosses the line, but the candidate is warned, and the warning logged, once."""
+    session_id, _ = candidate
+    with app.test_client() as client:
+        state(client, candidate)
+        state(client, candidate)                                              # 60: warned
+    assert log_kinds(app, session_id) == ["warning"]
+
+    real = candidate_api.apply_ladder
+
+    def slow_ladder(*args, **kwargs):  # widen the gap between reading and writing the session
+        time.sleep(0.3)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(candidate_api, "apply_ladder", slow_ladder)
+    codes = []
+
+    def report(event_type):
+        with app.test_client() as client:
+            codes.append(send(client, candidate, event_type).status_code)
+
+    threads = [threading.Thread(target=report, args=(kind,)) for kind in ("no_face", "tab_hidden")]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert codes == [201, 201]
+    assert log_kinds(app, session_id) == ["warning", "final_warning"]
+    assert stored(app, session_id).warning_level == 2
+
+
 def test_a_limit_of_zero_never_ends_an_exam(app, client, candidate):
     session_id, _ = candidate
     update(app, session_id, policy={**stored(app, session_id).policy, "auto_end_below": 0})
@@ -127,9 +163,10 @@ def test_the_final_warning_is_acknowledged_once(app, client, candidate):
 def test_the_candidate_never_learns_the_score(app, client, candidate):
     for _ in range(3):
         reply = send(client, candidate).get_json()
-        assert set(reply["proctoring"]) == {"status", "warning", "acknowledged", "resuming"}
+        assert set(reply["proctoring"]) == {"status", "warning", "acknowledged", "resuming",
+                                            "identity"}
     assert set(heartbeat(client, candidate).get_json()) == {
-        "status", "warning", "acknowledged", "resuming"}
+        "status", "warning", "acknowledged", "resuming", "identity"}
 
 
 def test_the_limit_drops_15_for_each_resume(app, candidate):

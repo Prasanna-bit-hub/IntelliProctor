@@ -3,11 +3,12 @@
 //   const proctor = new Proctor({ rules, video, stream, api, onToast, onClearToast, onClosed });
 //   await proctor.load(onProgress);          // models (system check)
 //   await proctor.calibrate();               // 3 s neutral baseline
-//   proctor.start();  ...  await proctor.stop();
+//   proctor.start({ identity });  ...  await proctor.stop();
 import { createAudioMonitor } from "./detectors/audio.js";
 import { createBrowserWatcher } from "./detectors/browser-events.js";
 import { createFaceDetector } from "./detectors/face.js";
-import { createObjectDetector } from "./detectors/yolo.js";
+import { createVisionWorker } from "./detectors/vision.js";
+import { IdentitySchedule, alignmentPoints, goodForIdentity } from "./engine/face-id.js";
 import { RuleEngine } from "./engine/rules-engine.js";
 import {
   TalkDetector,
@@ -20,6 +21,22 @@ import { clock, sleep } from "./lib/net.js";
 import { Uploader, captureSnapshot } from "./uploader.js";
 
 const HEARTBEAT_MS = 15000;
+// Events after which the face is compared with the check-in reference again.
+const IDENTITY_AFTER = { no_face: "face_back", multiple_faces: "people", multiple_people: "people" };
+
+/** A JPEG of an ImageBitmap, at most `maxWidth` wide, optionally cropped to `box` (pixels). */
+export function bitmapJpeg(bitmap, { maxWidth = 640, quality = 0.8, box = null } = {}) {
+  const [sx, sy, sw, sh] = box ?? [0, 0, bitmap.width, bitmap.height];
+  const scale = Math.min(1, maxWidth / sw);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(sw * scale);
+  canvas.height = Math.round(sh * scale);
+  canvas.getContext("2d").drawImage(bitmap, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+}
+
+/** Embedding values to send: five decimals is far finer than the model's own precision. */
+export const roundVector = (vector) => Array.from(vector, (x) => Math.round(x * 1e5) / 1e5);
 // Shown when the candidate comes back, not while they're away.
 const TOAST_ON_END = new Set(["tab_hidden"]);
 
@@ -32,6 +49,9 @@ export class Proctor {
     Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onTick,
                           onServerState });
     this.det = rules.detection;
+    this.identity = rules.identity;
+    this.identitySchedule = null;
+    this.identityBusy = false;
     this.face = null;
     this.objects = null;
     this.audio = null;
@@ -44,11 +64,13 @@ export class Proctor {
     this.last = { face: null, objects: null, audio: null, faceMs: 0 };
   }
 
-  /** Load all models. onProgress(part, fraction) with part in face | objects. */
+  /** Load all models. onProgress(part, fraction) with part in face | objects. The vision
+   * worker ("objects") runs YOLO and the identity check's face model. */
   async load(onProgress = () => {}) {
     this.face?.close();
     this.objects?.close();
-    const objects = createObjectDetector(this.det, { onProgress: (f) => onProgress("objects", f) });
+    const objects = createVisionWorker(this.det, { yolo: true, faceId: true,
+                                                   onProgress: (f) => onProgress("objects", f) });
     const [face, backend] = await Promise.all([
       createFaceDetector({ onProgress: (f) => onProgress("face", f) }),
       objects.loaded,
@@ -109,10 +131,37 @@ export class Proctor {
     return this.baseline;
   }
 
-  start() {
+  /**
+   * The current frame and its face, for the identity check: { bitmap, m }, or null unless
+   * exactly one face is in view. The face is measured on that very frame.
+   */
+  async grabFace() {
+    if (!this.face || this.video.readyState < 2) return null;
+    const bitmap = await createImageBitmap(this.video);
+    const m = this.face.detect(bitmap, performance.now());
+    if (m.faces !== 1 || !m.landmarks || !m.box) {
+      bitmap.close();
+      return null;
+    }
+    return { bitmap, m };
+  }
+
+  /** The face embedding of a grabbed frame (128 numbers). The bitmap goes to the worker. */
+  async embed({ bitmap, m }) {
+    return this.objects.embed(bitmap, alignmentPoints(m.landmarks, bitmap.width, bitmap.height));
+  }
+
+  /**
+   * Start proctoring. `identity`: null when this session has no check-in reference, or
+   * { trigger } to compare faces during the exam, first right away when trigger is set
+   * ("resume" after an emergency resume, "rejoin" after a reload).
+   */
+  start({ identity = null } = {}) {
     if (this.running) return;
     if (!this.baseline) throw new Error("calibrate() before start()");
     this.running = true;
+    this.identitySchedule = identity && this.api
+      ? new IdentitySchedule(this.identity, clock(), identity.trigger ?? null) : null;
     this.uploader = this.api ? new Uploader(this.api, { onClosed: (s) => this.#closed(s),
                                                          onError: (e) => console.warn(e),
                                                          onReply: (state) => this.#serverState(state) }) : null;
@@ -151,6 +200,7 @@ export class Proctor {
   }
 
   close() {
+    this.running = false;
     this.face?.close();
     this.objects?.close();
     this.audio?.close();
@@ -166,7 +216,8 @@ export class Proctor {
       try {
         await fn();
       } catch (err) {
-        console.warn("detector tick failed", err);
+        // A tick still running when monitoring stops fails with "detector closed": expected.
+        if (this.running) console.warn("detector tick failed", err);
       }
       // Never queue up work: wait the interval *after* a slow tick finishes.
       timer.id = setTimeout(tick, Math.max(everyMs - (performance.now() - t0), 16));
@@ -189,6 +240,7 @@ export class Proctor {
     }
     this.engine.update(now, conditions);
     this.watcher.poll();
+    if (this.identitySchedule && !this.identityBusy) this.#identityTick(now, m);
     this.onTick({ face: m, audio: this.last.audio, objects: this.last.objects,
                   active: this.engine.active() });
   }
@@ -210,6 +262,42 @@ export class Proctor {
     }
   }
 
+  /**
+   * Compare the face with the check-in reference when one is due. The browser only measures:
+   * the server holds the threshold and decides, and asks for the frame when it raises
+   * "Identity mismatch".
+   */
+  async #identityTick(now, m) {
+    const trigger = this.identitySchedule.decide(now, { good: goodForIdentity(m, this.identity),
+                                                        oneFace: m.faces === 1 });
+    if (!trigger) return;
+    this.identityBusy = true;
+    try {
+      const grabbed = await this.grabFace();
+      if (!grabbed) {
+        this.identitySchedule?.request(trigger, now); // the face moved off in between
+        return;
+      }
+      const snapshot = await bitmapJpeg(grabbed.bitmap);
+      const { m: frame } = grabbed;
+      const embedding = roundVector(await this.embed(grabbed));
+      if (!this.running) return;
+      const reply = await this.api.identityCheck({
+        embedding, trigger, yaw: frame.pose?.yaw ?? 0, faceWidth: frame.box.w,
+      });
+      if (reply.snapshot_for && snapshot) {
+        await this.api.uploadSnapshot(reply.snapshot_for, snapshot).catch(() => {});
+      }
+      this.#serverState(reply.proctoring);
+    } catch (err) {
+      if (err.code === "session_closed") this.#closed(err.body?.status || "completed");
+      else if (err.code === "not_enrolled") this.identitySchedule = null; // an older session
+      else console.warn("identity check failed", err);
+    } finally {
+      this.identityBusy = false;
+    }
+  }
+
   /** The server decides warnings and the auto-end; the page only shows them. */
   #serverState(state) {
     if (!this.running || !state) return;
@@ -221,6 +309,9 @@ export class Proctor {
 
   #onEvent(e) {
     const rule = this.rules.rules[e.type];
+    if (e.kind === "end" && IDENTITY_AFTER[e.type]) {
+      this.identitySchedule?.request(IDENTITY_AFTER[e.type], clock());
+    }
     if (this.uploader) {
       this.uploader.event({ id: e.id, type: e.type, startedAt: e.startedAt,
                             durationMs: e.durationMs, ongoing: e.kind === "start", meta: e.meta });

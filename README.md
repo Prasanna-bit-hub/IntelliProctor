@@ -23,7 +23,7 @@ The names are invented and the camera pictures are drawings.
 ```mermaid
 flowchart LR
   subgraph browser["Candidate's browser"]
-    cam["Camera and microphone"] --> det["Detectors<br/>MediaPipe face landmarks<br/>YOLOv8n in a worker<br/>Web Audio"]
+    cam["Camera and microphone"] --> det["Detectors<br/>MediaPipe face landmarks<br/>YOLOv8n and SFace in a worker<br/>Web Audio"]
     page["Tab, fullscreen, copy, right-click"] --> rules
     det --> rules["Rule engine<br/>persistence, cooldown, one event per incident"]
     rules --> queue["Upload queue with retry"]
@@ -33,7 +33,7 @@ flowchart LR
     score --> dash["Admin dashboard"]
     score --> pdf["PDF report"]
   end
-  queue -- "events and JPEG snapshots" --> api
+  queue -- "events, JPEG snapshots, face embeddings" --> api
   api --> db[("SQLite or Postgres")]
   api --> store[("uploads folder or private bucket")]
   dash -- "live updates over WebSocket" --> admin["Admin's browser"]
@@ -41,11 +41,12 @@ flowchart LR
 ```
 
 1. The candidate checks in, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
-2. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
-3. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
-4. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
-5. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
-6. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
+2. They prove they're a live person (blink twice, turn left, then right) and their face is saved as the reference for the rest of the exam. See [Identity check](#identity-check).
+3. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
+4. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
+5. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
+6. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
+7. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the exam's results.
 
 Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/rules.json), which the browser and the server both read.
 
@@ -94,6 +95,28 @@ When the server ends an exam, or the candidate's page stops responding for too l
 Each candidate can ask three times and be resumed as often as the exam's "Emergency resumes per candidate" allows (1 unless you change it). After that the button is gone. A reviewer can also resume any session that ended early, including one they ended, from its page. Every warning, stop, request and decision is listed under **Warnings and decisions** on the session page and in the PDF, with who did it and when, and marked on the timeline.
 
 The results CSV (Exams, then an exam, then **Download results (CSV)**) has one row per candidate: name, ID, marks, percent, pass or fail, integrity, verdict, outcome and who set it, status, resumes, and start and end times in your time zone. Cells that a spreadsheet would run as a formula are prefixed with `'`.
+
+### Identity check
+
+> **Face matching helps a reviewer; it isn't proof of identity.** It can be wrong in both directions, especially in poor light, and someone determined can get around it. A flag means "look at these photos", not "this person cheated".
+
+After the setup check, the candidate does a short **liveness check**: blink twice, turn their head to the left, then to the right, then look back at the screen. MediaPipe's blink and head-angle readings show it's a moving person, not a printed photo or a phone held up to the camera. They get three tries; after that their check-in photo is still taken, and the session page says liveness wasn't passed so a reviewer can compare the photos by hand.
+
+Then the page takes three good frames (face-on, eyes open, close enough), turns each into a face **embedding** (128 numbers) with [SFace](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface), and sends them to the server, which averages them into the **reference**. It keeps one check-in photo, and optionally a photo of the candidate holding their college ID. Nobody reads the ID automatically; it's there for the reviewer.
+
+During the exam the page sends a new embedding every 45 seconds, and also right after the face comes back from a "No face" gap, after "More than one person", and after a resume or a reload. Frames where the head is turned more than 25° or the face is too small are skipped and retried within 15 seconds. **The server decides**: it holds the reference and the threshold, computes the similarity, and only raises **Identity mismatch** (high, with a photo) after two failures in a row. A confirmed mismatch flags the session, so the outcome becomes Not eligible unless a reviewer overrides it.
+
+**Roster photos.** On an exam's page, under **Roster photos**, you can add a reference photo per candidate ID, one at a time or many at once (photos named `<candidate_id>.jpg`, or a ZIP of them). The face is found and measured in your browser; the server keeps a crop of the face and its embedding. When a candidate with a roster photo checks in, their face must match it, or the session gets **Check-in face doesn't match roster photo** (high) and the session page shows both photos side by side. **Without a roster photo, the check can only show that the same person took the whole exam, not who they are**, and the session page says exactly that.
+
+The session page has an **Identity** card with the roster, check-in and ID photos, the liveness result, and a graph of similarity over the exam with mismatches marked. The sessions list has an Identity column (✓ same person throughout, ⚠ needs a look, – not checked), and the PDF and the CSV have the same.
+
+**Tuning.** `IDENTITY_THRESHOLD` (default 0.363, SFace's published cosine threshold) is how similar two faces must be to count as the same person. Raising it catches more impostors and wrongly rejects more real candidates. To measure it on your own people, put a few photos of each person in their own folder and run:
+
+```powershell
+.\venv\Scripts\python.exe scripts\identity_eval.py path\to\photos
+```
+
+It needs OpenCV, which the app doesn't: install it with `.\venv\Scripts\pip.exe install -r requirements-eval.txt`. It downloads the YuNet face detector (233 KB, MIT) once, checking its fingerprint. It reports false rejects (the same person not matching) and false matches (two people matching) at your threshold and at others around it. It never prints embeddings, and your photos stay on your computer.
 
 ## Run it locally
 
@@ -147,7 +170,8 @@ All settings come from environment variables, or from `.env` during development.
 | `SUPABASE_BUCKET` | no | Default `snapshots`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The admin account. Created, or its password updated, at every start. |
 | `EXAM_CODES` | no | Read once, on the first start with an empty database: `CODE=Name:minutes`, separated by commas. `DEMO-101` gets the five sample questions and opens; other codes start closed and empty. After that, exams are managed on the admin **Exams** page. |
-| `RETENTION_DAYS` | no | Snapshots older than this are deleted. Default 30. |
+| `RETENTION_DAYS` | no | Snapshots, identity photos, face embeddings and roster photos older than this are deleted. Default 30. |
+| `IDENTITY_THRESHOLD` | no | Cosine similarity two faces need to count as the same person, 0.05 to 0.95. Default 0.363. See [Identity check](#identity-check). |
 | `APP_ORIGIN` | custom domain only | The site's public address. On Render it is filled in for you. |
 | `CLIENT_IP_HEADER` | behind Cloudflare | Header with the visitor's real address, used for rate limits. `render.yaml` sets it. |
 
@@ -186,7 +210,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Then
 ### What free hosting means in practice
 
 - Render stops the service after 15 minutes without visitors. The next visit waits about a minute. Open the site before an exam starts.
-- A first visit downloads about 16 MB of models from the server, and Render includes 5 GB a month. That's roughly 300 new candidates. Later visits use the browser's cache.
+- A first visit downloads about 26 MB of models from the server, and Render includes 5 GB a month. That's roughly 190 new candidates. Later visits use the browser's cache.
 - Supabase pauses a free project after about a week with little activity. Resume it from its dashboard. Until then the site won't start.
 
 ## Privacy
@@ -195,6 +219,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Then
 - Audio is measured on the device and never recorded or sent. Video isn't recorded either; an event saves one still photo.
 - Snapshots are private. Only a signed-in admin can open them. In production that is through a link that expires after five minutes.
 - Snapshots are deleted after `RETENTION_DAYS`. This runs when the server starts, from a button on the dashboard, and from the `cleanup-snapshots` command. Deleting a session deletes its snapshots.
+- **Face data is biometric.** The consent notice says the face is compared with the check-in photo, and what is kept. Embeddings are stored only on the server, never in a URL, a log or the browser's storage, and no API response contains them. Check-in, ID and roster photos and embeddings are deleted under the same `RETENTION_DAYS` rule; the similarity scores stay, so the graph still reads. Deleting a session or an exam deletes its face data.
 - Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
 
 You are responsible for having a lawful basis to proctor people where you are.
@@ -203,7 +228,8 @@ You are responsible for having a lawful basis to proctor people where you are.
 
 - **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
 - **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
-- **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often.
+- **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often. Face recognition is known to be less accurate for some groups; measure it on your own candidates with `scripts/identity_eval.py` before relying on it.
+- **Liveness stops photos, not deepfakes.** A virtual camera playing a video of someone else blinking and turning can pass it.
 - **Developer tools are only guessed at**, from the window size.
 - **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
 - **Multiple choice only.** Each question has 2 to 6 options and exactly one right answer. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
@@ -225,11 +251,12 @@ intelliproctor/
   audit.py                 the warnings-and-decisions log
   export.py                results CSV
   report.py                PDF report
+  identity.py              face matching: liveness, reference, checks, roster photos
   storage.py               local folder or Supabase bucket
   static/js/detectors/     face, object, audio and browser-event detectors
   static/js/engine/        rule engine (no DOM, tested under Node)
   static/models/           models the browser downloads
-scripts/                   demo data, smoke test, YOLO export
+scripts/                   demo data, smoke test, YOLO export, identity_eval.py
 tests/                     pytest, plus tests/js for the engine
 ```
 
@@ -238,6 +265,7 @@ The YOLO model is exported with `scripts/export_yolo.py`, which needs `requireme
 ## Licences
 
 - YOLOv8n is from [Ultralytics](https://github.com/ultralytics/ultralytics) under AGPL-3.0, which also applies to network use. Read it before using this project commercially or in a closed-source product.
+- The SFace face recognition model is from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) under Apache 2.0; its licence is next to it in `static/models/`. YuNet, which only `scripts/identity_eval.py` downloads, is MIT.
 - MediaPipe is Apache 2.0. ONNX Runtime Web, Chart.js and Socket.IO are MIT.
 - Instrument Sans and JetBrains Mono are under the SIL Open Font License.
 

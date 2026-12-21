@@ -589,7 +589,266 @@ textarea.input {
   resize: vertical;
 }
 
+/* ------------------------------------------------------------------ identity */
+
+.idstate {
+  display: inline-flex;
+  gap: 0.4em;
+  padding: 0.1em 0.6em;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.idstate[data-state="ok"],
+.idstate[data-state="none"] {
+  color: var(--text-muted);
+  border-color: var(--line);
+}
+
+.identity__claim {
+  max-width: 68ch;
+}
+
+.identity__issues {
+  display: grid;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+  max-width: 80ch;
+}
+
+.identity__issues:empty {
+  display: none;
+}
+
+.identity__body {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(16rem, 2fr);
+  gap: var(--space-6);
+  align-items: start;
+  margin-top: var(--space-5);
+}
+
+.identity__photos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 12rem));
+  gap: var(--space-4);
+}
+
+.idphoto {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.idphoto__frame {
+  display: block;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+
+.idphoto__frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+a.idphoto__frame:hover img {
+  opacity: 0.85;
+}
+
+.idphoto__frame--empty {
+  display: grid;
+  place-items: center;
+  padding: var(--space-3);
+  border: 1px dashed var(--line-strong);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  text-align: center;
+}
+
+.idphoto figcaption {
+  display: grid;
+  font-size: var(--step--1);
+}
+
+.idphoto__label {
+  font-weight: 600;
+}
+
+.identity__facts {
+  display: grid;
+  gap: var(--space-1) 0;
+  margin: 0;
+  font-size: var(--step--1);
+}
+
+.identity__facts dt {
+  color: var(--text-muted);
+}
+
+.identity__facts dd {
+  margin: 0 0 var(--space-3);
+}
+
+.simchart {
+  margin: var(--space-6) 0 0;
+}
+
+.simchart figcaption {
+  font-size: var(--step--1);
+  font-weight: 600;
+  margin-bottom: var(--space-2);
+}
+
+.simchart__plot {
+  position: relative;
+}
+
+.simchart__plot svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.simchart__grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+
+.simchart__axis {
+  fill: var(--text-muted);
+  font-size: 11px;
+}
+
+.simchart__threshold {
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.simchart__label {
+  fill: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.simchart__band {
+  fill: var(--sev-high-soft);
+}
+
+.simchart__line {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.simchart__dot {
+  fill: var(--accent);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+
+.simchart__miss line {
+  stroke: var(--sev-high);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
+
+.simchart__skip {
+  stroke: var(--text-muted);
+  stroke-width: 2;
+}
+
+.simchart__hit {
+  fill: transparent;
+  cursor: default;
+}
+
+.simchart__tip {
+  position: absolute;
+  transform: translate(-50%, calc(-100% - 12px));
+  max-width: 18rem;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-size: var(--step--2);
+  pointer-events: none;
+}
+
+.simchart__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  margin: var(--space-2) 0 0;
+  color: var(--text-muted);
+}
+
+.simchart__key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.simchart__key::before {
+  content: "";
+  width: 0.7em;
+  height: 0.7em;
+}
+
+.simchart__key--dot::before {
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.simchart__key--miss::before {
+  content: "\2715";
+  width: auto;
+  height: auto;
+  color: var(--sev-high);
+  font-weight: 700;
+}
+
+.simchart__key--skip::before {
+  width: 2px;
+  background: var(--text-muted);
+}
+
+.simchart__key--band::before {
+  width: 1.1em;
+  background: var(--sev-high-soft);
+  border: 1px solid var(--sev-high);
+}
+
+.simchart__details {
+  margin-top: var(--space-3);
+  font-size: var(--step--1);
+}
+
+.simchart__details summary {
+  cursor: pointer;
+  width: fit-content;
+}
+
+.simchart__table {
+  margin-top: var(--space-3);
+}
+
 @media (max-width: 1080px) {
+  .identity__body {
+    grid-template-columns: 1fr;
+  }
+
   .band--decision {
     grid-template-columns: 1fr 1fr;
   }
@@ -615,6 +874,10 @@ textarea.input {
   .band--decision,
   .band--context {
     grid-template-columns: 1fr;
+  }
+
+  .identity__photos {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .band--decision > section + section {

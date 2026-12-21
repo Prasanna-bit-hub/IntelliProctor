@@ -246,6 +246,24 @@
   min-width: 11rem;
 }
 
+/* Identity: glyph first, colour only backs it up (red only when a high event is behind it). */
+.idmark {
+  font-weight: 700;
+}
+
+.idmark--ok,
+.idmark--none {
+  color: var(--text-muted);
+}
+
+.idmark--medium {
+  color: var(--sev-medium);
+}
+
+.idmark--high {
+  color: var(--sev-high);
+}
+
 .cell-candidate a {
   color: var(--text);
   font-weight: 600;

@@ -297,3 +297,89 @@ input[readonly].input {
     display: none;
   }
 }
+
+/* ------------------------------------------------------------------ roster photos */
+
+.roster__add {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+.roster__one {
+  display: grid;
+  grid-template-columns: minmax(9rem, 1fr) minmax(0, 1.6fr) auto;
+  gap: var(--space-3);
+  align-items: start;
+}
+
+.roster__one .button {
+  margin-top: 1.7rem;
+}
+
+.roster__status {
+  margin-top: var(--space-4);
+  font-size: var(--step--1);
+}
+
+.roster__status:empty,
+.roster__problems:empty {
+  display: none;
+}
+
+.roster__problems {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.2rem;
+  font-size: var(--step--1);
+  color: var(--sev-medium);
+}
+
+.roster__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr));
+  gap: var(--space-4);
+  margin: var(--space-5) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roster-item {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.roster-item img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background: var(--surface-2);
+}
+
+.roster-item__id {
+  font-weight: 600;
+}
+
+.roster-item__meta {
+  font-size: var(--step--2);
+}
+
+.roster__note {
+  margin-top: var(--space-3);
+  font-size: var(--step--1);
+}
+
+@media (max-width: 900px) {
+  .roster__add,
+  .roster__one {
+    grid-template-columns: 1fr;
+  }
+
+  .roster__one .button {
+    margin-top: 0;
+    justify-self: start;
+  }
+}

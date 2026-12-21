@@ -7,12 +7,14 @@ API uses no cookies and is exempt from CSRF.
 
 from __future__ import annotations
 
+import functools
 import json
 import re
+import threading
 import uuid
 from datetime import timedelta
 
-from flask import Blueprint, abort, current_app, jsonify, make_response, request
+from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
 from .audit import CANDIDATE, log_entry
 from .exams import (
@@ -56,6 +58,25 @@ csrf.exempt(bp)
 
 MAX_EVENT_MS = 6 * 3600 * 1000
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+
+# A candidate's page can send an event, a heartbeat and an identity check at the same moment,
+# and each may move the warning ladder. Without this, two requests that both read "warned
+# once" would both show and log the final warning. The views that change the ladder run one
+# at a time per session: a lock in this process (the app runs as one, and it covers SQLite),
+# and the session's row locked until commit (Postgres, should there ever be more processes).
+_SESSION_LOCKS = [threading.Lock() for _ in range(256)]
+
+
+def one_at_a_time(view):
+    @functools.wraps(view)
+    def wrapper(session_id: str, *args, **kwargs):
+        with _SESSION_LOCKS[hash(session_id) % len(_SESSION_LOCKS)]:
+            g.serialized_session = session_id
+            try:
+                return view(session_id, *args, **kwargs)
+            finally:
+                g.pop("serialized_session", None)
+    return wrapper
 
 
 def _session_key() -> str:
@@ -120,7 +141,9 @@ def authed_session(session_id: str, allow_closed: bool = False) -> ExamSession:
         fail(401, "invalid_token", "Missing or expired session token.")
     if token_session != session_id:
         fail(403, "wrong_session", "Token does not match this session.")
-    session = db.session.get(ExamSession, session_id)
+    # Inside one_at_a_time, load it fresh and hold its row until the request commits.
+    lock = g.get("serialized_session") == session_id
+    session = db.session.get(ExamSession, session_id, with_for_update=lock)
     if session is None:
         fail(404, "session_not_found")
     if session.status != "live" and not allow_closed:
@@ -188,6 +211,7 @@ def create_session():
 
 @bp.post("/sessions/<session_id>/start")
 @limiter.limit("10 per minute", key_func=_session_key)
+@one_at_a_time
 def start_exam(session_id: str):
     session = authed_session(session_id)
     data = json_body()
@@ -222,6 +246,7 @@ def start_exam(session_id: str):
 
 @bp.post("/sessions/<session_id>/heartbeat")
 @limiter.limit("30 per minute", key_func=_session_key)
+@one_at_a_time
 def heartbeat(session_id: str):
     session = authed_session(session_id, allow_closed=True)
     ended = in_exam(session) and apply_ladder(session, score_session(session))
@@ -232,17 +257,21 @@ def heartbeat(session_id: str):
 
 
 def candidate_state(session: ExamSession) -> dict:
-    """What the candidate's page acts on. Never the score: only the warning it must show."""
+    """What the candidate's page acts on. Never the score: only the warning it must show, and
+    whether to check a face in ("enroll"), compare it during the exam ("check") or neither."""
     body = {"status": session.status}
     if session.status == "live":
         body["warning"] = session.warning_level or 0
         body["acknowledged"] = session.final_warning_ack_at is not None
         body["resuming"] = session.paused_since is not None
+        body["identity"] = ("enroll" if session.started_at is None
+                            else "check" if session.face_reference is not None else "off")
     return body
 
 
 @bp.post("/sessions/<session_id>/warning/ack")
 @limiter.limit("10 per minute", key_func=_session_key)
+@one_at_a_time
 def acknowledge_warning(session_id: str):
     """The candidate read the final warning. Recorded once, for the reviewers."""
     session = authed_session(session_id)
@@ -286,6 +315,7 @@ def emergency_request(session_id: str):
 
 @bp.post("/sessions/<session_id>/finish")
 @limiter.limit("10 per minute", key_func=_session_key)
+@one_at_a_time
 def finish(session_id: str):
     session = authed_session(session_id, allow_closed=True)
     if session.status != "live":
@@ -362,6 +392,7 @@ def save_answer(session_id: str, question_id: str):
 
 @bp.post("/sessions/<session_id>/events")
 @limiter.limit("240 per minute", key_func=_session_key)
+@one_at_a_time
 def upsert_event(session_id: str):
     """Create or update one event. The client sends it when a rule's persistence window
     is crossed (ongoing=true) and again when the condition clears (ongoing=false)."""
@@ -490,6 +521,7 @@ def identity_photo(session_id: str, kind: str):
 
 @bp.post("/sessions/<session_id>/identity/check")
 @limiter.limit("20 per minute", key_func=_session_key)
+@one_at_a_time
 def identity_check(session_id: str):
     """One comparison during the exam: {"embedding", "trigger", "yaw", "face_width"}. The reply
     asks for the frame only when it opened an "Identity mismatch"."""

@@ -1,6 +1,6 @@
 // Development check: runs both detectors on still images and prints what they see.
 import { createFaceDetector } from "../detectors/face.js";
-import { createObjectDetector } from "../detectors/yolo.js";
+import { createObjectDetector } from "../detectors/vision.js";
 import { fetchRules } from "../lib/api.js";
 
 const out = document.getElementById("out");

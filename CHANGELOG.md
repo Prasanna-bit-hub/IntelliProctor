@@ -1,5 +1,23 @@
 # Changelog
 
+## 3.0.0
+
+Version 3 turns a proctoring log into an exam: marks, a pass or fail, and an outcome a reviewer can act on. It also checks that the person who checked in is the person taking the exam.
+
+- **Exams and marking.** Exams and their questions are managed on the admin **Exams** page instead of in `EXAM_CODES`. Each choice is saved as the candidate makes it, and the server marks the paper however the exam ends. The answer key never leaves the server.
+- **Outcome.** Marks and integrity decide Eligible, Needs review or Not eligible, with a one-line reason. A reviewer can override it after the exam with a note. Sessions list, session page and PDF show marks and outcome, and each exam has a results CSV.
+- **Warnings and the automatic end.** The server warns the candidate below 70, gives a final warning below 60, and ends the exam below the exam's limit (50 by default) on a further fall. Answers saved so far are marked.
+- **Emergency resume.** A stopped candidate can ask a reviewer to let them continue. A resume brings back their answers after a new camera check, doesn't count the stopped time, and lowers the limit by 15. Every warning, stop, request and decision is logged and shown on the session page and in the PDF.
+- **No camera preview during the exam.** The candidate sees a "Proctoring active" marker. Detection works as before.
+- **Identity check.** A liveness check (blink twice, turn left and right) and a check-in photo at the start, then the face is compared with it every 45 seconds and after a face comes back, other people leave the frame, or a resume. Two failures in a row raise "Identity mismatch". Optional roster photos per candidate ID; an Identity card, column, PDF section and CSV column. The server holds the reference and the threshold (`IDENTITY_THRESHOLD`) and decides; `scripts/identity_eval.py` measures it on your own photos. It helps a reviewer and isn't proof of identity.
+
+Also fixed while building it:
+
+- Requests from one candidate that arrived together could both show the final warning. They now run one at a time per session.
+- The liveness check measures head turns from where the candidate's head rests, so a camera off to one side doesn't make it fail.
+
+Migrations `0002` to `0005` run when the app starts and only add tables and columns.
+
 ## 2.0.0
 
 Version 1 watched the webcam of the computer running the server, so it could never work online. Version 2 detects in the candidate's browser and sends the server only events and single snapshots.

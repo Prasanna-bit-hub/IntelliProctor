@@ -6,10 +6,11 @@ import { fetchWithProgress, prefetch } from "../lib/net.js";
 import { blendshapeMap, faceBox, gazeFromBlendshapes, poseFromMatrix } from "../engine/signals.js";
 
 /**
- * Load FaceLandmarker. `onProgress(fraction)` covers the model and the WASM runtime.
+ * Load FaceLandmarker. `onProgress(fraction)` covers the model and the WASM runtime. `mode` is
+ * "VIDEO" for the camera, or "IMAGE" for unrelated still photos (the admin's roster photos).
  * Resolves to { detect(source, tMs), delegate, close() }.
  */
-export async function createFaceDetector({ onProgress = () => {} } = {}) {
+export async function createFaceDetector({ onProgress = () => {}, mode = "VIDEO" } = {}) {
   let wasmPart = 0;
   let modelPart = 0;
   const report = () => onProgress(0.6 * wasmPart + 0.4 * modelPart);
@@ -25,7 +26,7 @@ export async function createFaceDetector({ onProgress = () => {} } = {}) {
 
   const options = (delegate) => ({
     baseOptions: { modelAssetBuffer: modelBuffer, delegate },
-    runningMode: "VIDEO",
+    runningMode: mode,
     numFaces: 2,
     outputFaceBlendshapes: true,
     outputFacialTransformationMatrixes: true,
@@ -48,20 +49,32 @@ export async function createFaceDetector({ onProgress = () => {} } = {}) {
   let lastT = -1;
   return {
     delegate,
-    /** Analyse one frame. Returns { faces, pose, gaze, jawOpen, box } (pose etc. for face 0). */
-    detect(source, tMs) {
-      const t = Math.max(tMs, lastT + 1); // timestamps must strictly increase
-      lastT = t;
-      const result = landmarker.detectForVideo(source, t);
+    /**
+     * Analyse one frame. Returns { faces, pose, gaze, jawOpen, blink, box, landmarks }, all for
+     * face 0. `blink` is 0 (eyes open) to 1 (closed); `landmarks` are MediaPipe's 478 points.
+     */
+    detect(source, tMs = 0) {
+      let result;
+      if (mode === "IMAGE") {
+        result = landmarker.detect(source);
+      } else {
+        const t = Math.max(tMs, lastT + 1); // timestamps must strictly increase
+        lastT = t;
+        result = landmarker.detectForVideo(source, t);
+      }
       const faces = result.faceLandmarks?.length ?? 0;
-      if (!faces) return { faces: 0, pose: null, gaze: null, jawOpen: 0, box: null };
+      if (!faces) {
+        return { faces: 0, pose: null, gaze: null, jawOpen: 0, blink: 0, box: null, landmarks: null };
+      }
       const bs = blendshapeMap(result.faceBlendshapes?.[0]?.categories);
       return {
         faces,
         pose: poseFromMatrix(result.facialTransformationMatrixes?.[0]?.data),
         gaze: gazeFromBlendshapes(bs),
         jawOpen: bs.jawOpen ?? 0,
+        blink: ((bs.eyeBlinkLeft ?? 0) + (bs.eyeBlinkRight ?? 0)) / 2,
         box: faceBox(result.faceLandmarks[0]),
+        landmarks: result.faceLandmarks[0],
       };
     },
     close() {

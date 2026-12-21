@@ -113,6 +113,33 @@ function verdictCell(s) {
       s.verdict_override && overrideMark("Verdict set by a reviewer")));
 }
 
+// Identity: ✓ same face throughout, ⚠ something for the reviewer, – nothing was checked.
+const ID_ISSUE = {
+  mismatch: ["high", "Face mismatch"],
+  roster: ["high", "Not the roster photo"],
+  liveness: ["medium", "Liveness not confirmed"],
+  not_checked: ["medium", "No check-in face"],
+};
+
+function identityCell(s) {
+  const id = s.identity || { state: "none", issues: [] };
+  if (id.state === "ok") {
+    return h("td", {}, h("span", { class: "idmark idmark--ok", title: "Same person throughout" }, "✓",
+      h("span", { class: "visually-hidden" }, "Same person throughout")));
+  }
+  if (id.state !== "warn") {
+    return h("td", {}, h("span", { class: "idmark idmark--none", title: "Not checked" }, "–",
+      h("span", { class: "visually-hidden" }, "Not checked")));
+  }
+  const issues = id.issues.map((i) => ID_ISSUE[i] ?? ["medium", i]);
+  const level = issues.some(([sev]) => sev === "high") ? "high" : "medium";
+  const words = issues.map(([, word]) => word);
+  return h("td", {},
+    h("span", { class: `idmark idmark--${level}`, title: words.join(", ") }, "⚠",
+      h("span", { class: "visually-hidden" }, "Needs a look:")),
+    h("span", { class: "sub" }, words.join(", ")));
+}
+
 function row(s) {
   const href = `/admin/sessions/${encodeURIComponent(s.id)}`;
   return h("tr", { dataset: { id: s.id } },
@@ -126,6 +153,7 @@ function row(s) {
     eventsCell(s),
     integrityCell(s),
     verdictCell(s),
+    identityCell(s),
     marksCell(s),
     outcomeCell(s));
 }

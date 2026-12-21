@@ -17,12 +17,24 @@ from sqlalchemy.orm import selectinload
 
 from .extensions import db
 from .grading import format_marks
+from .identity import identity_state
 from .models import Exam, ExamSession
 from .outcome import LABELS as OUTCOME_LABELS
 from .outcome import session_outcome
 from .services import score_session, status_label
 
 VERDICT_LABELS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
+IDENTITY_ISSUES = {"mismatch": "face mismatch", "roster": "not the roster photo",
+                   "liveness": "liveness not confirmed", "not_checked": "no check-in face"}
+
+
+def identity_cell(session: ExamSession) -> str:
+    state, issues = identity_state(session)
+    if state == "ok":
+        return "Same person throughout"
+    if state == "warn":
+        return "Needs a look: " + ", ".join(IDENTITY_ISSUES.get(i, i) for i in issues)
+    return "Not checked"
 FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
 
 
@@ -46,7 +58,8 @@ def results_csv(exam: Exam, tz: ZoneInfo | None) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(["Name", "Candidate ID", "Marks", "Out of", "Percent", "Result",
-                     "Integrity", "Verdict", "Outcome", "Outcome set by", "Status", "Resumes",
+                     "Integrity", "Verdict", "Identity", "Outcome", "Outcome set by", "Status",
+                     "Resumes",
                      f"Started ({zone})", f"Ended ({zone})"])
     for s in sessions:
         score = score_session(s)
@@ -61,6 +74,7 @@ def results_csv(exam: Exam, tz: ZoneInfo | None) -> str:
             ("Pass" if s.passed else "Fail") if graded else "Not marked",
             score.score,
             VERDICT_LABELS.get(score.verdict, score.verdict),
+            identity_cell(s),
             OUTCOME_LABELS.get(outcome.value, "Not decided"),
             safe_cell(s.outcome_overridden_by) if outcome.override else "Calculated",
             status_label(s),

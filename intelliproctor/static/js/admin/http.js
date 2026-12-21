@@ -11,14 +11,15 @@ export class AdminError extends Error {
   }
 }
 
-export async function adminFetch(url, { method = "GET", json } = {}) {
+/** `json` sends a JSON body; `form` a FormData (multipart, for files). */
+export async function adminFetch(url, { method = "GET", json, form } = {}) {
   const headers = { Accept: "application/json" };
   if (method !== "GET") headers["X-CSRFToken"] = csrfToken();
   if (json !== undefined) headers["Content-Type"] = "application/json";
   let resp;
   try {
     resp = await fetch(url, { method, headers, credentials: "same-origin",
-                              body: json === undefined ? undefined : JSON.stringify(json) });
+                              body: form ?? (json === undefined ? undefined : JSON.stringify(json)) });
   } catch {
     throw new AdminError(0, null);
   }

@@ -1,4 +1,4 @@
-// Candidate flow controller: details -> setup check -> calibrate -> exam -> done.
+// Candidate flow controller: details -> setup check -> identity -> calibrate -> exam -> done.
 // One page, so the camera stream and the loaded models carry through every step.
 import { CandidateApi, fetchRules } from "../lib/api.js";
 import { $, $$, setText } from "../lib/dom.js";
@@ -7,11 +7,12 @@ import { initCalibration } from "./calibrate.js";
 import { createSystemCheck } from "./check.js";
 import { initDetails } from "./details.js";
 import { startExam } from "./exam.js";
+import { initIdentity } from "./identity.js";
 import { showStopped } from "./stopped.js";
 
-const STEPS = ["details", "check", "calibrate", "exam"];
-const LABELS = { details: "Your details", check: "Setup check", calibrate: "Calibrate", exam: "Exam",
-                 stopped: "Exam stopped", done: "Finished" };
+const STEPS = ["details", "check", "identity", "calibrate", "exam"];
+const LABELS = { details: "Your details", check: "Setup check", identity: "Identity",
+                 calibrate: "Calibrate", exam: "Exam", stopped: "Exam stopped", done: "Finished" };
 // Ended without a submit. A reviewer can resume it, so the page keeps the session and waits.
 const STOPPED = ["auto_ended", "terminated"];
 
@@ -21,7 +22,11 @@ const DONE_TEXT = {
   closed: "This exam session has ended. If you didn’t expect that, contact whoever runs your exam.",
 };
 
-const ctx = { api: null, rules: null, proctor: null, stream: null, resuming: false };
+// identity: what the server says about the face check: "enroll" (check in first), "check"
+// (compare during the exam) or "off" (no reference; nothing to compare with).
+// startedBefore: the exam had started before this page loaded (a reload or a resume).
+const ctx = { api: null, rules: null, proctor: null, stream: null, resuming: false,
+              identity: "enroll", startedBefore: false };
 
 function go(step) {
   const index = STEPS.includes(step) ? STEPS.indexOf(step) : STEPS.length;
@@ -52,10 +57,31 @@ async function startCheck() {
     onReady: ({ proctor, stream, checks }) => {
       ctx.proctor = proctor;
       ctx.stream = stream;
-      startCalibration(checks).catch(reportFailure);
+      const next = ctx.identity === "enroll" ? startIdentity : startCalibration;
+      next(checks).catch(reportFailure);
     },
   });
   check.start();
+}
+
+async function startIdentity(checks) {
+  go("identity");
+  await ctx.proctor.attachVideo($("#identity-video"));
+  initIdentity({
+    proctor: ctx.proctor,
+    rules: ctx.rules,
+    api: ctx.api,
+    onDone: ({ enrolled }) => {
+      ctx.identity = enrolled ? "check" : "off";
+      startCalibration(checks).catch(reportFailure);
+    },
+  });
+}
+
+/** What the exam's face comparison starts with: none, or a check now after a resume/reload. */
+function identityStart() {
+  if (ctx.identity !== "check") return null;
+  return { trigger: !ctx.startedBefore ? null : ctx.resuming ? "resume" : "rejoin" };
 }
 
 async function startCalibration(checks) {
@@ -70,7 +96,8 @@ async function startCalibration(checks) {
       const times = await ctx.api.start(baseline, checks);
       go("exam");
       await ctx.proctor.attachVideo($("#exam-camera")); // not shown: see .camera-feed
-      startExam({ api: ctx.api, proctor: ctx.proctor, times, onDone: finish });
+      startExam({ api: ctx.api, proctor: ctx.proctor, times, onDone: finish,
+                  identity: identityStart() });
     },
   });
 }
@@ -138,8 +165,10 @@ function reportFailure(err) {
 async function resume(restored) {
   // A refresh mid-flow keeps the session, but only while the server still has it open.
   try {
-    const { status, resuming } = await restored.heartbeat();
+    const { status, resuming, identity } = await restored.heartbeat();
     ctx.resuming = Boolean(resuming);
+    ctx.identity = identity || "off";
+    ctx.startedBefore = ctx.identity !== "enroll";
     return status === "live" ? "live" : "ended";
   } catch (err) {
     return err.retryable ? "live" : null; // offline for a moment: keep it; revoked or deleted: start over

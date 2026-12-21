@@ -62,7 +62,7 @@ export function createSystemCheck({ rules, onReady }) {
   const viewfinder = $("#viewfinder");
   const caption = $("#guide-caption");
   const continueBtn = $("#check-continue");
-  const items = Object.fromEntries($$(".check-item").map((li) => [li.dataset.check, li]));
+  const items = Object.fromEntries($$("#step-check .check-item").map((li) => [li.dataset.check, li]));
   const state = {};
   const timers = [];
   let stream = null;
@@ -206,7 +206,8 @@ export function createSystemCheck({ rules, onReady }) {
     const fill = bar.querySelector(".progress__fill");
     const parts = { face: 0, objects: 0 };
     const show = () => {
-      const pct = Math.round((parts.face * 0.25 + parts.objects * 0.75) * 100);
+      // "objects" is the vision worker: YOLO and the identity check's face model.
+      const pct = Math.round((parts.face * 0.15 + parts.objects * 0.85) * 100);
       bar.setAttribute("aria-valuenow", String(pct));
       fill.style.width = `${pct}%`;
       setText(items.models.querySelector("[data-detail]"), pct >= 100

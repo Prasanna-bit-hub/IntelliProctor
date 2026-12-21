@@ -1,9 +1,12 @@
 // Development only: replaces the camera, microphone and fullscreen with simulated ones so the
 // whole candidate flow can be exercised in a browser without them. Loaded by /dev/exam; never
 // referenced by a page in production. Drive it from the console, for example:
-//   __cam.mode = "normal" | "away" | "gone";   __cam.tab(true)   // true = hide the tab
+//   __cam.mode = "normal" | "away" | "gone" | "other";   __cam.tab(true)   // true = hide the tab
+// "other" is a different person in the seat, for the identity check.
 const img = new Image();
 img.src = "/dev/sample/zidane.jpg";
+const other = new Image();
+other.src = "/dev/sample/bus.jpg";
 const canvas = document.createElement("canvas");
 canvas.width = 960;
 canvas.height = 720;
@@ -15,6 +18,10 @@ setInterval(() => {
   g.fillStyle = "#808080";
   g.fillRect(0, 0, 960, 720);
   if (cam.mode === "gone" || !img.complete) return;
+  if (cam.mode === "other") {
+    if (other.complete) g.drawImage(other, 42, 395, 200, 150, 0, 0, 960, 720);
+    return;
+  }
   if (cam.mode === "away") g.setTransform(-1, 0, 0, 1, 960, 0); // mirrored: gaze flips sides
   g.drawImage(img, 700, 0, 520, 390, 0, 0, 960, 720);
 }, 33);

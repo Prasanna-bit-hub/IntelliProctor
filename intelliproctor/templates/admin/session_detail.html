@@ -94,6 +94,33 @@
       </section>
     </div>
 
+    <section class="band identity" id="identity" aria-labelledby="identity-h" hidden>
+      <div class="band__head">
+        <h2 id="identity-h">Identity</h2>
+        <span class="idstate" id="identity-state"></span>
+      </div>
+      <p class="identity__claim" id="identity-claim"></p>
+      <ul class="identity__issues" id="identity-issues"></ul>
+      <div class="identity__body">
+        <div class="identity__photos" id="identity-photos"></div>
+        <dl class="identity__facts" id="identity-facts"></dl>
+      </div>
+      <figure class="simchart" id="identity-chart" hidden>
+        <figcaption>Face similarity to the check-in, during the exam</figcaption>
+        <div class="simchart__plot" id="simchart-plot"></div>
+        <p class="legend simchart__legend" aria-hidden="true">
+          <span class="simchart__key simchart__key--dot">Matched</span>
+          <span class="simchart__key simchart__key--miss">Didn’t match</span>
+          <span class="simchart__key simchart__key--skip">Skipped</span>
+          <span class="simchart__key simchart__key--band">Identity mismatch open</span>
+        </p>
+        <details class="simchart__details">
+          <summary>Show the checks as a table</summary>
+          <div id="simchart-table"></div>
+        </details>
+      </figure>
+    </section>
+
     <section class="band why" aria-labelledby="why-h">
       <h2 id="why-h">Why this integrity score</h2>
       <p class="muted" id="why-summary">Loading the events…</p>

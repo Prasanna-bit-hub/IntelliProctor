@@ -41,6 +41,7 @@ from reportlab.platypus import (
 from .audit import log_dict
 from .exams import result_breakdown
 from .grading import format_marks
+from .identity import identity_detail, roster_photo_for
 from .ladder import auto_end_threshold
 from .models import Event, ExamSession, utcnow
 from .outcome import LABELS as OUTCOME_LABELS
@@ -327,6 +328,113 @@ class Snapshot(Flowable):
         c.drawString(9, 4, self.detail)
 
 
+class IdPhoto(Flowable):
+    """One identity photo (square), or a dashed box saying why there isn't one."""
+
+    def __init__(self, data: bytes | None, caption: str, detail: str, missing: str, width: float):
+        super().__init__()
+        self.data, self.caption, self.detail, self.missing = data, caption, detail, missing
+        self.width = width
+        self.height = width + 26
+
+    def draw(self):
+        c, base, side = self.canv, 26, self.width
+        drawn = False
+        if self.data:
+            try:
+                c.setFillColor(TRACK)
+                c.rect(0, base, side, side, stroke=0, fill=1)
+                c.drawImage(ImageReader(io.BytesIO(self.data)), 0, base, side, side,
+                            preserveAspectRatio=True, anchor="c")
+                drawn = True
+            except Exception:  # a broken image must not cost the reviewer the whole report
+                drawn = False
+        if not drawn:
+            c.setStrokeColor(LINE)
+            c.setDash(3, 3)
+            c.rect(0, base, side, side, stroke=1, fill=0)
+            c.setDash()
+            c.setFillColor(MUTED)
+            c.setFont(SANS, 7.5)
+            c.drawCentredString(side / 2, base + side / 2, self.missing if not self.data
+                                else "Photo couldn’t be loaded")
+        c.setFillColor(INK)
+        c.setFont(BOLD, 8)
+        c.drawString(0, 14.5, self.caption)
+        c.setFillColor(MUTED)
+        c.setFont(SANS, 7.5)
+        c.drawString(0, 4, self.detail)
+
+
+class SimilarityChart(Flowable):
+    """Face similarity at each check: dots joined by a line, the threshold dashed, mismatches
+    as crosses, skipped checks as ticks on the time axis, open mismatches shaded."""
+
+    def __init__(self, checks: list[tuple[float, float | None, str]], threshold: float,
+                 bands: list[tuple[float, float]], total_ms: float):
+        super().__init__()
+        self.checks, self.threshold, self.bands, self.total = checks, threshold, bands, total_ms
+        self.width, self.height = WIDTH, 120
+
+    def draw(self):
+        c = self.canv
+        left, right, bottom, top = 26, self.width - 4, 16, self.height - 6
+        scored = [s for _, s, _ in self.checks if s is not None]
+        lo = min([0.0, *scored])
+
+        def x(ms: float) -> float:
+            return left + (ms / self.total) * (right - left)
+
+        def y(sim: float) -> float:
+            return bottom + (sim - lo) / (1 - lo) * (top - bottom)
+
+        c.setFillColor(HexColor("#f6dfe1"))
+        for start, end in self.bands:
+            c.rect(x(start), bottom, max(x(end) - x(start), 2), top - bottom, stroke=0, fill=1)
+        c.setLineWidth(0.5)
+        c.setFont(SANS, 7)
+        for value in sorted({lo, 0.5, 1.0}):
+            c.setStrokeColor(LINE)
+            c.line(left, y(value), right, y(value))
+            c.setFillColor(MUTED)
+            c.drawRightString(left - 4, y(value) - 2.5, f"{value:.2f}")
+        step = next((m for m in (1, 2, 5, 10, 15, 30, 60) if self.total / 60000 / m <= 8), 60)
+        minute = 0
+        while minute * 60000 <= self.total:
+            c.drawCentredString(x(minute * 60000), bottom - 11, f"{minute} min")
+            minute += step
+        c.setStrokeColor(MUTED)
+        c.setDash(3, 2)
+        c.setLineWidth(0.8)
+        c.line(left, y(self.threshold), right, y(self.threshold))
+        c.setDash()
+        c.setFillColor(MUTED)
+        c.setFont(BOLD, 7)
+        c.drawRightString(right, y(self.threshold) + 3, f"Match needs {self.threshold:g}")
+
+        points = [(x(t), y(s), r) for t, s, r in self.checks if s is not None]
+        c.setStrokeColor(ACCENT)
+        c.setLineWidth(1.2)
+        for (x1, y1, _), (x2, y2, _) in zip(points, points[1:], strict=False):
+            c.line(x1, y1, x2, y2)
+        for px, py, result in points:
+            if result == "mismatch":
+                c.setStrokeColor(SEVERITY["high"])
+                c.setLineWidth(1.4)
+                c.line(px - 3, py - 3, px + 3, py + 3)
+                c.line(px - 3, py + 3, px + 3, py - 3)
+            else:
+                c.setFillColor(ACCENT)
+                c.setStrokeColor(white)
+                c.setLineWidth(0.8)
+                c.circle(px, py, 2.4, stroke=1, fill=1)
+        c.setStrokeColor(MUTED)
+        c.setLineWidth(1)
+        for t, s, _ in self.checks:
+            if s is None:
+                c.line(x(t), bottom, x(t), bottom + 4)
+
+
 class NumberedCanvas(Canvas):
     """Buffers pages so the footer can say "Page 2 of 5"."""
 
@@ -454,9 +562,14 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     if session.verdict_override:
         story.append(Paragraph(
             f"{_reviewer(session.overridden_by)} set this verdict"
-            f"{_on(when, session.overridden_at)}. The score alone says "
+            f"{_on(when, session.overridden_at)}. The calculation says "
             f"{result.computed_verdict.lower()}.", BODY))
         story += [Spacer(1, 4), _quote(session.override_note)]
+    elif result.computed_verdict == "FLAGGED" and result.score >= 70:
+        story.append(Paragraph("Flagged because of an identity problem, whatever the score. "
+                               "See Identity below.", BODY))
+
+    story += _identity_section(session, events, start, length_ms, when)
 
     story.append(Paragraph("Why this score", HEADING))
     if result.breakdown:
@@ -510,6 +623,137 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         subject=f"{session.exam_name}, {session.candidate_id}",
     ).build(story, canvasmaker=canvas_class)
     return buffer.getvalue()
+
+
+ID_STATE = {"ok": "Same person throughout", "warn": "Needs a look", "none": "Not checked"}
+ID_ISSUES = {
+    "mismatch": ("high", "Identity mismatch: two checks in a row didn’t match the check-in face."),
+    "roster": ("high", "The check-in face doesn’t match the roster photo for this candidate ID."),
+    "liveness": ("medium", "Liveness not confirmed: the candidate didn’t complete the "
+                           "blink-and-turn check, so a photo held up to the camera can’t be ruled "
+                           "out."),
+    "not_checked": ("medium", "No face was checked in, so the exam couldn’t compare faces."),
+}
+ID_RESULT = {"match": "Matched", "mismatch": "Didn’t match", "skipped": "Skipped"}
+
+
+def _identity_claim(d: dict, when) -> str:
+    if d["purged_at"]:
+        return (f"The face data for this session passed its retention period and was deleted on "
+                f"{when(datetime.fromisoformat(d['purged_at'].rstrip('Z')))}.")
+    if d["state"] == "none":
+        return "No face was checked in for this session."
+    roster = d["roster"]
+    if roster["photo_url"] and roster["matched"]:
+        return ("The check-in face matched this candidate’s roster photo, and the exam compared "
+                "later frames with the check-in. This supports a review; it doesn’t prove who "
+                "took the exam.")
+    if roster["photo_url"] and roster["matched"] is False:
+        return "The check-in face doesn’t match the roster photo for this candidate ID."
+    return ("There’s no roster photo for this candidate ID, so this only shows that the same "
+            "person took the whole exam, not who they are.")
+
+
+def _liveness_text(live: dict | None) -> str:
+    if not live:
+        return "Not done"
+    left, right = round(live.get("left_deg") or 0), round(live.get("right_deg") or 0)
+    turns = f"head turned {left}° and {right}°"
+    if live.get("passed"):
+        seconds = round((live.get("ms") or 0) / 1000)
+        return f"Passed: {live.get('blinks')} blinks, {turns}, in {seconds} s"
+    tries = live.get("attempts") or 0
+    return (f"Not confirmed after {tries} {'try' if tries == 1 else 'tries'} "
+            f"(last try: {live.get('blinks')} blinks, {turns})")
+
+
+def _identity_section(session: ExamSession, events: list[Event], start: datetime,
+                      length_ms: float | None, when) -> list:
+    d = identity_detail(session)
+    section: list = [CondPageBreak(160), Paragraph("Identity", HEADING),
+                     Paragraph(f'<font name="{BOLD}">{ID_STATE[d["state"]]}.</font> '
+                               f"{escape(_identity_claim(d, when))}", BODY)]
+    if d["state"] == "none" and not d["checks"]:
+        return section
+    if d["issues"]:
+        rows = [[SeverityLabel(ID_ISSUES[i][0]), Paragraph(ID_ISSUES[i][1], CELL)]
+                for i in d["issues"] if i in ID_ISSUES]
+        issues = Table(rows, colWidths=[56, WIDTH - 56])
+        issues.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                    ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                                    ("TOPPADDING", (0, 0), (-1, -1), 2),
+                                    ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        section += [Spacer(1, 6), issues]
+
+    storage = current_app.extensions["snapshot_storage"]
+
+    def read(key: str | None) -> bytes | None:
+        if not key:
+            return None
+        try:
+            return storage.read(key)
+        except (StorageError, OSError):
+            log.warning("report: an identity photo for session %s is unavailable", session.id)
+            return None
+
+    roster = roster_photo_for(session)
+    similarity = d["roster"]["similarity"]
+    gone = "Deleted" if d["purged_at"] else None
+    side = 112
+    photos = [
+        IdPhoto(read(roster.photo if roster else None), "Roster photo",
+                "" if similarity is None else f"Similarity {similarity:.2f}",
+                "None uploaded", side),
+        IdPhoto(read(session.checkin_photo), "Check-in photo",
+                f"Taken {when(session.identity_enrolled_at)}"
+                if session.checkin_photo and session.identity_enrolled_at else "",
+                gone or "Not taken", side),
+        IdPhoto(read(session.id_card_photo), "ID card photo", "", gone or "Not added", side),
+    ]
+    grid = Table([photos], colWidths=[side + 12] * 2 + [side], hAlign="LEFT")
+    grid.setStyle(TableStyle([("LEFTPADDING", (0, 0), (-1, -1), 0),
+                              ("RIGHTPADDING", (0, 0), (-1, -1), 0)]))
+
+    checks = d["checks"]
+    counts = {r: sum(1 for c in checks if c["result"] == r) for r in ID_RESULT}
+    summary = (f"{len(checks)} {'check' if len(checks) == 1 else 'checks'}: "
+               f"{counts['match']} matched, {counts['mismatch']} didn’t match"
+               + (f", {counts['skipped']} skipped (face at an angle or too small)"
+                  if counts["skipped"] else "")) if checks else "None"
+    facts = [["Liveness", _liveness_text(d["liveness"])],
+             ["Checks during the exam", summary],
+             ["Match threshold", f"{d['threshold']:g} similarity or more (a server setting)"]]
+    facts_table = Table([[Paragraph(k, HEAD), Paragraph(escape(v), CELL)] for k, v in facts],
+                        colWidths=[110, WIDTH - 110], hAlign="LEFT")
+    facts_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),
+                                     ("LEFTPADDING", (0, 0), (-1, -1), 0)]))
+    section += [Spacer(1, 8), grid, Spacer(1, 6), facts_table]
+
+    if checks:
+        def offset(value: datetime) -> float:
+            return max((value - start).total_seconds() * 1000, 0)
+
+        points = [(offset(datetime.fromisoformat(c["at"].rstrip("Z"))), c["similarity"],
+                   c["result"]) for c in checks]
+        bands = [(offset(e.started_at), offset(e.started_at) + (e.duration_ms or 0))
+                 for e in events if e.type == "identity_mismatch"]
+        total = max(length_ms or 0, *(t for t, _, _ in points), 60000)
+        section += [Spacer(1, 10), KeepTogether([
+            Paragraph("Face similarity to the check-in, during the exam", HEAD), Spacer(1, 4),
+            SimilarityChart(points, d["threshold"], bands, total)])]
+        missed = [c for c in checks if c["result"] == "mismatch"]
+        if missed:
+            rows = [["At", "Result", "Similarity"]]
+            rows += [[clock(offset(datetime.fromisoformat(c["at"].rstrip("Z")))),
+                      ID_RESULT[c["result"]], f"{c['similarity']:.2f}"] for c in missed[:20]]
+            table = _table(rows, [60, 120, 70], numeric=(0, 2))
+            table.hAlign = "LEFT"
+            section += [Spacer(1, 8), KeepTogether([
+                Paragraph("Checks that didn’t match", HEAD), Spacer(1, 3), table])]
+    section.append(Spacer(1, 4))
+    section.append(Paragraph("Face matching helps a reviewer; it isn’t proof of identity.",
+                             SMALL))
+    return section
 
 
 def _reviewer(email: str | None) -> str:

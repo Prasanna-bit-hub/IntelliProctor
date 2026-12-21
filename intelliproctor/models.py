@@ -35,8 +35,9 @@ SESSION_STATUSES = ("live", "completed", "terminated", "auto_ended")
 END_REASONS = ("submitted", "admin", "auto_end", "connection_lost")
 VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
 # When the exam compares the candidate's face with their check-in: every ~45 s, when a face
-# comes back after none was visible, after more than one person was seen, and after a resume.
-IDENTITY_TRIGGERS = ("interval", "face_back", "people", "resume")
+# comes back after none was visible, after more than one person was seen, after a resume,
+# and when the page is reloaded mid-exam.
+IDENTITY_TRIGGERS = ("interval", "face_back", "people", "resume", "rejoin")
 
 
 def utcnow() -> datetime:

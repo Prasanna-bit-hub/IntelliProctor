@@ -7,6 +7,7 @@ import {
 } from "../lib/format.js";
 import { createBreakdown } from "./breakdown.js";
 import { createDecisionDialog } from "./emergency.js";
+import { renderIdentity } from "./identity.js";
 import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
@@ -86,7 +87,12 @@ function renderAudit(d) {
 
 function verdictRule(s) {
   const calculated = VERDICT_LABEL[s.computed_verdict].toLowerCase();
-  if (s.verdict_override) return `A reviewer set this verdict. The score alone says ${calculated}.`;
+  if (s.verdict_override) return `A reviewer set this verdict. The calculation says ${calculated}.`;
+  // A confirmed identity problem flags the session whatever the score (see Identity below).
+  const identity = (s.identity?.issues || []).some((i) => i === "mismatch" || i === "roster");
+  if (s.computed_verdict === "FLAGGED" && identity && s.integrity_score >= 70) {
+    return "Flagged because of an identity problem, whatever the score. See Identity below.";
+  }
   return { CLEAN: "Scores of 90 and above are clean.",
            REVIEW: "Scores from 70 to 89 need a review.",
            FLAGGED: "Scores below 70 are flagged." }[s.computed_verdict];
@@ -322,6 +328,7 @@ function render() {
   renderDecision(data);
   renderMarks(data);
   renderScore(data);
+  renderIdentity(data.identity, { startMs: start, totalMs: lengthMs(s), events, live: s.status === "live" });
   renderWhy(data.score);
   renderTimeline(s);
   renderPending(data);

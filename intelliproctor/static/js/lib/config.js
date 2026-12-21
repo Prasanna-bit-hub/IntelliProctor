@@ -20,3 +20,5 @@ export const ORT_WEBGPU_WASM = { url: `${ORT_BASE}ort-wasm-simd-threaded.asyncif
 
 export const FACE_MODEL_URL = "/static/models/face_landmarker.task";
 export const YOLO_MODEL_URL = "/static/models/yolov8n-320.onnx";
+// OpenCV Zoo's SFace, int8 (Apache 2.0): a face as 128 numbers, for the identity check.
+export const FACE_ID_MODEL_URL = "/static/models/face_recognition_sface_2021dec_int8.onnx";
