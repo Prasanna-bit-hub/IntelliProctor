@@ -1,0 +1,8 @@
+Hi {{ d.name }},
+
+We received your answers for {{ d.drive }}{% if d.track %} ({{ d.track }}){% endif %}{% if d.submitted %} on {{ d.submitted }}{% endif %}.
+{% if d.questions %}
+You answered {{ d.answered }} of {{ d.questions }} questions.
+{% endif %}
+Your result will be emailed to you after review. You don’t need to do anything else.
+{% include "email/_footer.txt" %}

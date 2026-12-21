@@ -1,0 +1,7 @@
+{% extends "email/_base.html" %}
+{% block preheader %}{{ SHORTLISTED if d.shortlisted else NOT_SHORTLISTED }}: {{ d.awarded }} of {{ d.total }} marks.{% endblock %}
+{% block content %}
+<p class="ink" style="margin:0;{{ font }}font-size:16px;line-height:24px;color:#24262b;">Hi {{ d.name }},</p>
+<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#24262b;">Here’s your result for {{ d.drive }}.</p>
+{% include "email/_result_block.html" %}
+{% endblock %}

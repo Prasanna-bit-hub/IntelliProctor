@@ -39,6 +39,7 @@ from .identity import (
     store_photo,
 )
 from .ladder import apply_ladder, in_exam, rearm_final_warning
+from .mail import queue_receipt
 from .models import Event, ExamSession, Question, candidate_key, iso, new_uuid, utcnow
 from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
 from .rules import load_rules
@@ -457,6 +458,7 @@ def finish(session_id: str):
                 if section_clock.answerable(session, qid, now)}
         session.answers = {**(session.answers or {}), **late}
     result = end_session(session, "completed", reason="submitted")
+    queue_receipt(session)
     db.session.commit()
     notify_admins(session, result=result)
     return jsonify(_finished(session))

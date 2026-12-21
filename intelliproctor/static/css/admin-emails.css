@@ -1,0 +1,136 @@
+/* Emails page: the preview frame beside the sending settings. */
+
+.email-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 17rem;
+  gap: var(--space-7);
+  align-items: start;
+}
+
+.email-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-3) var(--space-5);
+}
+
+/* Links that look like a segmented control: each is its own page. */
+.link-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.link-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.link-tabs a:hover {
+  color: var(--text);
+}
+
+.link-tabs a[aria-current="page"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.email-subject {
+  margin-top: var(--space-4);
+  font-weight: 600;
+}
+
+.email-subject .muted {
+  margin-right: var(--space-2);
+  font-size: var(--step--1);
+  font-weight: 500;
+}
+
+.email-frame {
+  display: block;
+  width: 100%;
+  height: 46rem;
+  margin-top: var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: #f4f4f1;
+}
+
+.email-frame--dark {
+  background: #141518;
+}
+
+.email-text {
+  margin-top: var(--space-4);
+}
+
+.email-text summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.email-text pre {
+  margin-top: var(--space-3);
+  padding: var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  white-space: pre-wrap;
+}
+
+.email-settings {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  font-size: var(--step--1);
+}
+
+.email-settings h2 {
+  font-size: var(--step-0);
+}
+
+.email-facts {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.email-facts div {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.email-facts dt {
+  color: var(--text-muted);
+}
+
+.email-facts dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+@media (max-width: 960px) {
+  .email-layout {
+    grid-template-columns: 1fr;
+  }
+}

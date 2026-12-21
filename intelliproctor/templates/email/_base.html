@@ -1,0 +1,50 @@
+{#- Email layout. Tables and inline styles, because Outlook and Gmail ignore most CSS; the
+    <style> block only adds dark mode for the clients that support it. -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ subject }}</title>
+<style>
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+  table { border-collapse: collapse; }
+  @media (prefers-color-scheme: dark) {
+    .bg { background: #141518 !important; }
+    .card { background: #1f2024 !important; border-color: #34363c !important; }
+    .ink { color: #ececef !important; }
+    .muted { color: #a6a8b0 !important; }
+    .rule { border-color: #34363c !important; }
+    .yes { background: #183a2a !important; color: #a5e9c4 !important; border-color: #2c5a43 !important; }
+    .no { background: #2a2b30 !important; color: #ececef !important; border-color: #3d3f46 !important; }
+  }
+  [data-ogsc] .ink { color: #ececef !important; }
+  [data-ogsc] .muted { color: #a6a8b0 !important; }
+  @media (max-width: 600px) {
+    .pad { padding: 24px 20px !important; }
+    .big { font-size: 26px !important; line-height: 32px !important; }
+  }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#f4f4f1;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{% block preheader %}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#f4f4f1;">
+<tr><td align="center" style="padding:32px 12px;">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+  <tr><td class="ink" style="padding:0 4px 14px;{{ font }}font-size:14px;font-weight:700;color:#24262b;">{{ sender_name }}</td></tr>
+  <tr><td class="card pad" style="background:#ffffff;border:1px solid #e3e3de;border-radius:12px;padding:32px 36px;">
+    {% block content %}{% endblock %}
+  </td></tr>
+  <tr><td class="muted" style="padding:16px 4px 0;{{ font }}font-size:12px;line-height:18px;color:#6b6d75;">
+    You received this because you took {{ d.drive }} on {{ d.date }}.
+  </td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</body>
+</html>

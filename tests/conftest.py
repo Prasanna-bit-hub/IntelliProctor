@@ -20,6 +20,8 @@ ENV_VARS = (
     "APP_ENV", "SECRET_KEY", "DATABASE_URL", "STORAGE_BACKEND", "UPLOAD_DIR", "SUPABASE_URL",
     "SUPABASE_SECRET_KEY", "ADMIN_EMAIL", "ADMIN_PASSWORD", "APP_ORIGIN", "EXAM_CODES",
     "RETENTION_DAYS", "RENDER_EXTERNAL_URL", "CLIENT_IP_HEADER", "TRUSTED_PROXIES",
+    "EMAIL_PROVIDER", "EMAIL_API_KEY", "EMAIL_FROM", "EMAIL_FROM_NAME", "EMAIL_MAX_PER_MINUTE",
+    "EMAIL_OUTBOX_DIR", "RESULT_AUTO_RELEASE_MINUTES",
 )
 
 
@@ -53,6 +55,8 @@ def make_app(tmp_path, **overrides):
         "EXAMS": {"DEMO-101": {"code": "DEMO-101", "name": "Sample Exam", "duration_min": 20}},
         "RATELIMIT_ENABLED": False,
         "RETENTION_ON_STARTUP": False,
+        "EMAIL_PROVIDER": "console",
+        "EMAIL_OUTBOX_DIR": str(tmp_path / "outbox"),
     }
     config.update(overrides)
     return create_app(config)

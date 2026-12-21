@@ -41,3 +41,12 @@ services:
         sync: false
       - key: EXAM_CODES
         sync: false
+      # Email to candidates. Brevo is the default provider; see README > Email.
+      - key: EMAIL_PROVIDER
+        value: brevo
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false

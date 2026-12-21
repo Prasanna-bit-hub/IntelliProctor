@@ -903,3 +903,14 @@
     grid-column: 1 / -1;
   }
 }
+
+/* Shown on every admin page while emails to candidates can't go out. */
+.admin-notice {
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-left: 4px solid var(--accent);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: var(--step--1);
+}

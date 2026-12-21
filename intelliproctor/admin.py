@@ -28,6 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
+from . import mail
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -155,13 +156,15 @@ def logout():
 
 @bp.app_context_processor
 def pending_emergencies():
-    """The count on the Sessions link, on every admin page."""
-    if not current_user.is_authenticated:
+    """On every admin page: the count on the Sessions link, and why emails aren't going
+    out, if they aren't."""
+    admin_page = request.blueprint in ("admin", "exam_admin", "email_admin")
+    if not current_user.is_authenticated or not admin_page:
         return {}
     count = db.session.scalar(
         select(func.count()).select_from(ResumeRequest).where(ResumeRequest.status == "pending")
     )
-    return {"pending_emergencies": count or 0}
+    return {"pending_emergencies": count or 0, "email_notice": mail.admin_notice()}
 
 
 @bp.get("/")

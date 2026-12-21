@@ -1,0 +1,28 @@
+{#- The result itself, shared by the result and correction emails. -#}
+<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:20px 0 0;">
+  <tr><td class="{{ 'yes' if d.shortlisted else 'no' }}" style="padding:8px 14px;border-radius:8px;border:1px solid {{ '#bfe5cf' if d.shortlisted else '#dcdcd6' }};background:{{ '#e9f7ef' if d.shortlisted else '#f1f1ee' }};color:{{ '#14532d' if d.shortlisted else '#24262b' }};{{ font }}font-size:15px;font-weight:700;">
+    {{ SHORTLISTED if d.shortlisted else NOT_SHORTLISTED }}
+  </td></tr>
+</table>
+<p class="big ink" style="margin:22px 0 2px;{{ font }}font-size:30px;line-height:36px;font-weight:700;color:#24262b;">{{ d.awarded }} of {{ d.total }} marks</p>
+<p class="muted" style="margin:0;{{ font }}font-size:15px;line-height:22px;color:#6b6d75;">{{ d.percent }}%{% if d.track %} · {{ d.track }}{% endif %}</p>
+{% if d.sections %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:22px 0 0;">
+  <tr>
+    <th align="left" class="muted rule" style="padding:0 0 8px;border-bottom:1px solid #e3e3de;{{ font }}font-size:12px;font-weight:600;color:#6b6d75;">Section</th>
+    <th align="right" class="muted rule" style="padding:0 0 8px;border-bottom:1px solid #e3e3de;{{ font }}font-size:12px;font-weight:600;color:#6b6d75;">Marks</th>
+    <th align="right" class="muted rule" style="padding:0 0 8px 16px;border-bottom:1px solid #e3e3de;{{ font }}font-size:12px;font-weight:600;color:#6b6d75;">%</th>
+  </tr>
+  {% for s in d.sections %}
+  <tr>
+    <td class="ink rule" style="padding:10px 0;border-bottom:1px solid #e3e3de;{{ font }}font-size:15px;color:#24262b;">{{ s.name }}</td>
+    <td align="right" class="ink rule" style="padding:10px 0;border-bottom:1px solid #e3e3de;{{ font }}font-size:15px;color:#24262b;white-space:nowrap;">{{ s.awarded }} of {{ s.total }}</td>
+    <td align="right" class="ink rule" style="padding:10px 0 10px 16px;border-bottom:1px solid #e3e3de;{{ font }}font-size:15px;color:#24262b;">{{ s.percent }}%</td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+<p class="ink" style="margin:22px 0 0;{{ font }}font-size:15px;line-height:23px;color:#24262b;">
+  {%- if d.shortlisted %}The team running this drive will contact you about the next round.
+  {%- else %}Thank you for taking part.{% endif -%}
+</p>

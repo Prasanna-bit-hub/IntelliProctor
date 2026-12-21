@@ -55,7 +55,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     socketio.init_app(app, async_mode="threading", cors_allowed_origins=origins)
     app.extensions["snapshot_storage"] = build_storage(app.config)
 
-    from . import admin, api, exam_admin, pages
+    from . import admin, api, email_admin, exam_admin, pages
     from .cli import register_cli, seed_admin
     from .exams import attach_legacy_sessions, seed_exams
     from .tracks import ensure_structure
@@ -63,6 +63,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(exam_admin.bp)
+    app.register_blueprint(email_admin.bp)
     app.register_blueprint(pages.bp)
     if not app.config["PRODUCTION"]:
         from . import devtools
@@ -83,13 +84,16 @@ def create_app(test_config: dict | None = None) -> Flask:
 
 
 def start_background_jobs(app: Flask) -> None:
-    """Start the retention cleanup in the process that serves requests.
+    """Start the retention cleanup and the email sender in the process that serves requests.
 
     Not called from create_app(): under ``gunicorn --preload`` that runs in the parent
     process, and threads don't survive the fork. See gunicorn.conf.py and app.py.
     """
+    from .mail import start_sender
+
     if app.config["RETENTION_ON_STARTUP"]:
         threading.Thread(target=_startup_cleanup, args=(app,), daemon=True).start()
+    start_sender(app)
 
 
 def _startup_cleanup(app: Flask) -> None:

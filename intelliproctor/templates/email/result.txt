@@ -1,0 +1,6 @@
+Hi {{ d.name }},
+
+Here’s your result for {{ d.drive }}.
+
+{% include "email/_result_block.txt" %}
+{% include "email/_footer.txt" %}
