@@ -224,13 +224,17 @@ def delete_session(session: ExamSession) -> int:
 
 def cleanup_snapshots(days: int | None = None, dry_run: bool = False) -> int:
     """Delete evidence snapshots and face data (check-in references, check-in, ID card and
-    roster photos) older than the retention window. Returns how many items that was."""
+    roster photos) older than the retention window, and the ID check's photos on their own,
+    shorter clock (ID_RETENTION_DAYS after the result is released). Returns how many items
+    that was."""
+    from .id_verification import purge_id_photos
+
     days = current_app.config["RETENTION_DAYS"] if days is None else days
     cutoff = utcnow() - timedelta(days=days)
     events = db.session.scalars(
         select(Event).where(Event.snapshot_url.is_not(None), Event.started_at < cutoff)
     ).all()
-    faces = purge_identity(cutoff, dry_run=dry_run)
+    faces = purge_identity(cutoff, dry_run=dry_run) + purge_id_photos(dry_run=dry_run)
     if faces and not dry_run:
         db.session.commit()
         log.info("retention: deleted %d face data items older than %d days", faces, days)

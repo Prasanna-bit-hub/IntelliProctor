@@ -16,7 +16,7 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
-from . import section_clock
+from . import id_verification, section_clock
 from .audit import CANDIDATE, log_entry
 from .candidate_list import listed
 from .exams import (
@@ -225,6 +225,9 @@ def create_session():
     exam = _open_exam(code)
     tracks = offered_tracks(exam)
     key = candidate_key(candidate_id)
+    if id_verification.blocked(exam.id, key):
+        fail(403, "id_blocked", "You can't check in to this exam again. Contact the drive's "
+             "organisers if you think this is a mistake.", field="candidate_id")
     entry = listed(exam, key)
     assigned = _listed_track(exam, entry) if exam.selection_mode == "assigned" else None
 
@@ -338,6 +341,8 @@ def start_exam(session_id: str):
     session = authed_session(session_id)
     if not session.paper:
         fail(409, "choose_track", "Choose your track before the exam starts.")
+    if session.started_at is None and not id_verification.settled(session):
+        fail(409, "id_check_required", "Finish the ID check before the exam starts.")
     data = json_body()
     calibration = small_dict(data.get("calibration"), "calibration", 1000)
     for key, value in calibration.items():
@@ -390,6 +395,8 @@ def candidate_state(session: ExamSession) -> dict:
         body["resuming"] = session.paused_since is not None
         body["identity"] = ("enroll" if session.started_at is None
                             else "check" if session.face_reference is not None else "off")
+        if session.started_at is None and id_verification.required(session):
+            body["id_check"] = id_verification.candidate_view(session)["state"]
         if session.paper is None:
             body["choose_track"] = True
     return body
@@ -710,6 +717,62 @@ def identity_photo(session_id: str, kind: str):
         fail(502, "storage_unavailable", "Couldn't store the photo. Try again.")
     db.session.commit()
     return jsonify({"ok": True}), 201
+
+
+# --------------------------------------------------------------------------- ID document
+# The browser photographs the ID from the live camera only (there is no upload of a file)
+# and embeds the faces; id_verification decides. Photos come one at a time, as image/jpeg,
+# and then the attempt. The candidate never gets a score back.
+
+@bp.get("/sessions/<session_id>/id-check")
+@limiter.limit("40 per minute", key_func=_session_key)
+@one_at_a_time
+def id_check_state(session_id: str):
+    """Where the ID check stands. The waiting screen asks this every few seconds."""
+    session = authed_session(session_id, allow_closed=True)
+    event = id_verification.expire_hold(session)
+    if event is not None:
+        result = score_session(session)
+        db.session.commit()
+        notify_admins(session, event, result)
+    else:
+        db.session.commit()
+    return jsonify(id_verification.candidate_view(session))
+
+
+@bp.post("/sessions/<session_id>/id-check/photo/<kind>")
+@limiter.limit("20 per minute", key_func=_session_key)
+@one_at_a_time
+def id_check_photo(session_id: str, kind: str):
+    """One photo for the next attempt (kind: card | together), as image/jpeg."""
+    session = authed_session(session_id)
+    data = _jpeg_upload()
+    try:
+        id_verification.store_photo(session, kind, data)
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    except StorageError:
+        fail(502, "storage_unavailable", "Couldn't store the photo. Try again.")
+    db.session.commit()
+    return jsonify({"ok": True}), 201
+
+
+@bp.post("/sessions/<session_id>/id-check")
+@limiter.limit("10 per minute", key_func=_session_key)
+@one_at_a_time
+def id_check_submit(session_id: str):
+    """The attempt, after both photos: {"document", "masked_confirmed", "card_embedding"
+    (or "unreadable": true), "together_embedding"}. Answers retake, wait or carry on."""
+    session = authed_session(session_id)
+    now = utcnow()
+    try:
+        _v, retry, event = id_verification.submit(session, json_body(), now)
+    except IdentityError as exc:
+        fail(exc.status, exc.code, exc.message)
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, event, result)
+    return jsonify(id_verification.candidate_view(session, retry))
 
 
 @bp.post("/sessions/<session_id>/identity/check")

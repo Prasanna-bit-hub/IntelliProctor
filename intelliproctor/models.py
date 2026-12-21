@@ -34,8 +34,9 @@ from .extensions import db
 
 SESSION_STATUSES = ("live", "completed", "terminated", "auto_ended")
 # Why a session stopped: submitted (or time ran out), an admin ended it, the integrity
-# score fell below the exam's threshold, or the candidate's page stopped checking in.
-END_REASONS = ("submitted", "admin", "auto_end", "connection_lost")
+# score fell below the exam's threshold, the candidate's page stopped checking in, or the
+# candidate's ID was rejected.
+END_REASONS = ("submitted", "admin", "auto_end", "connection_lost", "id_rejected")
 VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
 # When the exam compares the candidate's face with their check-in: every ~45 s, when a face
 # comes back after none was visible, after more than one person was seen, after a resume,
@@ -49,6 +50,10 @@ QUESTION_KINDS = ("single", "multi")
 DIFFICULTIES = ("easy", "medium", "hard")
 EMAIL_KINDS = ("receipt", "result", "correction")
 EMAIL_STATUSES = ("queued", "sent", "failed")
+# The ID documents a drive can accept (the college ID first), and what happens when the face
+# on one doesn't match: the candidate waits for a reviewer, or carries on, flagged.
+ID_DOCUMENTS = ("college_id", "aadhaar", "driving_licence", "pan", "passport")
+ID_POLICIES = ("hold_for_approval", "allow_and_flag")
 
 
 def utcnow() -> datetime:
@@ -95,6 +100,16 @@ class Exam(db.Model):
     )
     release_policy: Mapped[str] = mapped_column(
         String(16), default="manual", server_default="manual"
+    )
+    # The ID document check (id_verification.py). New drives have it on; drives from before
+    # it existed keep it off until an admin turns it on. id_documents None: all of them.
+    id_check: Mapped[bool] = mapped_column(Boolean, default=True, server_default=false())
+    id_documents: Mapped[list | None] = mapped_column(JSON)
+    id_policy: Mapped[str] = mapped_column(
+        String(24), default="hold_for_approval", server_default="hold_for_approval"
+    )
+    id_approval_timeout_min: Mapped[int] = mapped_column(
+        Integer, default=10, server_default=text("10")
     )
 
     # Every question of the drive, whichever section holds it. Deleting a drive deletes its
@@ -336,6 +351,12 @@ class ExamSession(db.Model):
         order_by="EmailLog.created_at",
         passive_deletes=True,
     )
+    id_verification: Mapped[IdVerification | None] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        uselist=False,
+        passive_deletes=True,
+    )
 
 
 class SessionLog(db.Model):
@@ -466,6 +487,50 @@ class EmailLog(db.Model):
     data: Mapped[dict | None] = mapped_column(JSON)
 
     session: Mapped[ExamSession] = relationship(back_populates="emails")
+
+
+class IdVerification(db.Model):
+    """The ID document check of one session (see id_verification.py). No document number is
+    ever stored: a reviewer compares the name by eye. The photos and the card's face are
+    deleted ID_RETENTION_DAYS after the result is released (images_deleted_at)."""
+
+    __tablename__ = "id_verifications"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="CASCADE"), unique=True
+    )
+    document: Mapped[str | None] = mapped_column(String(24))  # ID_DOCUMENTS
+    masked_confirmed: Mapped[bool] = mapped_column(Boolean, default=False,
+                                                   server_default=false())
+    # capturing, retake, passed, review, held, allowed, approved or rejected.
+    state: Mapped[str] = mapped_column(String(16), default="capturing", index=True)
+    # The last attempt: match, weak, no_match or unreadable, and its similarities.
+    band: Mapped[str | None] = mapped_column(String(12))
+    similarity: Mapped[float | None] = mapped_column(Float)  # card face vs check-in face
+    together_similarity: Mapped[float | None] = mapped_column(Float)  # face beside the card
+    tries: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    why: Mapped[str | None] = mapped_column(String(24))  # why a person has to look
+    ask: Mapped[str | None] = mapped_column(String(24))  # why the candidate retakes
+    # Storage keys: the last attempt's photos, and the next attempt's while it uploads.
+    card_photo: Mapped[str | None] = mapped_column(String(255))
+    together_photo: Mapped[str | None] = mapped_column(String(255))
+    pending_card: Mapped[str | None] = mapped_column(String(255))
+    pending_together: Mapped[str | None] = mapped_column(String(255))
+    # The card's face as 128 numbers: biometric, never logged or sent. Kept so a rejected
+    # card can't be used again on the drive, until the photos are deleted.
+    card_embedding: Mapped[list | None] = mapped_column(JSON)
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    held_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    decided_by: Mapped[str | None] = mapped_column(String(255))  # an admin, or "system"
+    decision_note: Mapped[str | None] = mapped_column(Text)
+    images_deleted_at: Mapped[datetime | None] = mapped_column(DateTime)
+    images_deleted_reason: Mapped[str | None] = mapped_column(String(24))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+
+    session: Mapped[ExamSession] = relationship(back_populates="id_verification")
 
 
 def candidate_key(candidate_id: str) -> str:

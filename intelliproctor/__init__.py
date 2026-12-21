@@ -55,7 +55,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     socketio.init_app(app, async_mode="threading", cors_allowed_origins=origins)
     app.extensions["snapshot_storage"] = build_storage(app.config)
 
-    from . import admin, api, email_admin, exam_admin, pages, results
+    from . import admin, api, email_admin, exam_admin, id_admin, pages, results
     from .cli import register_cli, seed_admin
     from .exams import attach_legacy_sessions, seed_exams
     from .tracks import ensure_structure
@@ -64,6 +64,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.register_blueprint(admin.bp)
     app.register_blueprint(exam_admin.bp)
     app.register_blueprint(email_admin.bp)
+    app.register_blueprint(id_admin.bp)
     results.register(app)
     app.register_blueprint(pages.bp)
     if not app.config["PRODUCTION"]:

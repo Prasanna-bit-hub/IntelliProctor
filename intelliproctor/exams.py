@@ -20,6 +20,8 @@ from .extensions import db
 from .grading import GradeResult, chosen_index, chosen_set, grade
 from .models import (
     DIFFICULTIES,
+    ID_DOCUMENTS,
+    ID_POLICIES,
     QUESTION_KINDS,
     RELEASE_POLICIES,
     SELECTION_MODES,
@@ -60,15 +62,21 @@ SETTING_LIMITS = {
     # Below the final warning at 60, so a candidate is always warned first. 0 = never.
     "auto_end_below": (0, 59),
     "max_resumes": (0, 5),
+    # How long a candidate waits for a reviewer to approve their ID before carrying on.
+    "id_approval_timeout_min": (1, 60),
 }
-FLAGS = ("shuffle_questions", "shuffle_options", "active")
-CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES}
+FLAGS = ("shuffle_questions", "shuffle_options", "active", "id_check")
+CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES,
+           "id_policy": ID_POLICIES}
 # A new drive starts closed, with these settings, until the admin changes them.
 EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integrity": 70,
                  "auto_end_below": 50, "max_resumes": 1, "shuffle_questions": False,
                  "shuffle_options": False, "show_result_to_candidate": False, "active": False,
-                 "selection_mode": "candidate_picks", "release_policy": "manual"}
-POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes")
+                 "selection_mode": "candidate_picks", "release_policy": "manual",
+                 "id_check": True, "id_policy": "hold_for_approval",
+                 "id_approval_timeout_min": 10}
+POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes",
+               "id_check", "id_policy", "id_approval_timeout_min")
 MAX_TAGS, MAX_TAG_LEN = 10, 40
 
 DEMO_CODE = "DEMO-101"
@@ -106,8 +114,10 @@ def seed_exams(configured: Mapping[str, dict]) -> int:
     if db.session.scalar(select(func.count()).select_from(Exam)):
         return 0
     demo = configured.get(DEMO_CODE, {})
+    # The sample exam is for trying the candidate page, so it asks for no ID.
     exams = [Exam(**{**EXAM_DEFAULTS, "code": DEMO_CODE, "name": demo.get("name") or "Sample Exam",
-                     "duration_min": demo.get("duration_min") or 20, "active": True})]
+                     "duration_min": demo.get("duration_min") or 20, "active": True,
+                     "id_check": False})]
     section = add_single_track(exams[0])
     for position, (text, options, correct) in enumerate(DEMO_QUESTIONS):
         Question(exam=exams[0], section=section, position=position, text=text,
@@ -164,7 +174,8 @@ def attach_legacy_sessions() -> int:
 def policy_of(exam: Exam, track: Track | None = None) -> dict:
     # identity_check: sessions from version 3 on check a face in before the exam, so one that
     # started without it skipped it (an old page, or on purpose) and the reviewers are told.
-    policy = {**{key: getattr(exam, key) for key in POLICY_KEYS}, "identity_check": True}
+    policy = {**{key: getattr(exam, key) for key in POLICY_KEYS}, "identity_check": True,
+              "id_documents": id_documents(exam)}
     if track is not None:
         policy["pass_percent"] = track.pass_percent
     return policy
@@ -398,6 +409,22 @@ def validate_code(value) -> str:
     return code
 
 
+def id_documents(exam: Exam) -> list[str]:
+    """The ID documents the drive accepts, in ID_DOCUMENTS order (the college ID first)."""
+    return list(exam.id_documents) if exam.id_documents else list(ID_DOCUMENTS)
+
+
+def _id_documents_field(value) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ExamError("Choose the kinds of ID to accept.", "id_documents")
+    unknown = set(value) - set(ID_DOCUMENTS)
+    if unknown:
+        raise ExamError("Choose from the kinds of ID shown.", "id_documents")
+    if not value:
+        raise ExamError("Accept at least one kind of ID.", "id_documents")
+    return [kind for kind in ID_DOCUMENTS if kind in value]
+
+
 def apply_exam_fields(exam: Exam, data: dict, partial: bool = False) -> None:
     """Validate the admin's input and write it onto ``exam``."""
     if not partial or "name" in data:
@@ -425,6 +452,8 @@ def apply_exam_fields(exam: Exam, data: dict, partial: bool = False) -> None:
             if not isinstance(data[key], bool):
                 raise ExamError("Must be true or false.", key)
             setattr(exam, key, data[key])
+    if "id_documents" in data:
+        exam.id_documents = _id_documents_field(data["id_documents"])
     if exam.active and data.get("active") is True:
         ensure_ready(exam)
 
@@ -549,6 +578,7 @@ def duplicate_exam(exam: Exam, code: str | None = None, name: str | None = None)
         "name": name or f"Copy of {exam.name}"[:120],
         **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS, *CHOICES)
            if key != "active"},
+        "id_documents": id_documents(exam),
     })
     copy_structure(exam, copy)
     db.session.add(copy)
@@ -585,6 +615,7 @@ def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dic
         "code": exam.code,
         "name": exam.name,
         **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS, *CHOICES)},
+        "id_documents": id_documents(exam),
         "question_count": sum(len(p.questions) for p in pools),
         # The whole bank; a track's paper may draw only some of it.
         "total_marks": float(sum((q.marks for p in pools for q in p.questions), Decimal(0))),

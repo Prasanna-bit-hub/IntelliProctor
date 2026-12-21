@@ -32,7 +32,26 @@ TITLES = {
     "result_corrected": "Correction emailed",
     "result_held": "Result email held back",
     "email_resent": "Email sent again",
+    "id_submitted": "ID photos sent",
+    "id_held": "Waiting for an ID decision",
+    "id_allowed": "Carried on without an ID match",
+    "id_timed_out": "No ID decision in time",
+    "id_approved": "ID approved",
+    "id_rejected": "ID rejected",
+    "id_retake_requested": "ID photos asked for again",
+    "id_photo_deleted": "ID photos deleted",
 }
+
+ID_DOCUMENT_WORDS = {"college_id": "a college ID card", "aadhaar": "a masked Aadhaar",
+                     "driving_licence": "a driving licence", "pan": "a PAN card",
+                     "passport": "a passport"}
+ID_BAND_WORDS = {"match": "the face matched", "weak": "the face was a weak match",
+                 "no_match": "the face didn't match", "unreadable": "no face could be read"}
+ID_WHY_WORDS = {"weak": "a weak match", "no_match": "no match after every try",
+                "unreadable": "no readable face on the ID",
+                "together": "the face beside the ID didn't match",
+                "roster": "the check-in face doesn't match the roster photo",
+                "roster_vouches": "no ID match, but the roster photo matched"}
 
 VERDICT_WORDS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
 
@@ -101,6 +120,31 @@ def describe(entry: SessionLog) -> str:
                     "wasn't sent. Release it again once it's decided.")
         case "email_resent":
             return f"The {data.get('email', 'email')} email was sent again."
+        case "id_submitted":
+            document = ID_DOCUMENT_WORDS.get(data.get("document"), "an ID")
+            band = ID_BAND_WORDS.get(data.get("band"), "")
+            return f"The candidate photographed {document}: {band}." if band else ""
+        case "id_held":
+            return (f"The candidate is waiting for a reviewer: "
+                    f"{ID_WHY_WORDS.get(data.get('why'), 'the ID needs a look')}.")
+        case "id_allowed":
+            return (f"The drive lets candidates carry on, flagged: "
+                    f"{ID_WHY_WORDS.get(data.get('why'), 'the ID needs a look')}.")
+        case "id_timed_out":
+            return (f"Nobody decided within {data.get('minutes', 10)} minutes, so the candidate "
+                    "carried on, flagged.")
+        case "id_approved":
+            return "A reviewer confirmed the ID belongs to the candidate."
+        case "id_rejected":
+            return ("The session was ended and the outcome set to Not eligible. This candidate "
+                    "ID, and this card, can't check in to the drive again.")
+        case "id_retake_requested":
+            if data.get("ask") == "number_visible":
+                return ("The candidate was asked to retake the Aadhaar photo with the number "
+                        "covered.")
+            return "The candidate was asked to take their ID photos again."
+        case "id_photo_deleted":
+            return "The Aadhaar number could be read, so the ID photos were deleted at once."
     return ""
 
 

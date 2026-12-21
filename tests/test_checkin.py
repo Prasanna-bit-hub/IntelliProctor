@@ -27,7 +27,7 @@ def make_drive(app, code="ROLE-1", mode="candidate_picks", timed=None, multi=Fal
     Frontend's section a time limit in minutes."""
     with app.app_context():
         exam = Exam(code=code, name="Campus Drive", duration_min=30, active=True,
-                    selection_mode=mode)
+                    selection_mode=mode, id_check=False)
         for position, (name, count) in enumerate([("Aptitude", 3), ("Frontend", 2)]):
             track = Track(name=name, position=position, pass_percent=50)
             section = Section(name=name, position=0,

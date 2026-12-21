@@ -37,8 +37,10 @@ def question(text="What is 2 + 2?", options=("3", "4", "5"), correct=1, marks=1,
 
 
 def create_exam(admin_client, code="MATH-101", questions=(), active=True, **settings):
+    """A one-track drive. Without the ID check unless asked: test_id_check covers that."""
     resp = admin_json(admin_client, "POST", "/admin/api/exams",
-                      {"name": "Algebra", "code": code, "duration_min": 30, **settings})
+                      {"name": "Algebra", "code": code, "duration_min": 30, "id_check": False,
+                       **settings})
     assert resp.status_code == 201, resp.get_json()
     exam_id = resp.get_json()["exam"]["id"]
     make_single_track(admin_client, exam_id)

@@ -296,17 +296,21 @@ def identity_state(session: ExamSession) -> tuple[str, list[str]]:
     if session.identity_enrolled_at is None:
         skipped = session.started_at is not None and (session.policy or {}).get("identity_check")
         return ("warn", ["not_checked"]) if skipped else ("none", [])
+    from .id_verification import issues as id_issues  # it builds on this module
+
     types = {e.type for e in session.events}
     issues = [name for name, found in (
         ("mismatch", MISMATCH in types),
         ("roster", ROSTER_MISMATCH in types),
         ("liveness", not (session.liveness or {}).get("passed")),
-    ) if found]
+    ) if found] + id_issues(session)
     return ("warn" if issues else "ok"), issues
 
 
 def identity_detail(session: ExamSession) -> dict:
     """What the Identity card on the session page shows. Similarities, never embeddings."""
+    from .id_verification import admin_dict
+
     state, issues = identity_state(session)
     roster = roster_photo_for(session)
     live = session.liveness or {}
@@ -329,6 +333,7 @@ def identity_detail(session: ExamSession) -> dict:
                               if session.id_card_photo else None),
         "checks": [{"at": iso(c.at), "trigger": c.trigger, "result": c.result,
                     "similarity": c.similarity} for c in session.identity_checks],
+        "id_check": admin_dict(session),
     }
 
 
@@ -379,7 +384,10 @@ def delete_roster_photo(photo: RosterPhoto) -> None:
 # --------------------------------------------------------------------------- retention
 
 def identity_keys(session: ExamSession) -> list[str]:
-    return [key for key in (session.checkin_photo, session.id_card_photo) if key]
+    """Every identity photo of the session, the ID check's included (to delete with it)."""
+    from .id_verification import id_keys
+
+    return [key for key in (session.checkin_photo, session.id_card_photo) if key] + id_keys(session)
 
 
 def purge_identity(cutoff: datetime, dry_run: bool = False) -> int:

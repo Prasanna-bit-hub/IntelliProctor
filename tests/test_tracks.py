@@ -37,7 +37,8 @@ def add_questions(exam, section, count, prefix="Q"):
 
 def drive_with(code="ROLE-1", **sections):
     """A drive with one track per keyword: name -> list of (section name, pool size, draw)."""
-    exam = Exam(code=code, name="Campus Drive", duration_min=30, active=False)
+    exam = Exam(code=code, name="Campus Drive", duration_min=30, active=False,
+                id_check=False)
     for position, (track_name, parts) in enumerate(sections.items()):
         track = Track(name=track_name, position=position, pass_percent=50)
         exam.tracks.append(track)

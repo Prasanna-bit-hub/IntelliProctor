@@ -235,6 +235,29 @@
       "toast": "",
       "server_only": true,
       "flags_session": true
+    },
+    "id_mismatch": {
+      "label": "ID mismatch",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 10,
+      "max_points": 15,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "flags_session": true
+    },
+    "id_check_review": {
+      "label": "ID check needs review",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
     }
   }
 }
