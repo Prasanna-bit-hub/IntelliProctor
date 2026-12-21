@@ -1,7 +1,8 @@
-"""Exams and questions: seeding, validation, each candidate's paper, and marking sessions.
+"""Drives (the ``exams`` table) and questions: seeding, validation, each candidate's paper,
+and marking sessions. The drive's tracks and sections are in tracks.py.
 
-The answer key (``Question.correct_index``) is only ever read here and in the admin area.
-Nothing in this module that builds candidate responses includes it.
+The answer key (``Question.correct_index`` and ``correct_options``) is only ever read here
+and in the admin area. Nothing in this module that builds candidate responses includes it.
 """
 
 from __future__ import annotations
@@ -10,14 +11,39 @@ import logging
 import random
 import re
 from collections.abc import Mapping
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
 from .extensions import db
-from .grading import GradeResult, grade
-from .models import Exam, ExamSession, Question, iso, new_uuid, utcnow
+from .grading import GradeResult, chosen_index, chosen_set, grade
+from .models import (
+    DIFFICULTIES,
+    QUESTION_KINDS,
+    RELEASE_POLICIES,
+    SELECTION_MODES,
+    Exam,
+    ExamSession,
+    Question,
+    Track,
+    iso,
+    new_uuid,
+    utcnow,
+)
+from .tracks import (
+    add_default_tracks,
+    add_single_track,
+    copy_structure,
+    ensure_ready,
+    is_placeholder,
+    placeholder_count,
+    pool_of,
+    pool_sections,
+    readiness,
+    track_dict,
+)
+from .validation import ExamError, int_field, marks_field, text_field
 
 log = logging.getLogger(__name__)
 
@@ -35,13 +61,15 @@ SETTING_LIMITS = {
     "auto_end_below": (0, 59),
     "max_resumes": (0, 5),
 }
-FLAGS = ("shuffle_questions", "shuffle_options", "show_result_to_candidate", "active")
-# A new exam starts closed, with these settings, until the admin changes them.
+FLAGS = ("shuffle_questions", "shuffle_options", "active")
+CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES}
+# A new drive starts closed, with these settings, until the admin changes them.
 EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integrity": 70,
                  "auto_end_below": 50, "max_resumes": 1, "shuffle_questions": False,
-                 "shuffle_options": False, "show_result_to_candidate": False, "active": False}
-POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes",
-               "show_result_to_candidate")
+                 "shuffle_options": False, "show_result_to_candidate": False, "active": False,
+                 "selection_mode": "candidate_picks", "release_policy": "manual"}
+POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes")
+MAX_TAGS, MAX_TAG_LEN = 10, 40
 
 DEMO_CODE = "DEMO-101"
 # The sample exam that version 2 had in the browser, now with its answers on the server.
@@ -63,43 +91,34 @@ DEMO_QUESTIONS = [
 ]
 
 
-class ExamError(ValueError):
-    """A request the admin can fix; ``field`` names the input at fault, if any."""
-
-    def __init__(self, message: str, field: str | None = None, status: int = 400,
-                 code: str = "invalid_field"):
-        super().__init__(message)
-        self.message, self.field, self.status, self.code = message, field, status, code
-
-    def to_dict(self) -> dict:
-        body = {"error": self.code, "message": self.message}
-        if self.field:
-            body["field"] = self.field
-        return body
+__all__ = ["ExamError"]  # re-exported: callers catch it from here
 
 
 # --------------------------------------------------------------------------- seeding
 
 def seed_exams(configured: Mapping[str, dict]) -> int:
-    """On the first start (no exams yet), create the sample exam and any ``EXAM_CODES``.
+    """On the first start (no drives yet), create the sample exam and any ``EXAM_CODES``.
 
-    After that the database is the only source of exams and ``EXAM_CODES`` is ignored.
-    The sample exam gets its five questions and is open; other codes start closed and
-    empty, for an admin to fill in.
+    After that the database is the only source of drives and ``EXAM_CODES`` is ignored.
+    The sample exam is one track with its five questions, and open; other codes start
+    closed, with the standard tracks and their placeholders, for an admin to fill in.
     """
     if db.session.scalar(select(func.count()).select_from(Exam)):
         return 0
     demo = configured.get(DEMO_CODE, {})
     exams = [Exam(**{**EXAM_DEFAULTS, "code": DEMO_CODE, "name": demo.get("name") or "Sample Exam",
                      "duration_min": demo.get("duration_min") or 20, "active": True})]
+    section = add_single_track(exams[0])
     for position, (text, options, correct) in enumerate(DEMO_QUESTIONS):
-        exams[0].questions.append(Question(position=position, text=text, options=options,
-                                           correct_index=correct, marks=Decimal(1),
-                                           negative_marks=Decimal(0)))
+        Question(exam=exams[0], section=section, position=position, text=text,
+                 options=options, correct_index=correct, marks=Decimal(1),
+                 negative_marks=Decimal(0))
     for code, exam in configured.items():
         if code != DEMO_CODE:
-            exams.append(Exam(**{**EXAM_DEFAULTS, "code": code, "name": exam["name"],
-                                 "duration_min": exam["duration_min"]}))
+            drive = Exam(**{**EXAM_DEFAULTS, "code": code, "name": exam["name"],
+                            "duration_min": exam["duration_min"]})
+            add_default_tracks(drive)
+            exams.append(drive)
     db.session.add_all(exams)
     try:
         db.session.commit()
@@ -142,27 +161,82 @@ def attach_legacy_sessions() -> int:
 
 # --------------------------------------------------------------------------- papers
 
-def policy_of(exam: Exam) -> dict:
+def policy_of(exam: Exam, track: Track | None = None) -> dict:
     # identity_check: sessions from version 3 on check a face in before the exam, so one that
     # started without it skipped it (an old page, or on purpose) and the reviewers are told.
-    return {**{key: getattr(exam, key) for key in POLICY_KEYS}, "identity_check": True}
+    policy = {**{key: getattr(exam, key) for key in POLICY_KEYS}, "identity_check": True}
+    if track is not None:
+        policy["pass_percent"] = track.pass_percent
+    return policy
 
 
-def build_paper(exam: Exam, session_id: str) -> dict:
-    """This candidate's question and option order, seeded by the session id."""
-    # Not a secret: the shuffle only has to be fair and repeatable, and an option's place
-    # says nothing about whether it is right.
-    rng = random.Random(f"intelliproctor-paper:{session_id}")  # noqa: S311
-    questions = list(exam.questions)
-    if exam.shuffle_questions:
-        rng.shuffle(questions)
-    paper = []
-    for q in questions:
-        order = list(range(len(q.options)))
-        if exam.shuffle_options:
-            rng.shuffle(order)
-        paper.append({"id": q.id, "options": order})
-    return {"questions": paper}
+def build_paper(exam: Exam, session_id: str, track: Track) -> dict:
+    """This candidate's paper for ``track``: each section draws its questions at random from
+    its pool, seeded by the session id, so neighbours get different papers and a reload gets
+    the same one. Question order follows the drive's shuffle setting; option order too."""
+    # Not a secret: the draw only has to be fair and repeatable, and an option's place says
+    # nothing about whether it is right.
+    seed = f"intelliproctor-paper:{session_id}"
+    used: set[str] = set()
+    sections, items = [], []
+    for section in track.sections:
+        rng = random.Random(f"{seed}:{section.id}")  # noqa: S311
+        pool = [q for q in pool_of(section).questions if q.id not in used]
+        count = len(pool) if section.draw_count is None else min(section.draw_count, len(pool))
+        drawn = pool if count == len(pool) else rng.sample(pool, count)
+        if exam.shuffle_questions:
+            drawn = list(drawn)
+            rng.shuffle(drawn)
+        else:
+            drawn = sorted(drawn, key=lambda q: q.position)
+        for q in drawn:
+            used.add(q.id)
+            order = list(range(len(q.options)))
+            if exam.shuffle_options:
+                rng.shuffle(order)
+            item = {"id": q.id, "options": order, "section": section.id}
+            if q.kind == "multi":
+                item["multi"] = True
+            items.append(item)
+        sections.append({"id": section.id, "name": section.name,
+                         "time_limit_min": section.time_limit_min,
+                         "cutoff_percent": section.cutoff_percent, "questions": len(drawn)})
+    return {"track": track.id, "sections": sections, "questions": items}
+
+
+def previous_track(exam: Exam, key: str) -> Track | None:
+    """The track this candidate ID already has in the drive: one track per candidate."""
+    track_id = db.session.scalar(
+        select(ExamSession.track_id).where(ExamSession.exam_id == exam.id,
+                                           ExamSession.candidate_key == key,
+                                           ExamSession.track_id.is_not(None))
+        .order_by(ExamSession.created_at).limit(1)
+    )
+    return db.session.get(Track, track_id) if track_id is not None else None
+
+
+def assign_track(session: ExamSession, exam: Exam, track: Track) -> None:
+    """Give the session its track, and with it its paper and pass rules. Only before the
+    exam starts: from then on the track is locked."""
+    if session.started_at is not None:
+        raise ExamError("Your track is fixed once the exam has started.", "track_id", 409,
+                        "track_locked")
+    session.track = track
+    session.track_id, session.track_name = track.id, track.name
+    session.paper = build_paper(exam, session.id, track)
+    session.policy = policy_of(exam, track)
+    session.answers = {}
+
+
+def paper_sections(session: ExamSession) -> list[dict]:
+    """The paper's sections with their question ids, as grading.grade() takes them. Papers
+    from before version 5 have none, and are marked as one block."""
+    paper = session.paper or {}
+    out = []
+    for section in paper.get("sections") or []:
+        ids = [q["id"] for q in paper.get("questions", []) if q.get("section") == section["id"]]
+        out.append({**section, "question_ids": ids})
+    return out
 
 
 def paper_questions(session: ExamSession) -> list[Question]:
@@ -174,18 +248,22 @@ def paper_questions(session: ExamSession) -> list[Question]:
     return [found[qid] for qid in ids if qid in found]
 
 
-def candidate_paper(session: ExamSession) -> dict:
-    """Questions as the candidate sees them. Never includes the answer key."""
+def candidate_paper(session: ExamSession, hidden_sections: frozenset = frozenset()) -> dict:
+    """Questions as the candidate sees them. Never includes the answer key. Questions of
+    ``hidden_sections`` (timed sections not opened yet) are left out."""
     questions = {q.id: q for q in paper_questions(session)}
     out = []
     for item in session.paper.get("questions", []):
         q = questions.get(item["id"])
-        if q is None:
+        if q is None or item.get("section") in hidden_sections:
             continue
         out.append({
             "id": q.id,
             "number": len(out) + 1,
+            "section": item.get("section"),
+            "multi": bool(item.get("multi")),
             "text": q.text,
+            "image": bool(q.image),
             "marks": float(q.marks),
             "negative_marks": float(q.negative_marks),
             # An option's id is its place in the exam as written, which says nothing
@@ -193,14 +271,21 @@ def candidate_paper(session: ExamSession) -> dict:
             "options": [{"id": i, "text": q.options[i]} for i in item["options"]
                         if 0 <= i < len(q.options)],
         })
-    return {"questions": out, "answers": dict(session.answers or {})}
+    visible = {q["id"] for q in out}
+    answers = {k: v for k, v in (session.answers or {}).items() if k in visible}
+    return {"questions": out, "answers": answers}
+
+
+def paper_item(session: ExamSession, question_id: str) -> dict | None:
+    for item in (session.paper or {}).get("questions", []):
+        if item["id"] == question_id:
+            return item
+    return None
 
 
 def option_count(session: ExamSession, question_id: str) -> int | None:
-    for item in (session.paper or {}).get("questions", []):
-        if item["id"] == question_id:
-            return len(item["options"])
-    return None
+    item = paper_item(session, question_id)
+    return None if item is None else len(item["options"])
 
 
 def normalize_answers(session: ExamSession, raw) -> dict:
@@ -225,7 +310,11 @@ def normalize_answers(session: ExamSession, raw) -> dict:
             continue
         if value is None:
             out[key] = None
-        elif isinstance(value, int) and not isinstance(value, bool) and value in item["options"]:
+        elif item.get("multi"):
+            picked = chosen_set(value, max(item["options"], default=-1) + 1)
+            if isinstance(value, list) and (picked is None or set(picked) <= set(item["options"])):
+                out[key] = picked
+        elif chosen_index(value, max(item["options"], default=-1) + 1) is not None:
             out[key] = value
     return out
 
@@ -238,11 +327,12 @@ def grade_session(session: ExamSession) -> GradeResult | None:
     if not questions:
         return None
     pass_percent = (session.policy or {}).get("pass_percent", 50)
-    result = grade(questions, session.answers, pass_percent)
+    result = grade(questions, session.answers, pass_percent, paper_sections(session))
     session.marks_awarded = result.awarded
     session.marks_total = result.total
     session.percent = result.percent
     session.passed = result.passed
+    session.section_results = [s.to_dict() for s in result.sections] or None
     session.graded_at = utcnow()
     return result
 
@@ -254,7 +344,8 @@ def session_result(session: ExamSession) -> GradeResult | None:
     questions = paper_questions(session)
     if not questions:
         return None
-    return grade(questions, session.answers, (session.policy or {}).get("pass_percent", 50))
+    return grade(questions, session.answers, (session.policy or {}).get("pass_percent", 50),
+                 paper_sections(session))
 
 
 def result_summary(session: ExamSession) -> dict:
@@ -271,6 +362,7 @@ def result_summary(session: ExamSession) -> dict:
         "percent": float(session.percent or 0),
         "passed": bool(session.passed),
         "pass_percent": int((session.policy or {}).get("pass_percent", 50)),
+        "sections": list(session.section_results or []),
     }
 
 
@@ -297,40 +389,6 @@ def result_breakdown(session: ExamSession) -> dict | None:
 
 # --------------------------------------------------------------------------- validation
 
-def _text(data: dict, key: str, max_len: int, label: str) -> str:
-    value = data.get(key)
-    if not isinstance(value, str) or not value.strip():
-        raise ExamError(f"{label} is required.", key)
-    value = value.strip()
-    if len(value) > max_len:
-        raise ExamError(f"{label} can be at most {max_len} characters.", key)
-    return value
-
-
-def _int(data: dict, key: str, lo: int, hi: int) -> int:
-    value = data.get(key)
-    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
-        value = int(value)
-    if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
-        raise ExamError(f"Enter a whole number from {lo} to {hi}.", key)
-    return value
-
-
-def _marks(data: dict, key: str, lo: Decimal, hi: Decimal, label: str) -> Decimal:
-    value = data.get(key)
-    try:
-        if isinstance(value, bool) or value is None or value == "":
-            raise InvalidOperation
-        number = Decimal(str(value).strip())
-    except InvalidOperation:
-        raise ExamError(f"{label} must be a number.", key) from None
-    if not number.is_finite() or number.as_tuple().exponent < -2:
-        raise ExamError(f"{label} can have at most two decimal places.", key)
-    if not lo <= number <= hi:
-        raise ExamError(f"{label} must be from {lo} to {hi}.", key)
-    return number
-
-
 def validate_code(value) -> str:
     code = (value or "").strip().upper() if isinstance(value, str) else ""
     if not CODE_PATTERN.match(code):
@@ -342,35 +400,61 @@ def validate_code(value) -> str:
 def apply_exam_fields(exam: Exam, data: dict, partial: bool = False) -> None:
     """Validate the admin's input and write it onto ``exam``."""
     if not partial or "name" in data:
-        exam.name = _text(data, "name", 120, "Name")
+        exam.name = text_field(data, "name", 120, "Name")
     if not partial or "code" in data:
         code = validate_code(data.get("code"))
         if code != exam.code:
             clash = db.session.scalar(select(Exam.id).where(Exam.code == code))
             if clash is not None and clash != exam.id:
-                raise ExamError("Another exam already uses this code.", "code", 409)
+                raise ExamError("Another drive already uses this code.", "code", 409)
             if exam.id is not None and exam_locked(exam):
                 raise ExamError("The code can't change once candidates have used it.", "code",
                                 409, "exam_locked")
             exam.code = code
     for key, (lo, hi) in SETTING_LIMITS.items():
         if key in data:
-            setattr(exam, key, _int(data, key, lo, hi))
+            setattr(exam, key, int_field(data, key, lo, hi))
+    for key, allowed in CHOICES.items():
+        if key in data:
+            if data[key] not in allowed:
+                raise ExamError("Choose one of the options.", key)
+            setattr(exam, key, data[key])
     for key in FLAGS:
         if key in data:
             if not isinstance(data[key], bool):
                 raise ExamError("Must be true or false.", key)
             setattr(exam, key, data[key])
-    if exam.active and not exam.questions:
-        raise ExamError("Add at least one question before opening this exam to candidates.",
-                        "active", 409, "no_questions")
+    if exam.active and data.get("active") is True:
+        ensure_ready(exam)
+
+
+def _tags(value) -> list[str] | None:
+    if value in (None, "", []):
+        return None
+    if isinstance(value, str):
+        value = value.split(",")
+    if not isinstance(value, list) or not all(isinstance(t, str) for t in value):
+        raise ExamError("Tags are words separated by commas.", "tags")
+    tags = []
+    for tag in (t.strip() for t in value):
+        if tag and tag.casefold() not in (t.casefold() for t in tags):
+            if len(tag) > MAX_TAG_LEN:
+                raise ExamError(f"A tag can be at most {MAX_TAG_LEN} characters.", "tags")
+            tags.append(tag)
+    if len(tags) > MAX_TAGS:
+        raise ExamError(f"Use at most {MAX_TAGS} tags.", "tags")
+    return tags or None
 
 
 def validate_question(data: dict) -> dict:
-    """Check one question: text, 2-6 distinct options, exactly one correct, sensible marks."""
+    """Check one question: text, 2-6 distinct options, the right number of correct ones
+    (exactly one for single, at least one for multi), sensible marks, and the extras."""
     if not isinstance(data, dict):
         raise ExamError("Expected a question.")
-    text = _text(data, "text", 2000, "Question")
+    text = text_field(data, "text", 4000, "Question")
+    kind = data.get("kind") or "single"
+    if kind not in QUESTION_KINDS:
+        raise ExamError("A question is single or multiple answer.", "kind")
     options = data.get("options")
     if not isinstance(options, list) or not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
         raise ExamError(f"Give {MIN_OPTIONS} to {MAX_OPTIONS} options.", "options")
@@ -381,23 +465,39 @@ def validate_question(data: dict) -> dict:
         value = option["text"].strip()
         if not value:
             raise ExamError(f"Option {LETTERS[i]} is empty.", "options")
-        if len(value) > 500:
-            raise ExamError(f"Option {LETTERS[i]} can be at most 500 characters.", "options")
+        if len(value) > 1000:
+            raise ExamError(f"Option {LETTERS[i]} can be at most 1000 characters.", "options")
         if value.casefold() in (t.casefold() for t in texts):
             raise ExamError(f"Option {LETTERS[i]} repeats an earlier option.", "options")
         texts.append(value)
         if option.get("correct") is True:
             correct.append(i)
-    if len(correct) != 1:
+    if kind == "single" and len(correct) != 1:
         raise ExamError("Mark exactly one option as correct.", "correct")
-    marks = _marks(data, "marks", Decimal("0.01"), Decimal(100), "Marks")
-    negative = _marks({"negative_marks": data.get("negative_marks", 0)}, "negative_marks",
-                      Decimal(0), Decimal(100), "Negative marks")
+    if kind == "multi" and not correct:
+        raise ExamError("Mark at least one option as correct.", "correct")
+    marks = marks_field(data, "marks", Decimal("0.01"), Decimal(100), "Marks")
+    negative = marks_field({"negative_marks": data.get("negative_marks", 0)}, "negative_marks",
+                           Decimal(0), Decimal(100), "Negative marks")
     if negative > marks:
         raise ExamError("Negative marks can't be more than the question's marks.",
                         "negative_marks")
-    return {"text": text, "options": texts, "correct_index": correct[0], "marks": marks,
-            "negative_marks": negative}
+    partial = data.get("partial_marks", False)
+    if not isinstance(partial, bool):
+        raise ExamError("Must be true or false.", "partial_marks")
+    difficulty = data.get("difficulty") or None
+    if difficulty is not None and difficulty not in DIFFICULTIES:
+        raise ExamError("Difficulty is easy, medium or hard.", "difficulty")
+    explanation = data.get("explanation")
+    if explanation in (None, ""):
+        explanation = None
+    elif not isinstance(explanation, str) or len(explanation) > 4000:
+        raise ExamError("The explanation can be at most 4000 characters.", "explanation")
+    return {"text": text, "kind": kind, "options": texts, "correct_index": correct[0],
+            "correct_options": correct if kind == "multi" else None,
+            "partial_marks": partial and kind == "multi", "marks": marks,
+            "negative_marks": negative, "difficulty": difficulty, "tags": _tags(data.get("tags")),
+            "explanation": explanation.strip() if explanation else None}
 
 
 # --------------------------------------------------------------------------- admin helpers
@@ -409,20 +509,15 @@ def session_count(exam: Exam) -> int:
 
 
 def exam_locked(exam: Exam) -> bool:
-    """Questions and the code are fixed once anyone has checked in to the exam."""
+    """Questions, sections and the code are fixed once anyone has checked in to the drive."""
     return session_count(exam) > 0
 
 
 def ensure_unlocked(exam: Exam) -> None:
     if exam_locked(exam):
-        raise ExamError("Candidates have already taken this exam, so its questions can't "
-                        "change. Duplicate it to make an editable copy.", None, 409,
-                        "exam_locked")
-
-
-def renumber(exam: Exam) -> None:
-    for position, q in enumerate(exam.questions):
-        q.position = position
+        raise ExamError("Candidates have already taken this drive, so its questions and "
+                        "sections can't change. Duplicate it to make an editable copy.", None,
+                        409, "exam_locked")
 
 
 def unused_code(base: str) -> str:
@@ -439,42 +534,61 @@ def new_exam() -> Exam:
     return Exam(**EXAM_DEFAULTS)
 
 
+def new_drive() -> Exam:
+    """A new drive: closed, with the standard tracks and their placeholder questions."""
+    exam = new_exam()
+    add_default_tracks(exam)
+    return exam
+
+
 def duplicate_exam(exam: Exam, code: str | None = None, name: str | None = None) -> Exam:
     copy = new_exam()
     apply_exam_fields(copy, {
         "code": code or unused_code(exam.code),
         "name": name or f"Copy of {exam.name}"[:120],
-        **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS) if key != "active"},
+        **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS, *CHOICES)
+           if key != "active"},
     })
-    for q in exam.questions:
-        copy.questions.append(Question(position=q.position, text=q.text, options=list(q.options),
-                                       correct_index=q.correct_index, marks=q.marks,
-                                       negative_marks=q.negative_marks))
+    copy_structure(exam, copy)
     db.session.add(copy)
     return copy
 
 
 def question_dict(q: Question) -> dict:
-    """Admin view of a question, including which option is correct."""
+    """Admin view of a question, including which options are correct."""
+    correct = q.correct_set
     return {
         "id": q.id,
+        "section_id": q.section_id,
         "position": q.position,
+        "kind": q.kind,
         "text": q.text,
-        "options": [{"text": t, "correct": i == q.correct_index} for i, t in enumerate(q.options)],
+        "options": [{"text": t, "correct": i in correct} for i, t in enumerate(q.options)],
         "marks": float(q.marks),
         "negative_marks": float(q.negative_marks),
+        "partial_marks": q.partial_marks,
+        "difficulty": q.difficulty,
+        "tags": list(q.tags or []),
+        "explanation": q.explanation,
+        "image": bool(q.image),
+        "placeholder": is_placeholder(q),
     }
 
 
 def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dict:
     sessions = session_count(exam)
+    pools = pool_sections(exam)
     data = {
         "id": exam.id,
         "code": exam.code,
         "name": exam.name,
-        **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS)},
-        "question_count": len(exam.questions),
-        "total_marks": float(sum((q.marks for q in exam.questions), Decimal(0))),
+        **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS, *CHOICES)},
+        "question_count": sum(len(p.questions) for p in pools),
+        # The whole bank; a track's paper may draw only some of it.
+        "total_marks": float(sum((q.marks for p in pools for q in p.questions), Decimal(0))),
+        "track_count": sum(1 for t in exam.tracks if t.enabled),
+        "placeholders": placeholder_count(exam),
+        "problems": readiness(exam),
         "session_count": sessions,
         "locked": sessions > 0,
         "link": f"{origin}/?code={exam.code}",
@@ -482,7 +596,8 @@ def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dic
         "updated_at": iso(exam.updated_at),
     }
     if with_questions:
-        data["questions"] = [question_dict(q) for q in exam.questions]
+        data["tracks"] = [track_dict(t) for t in exam.tracks]
+        data["questions"] = [question_dict(q) for p in pools for q in p.questions]
     return data
 
 

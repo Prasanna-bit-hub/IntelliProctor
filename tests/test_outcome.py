@@ -211,16 +211,16 @@ def test_cells_that_spreadsheets_would_run_are_neutralised(value, expected):
 
 # --------------------------------------------------------------------------- the candidate
 
-def test_candidates_see_marks_only_when_the_exam_shows_them(app, client, admin_client):
+def test_candidates_never_see_their_marks(app, client, admin_client):
+    """Results go by email after review. The old setting that showed marks is ignored."""
     _, _, body = sit(app, client, right=4)
     assert body == {"status": "completed"}
     with app.app_context():
         exam_id = find_exam(DEMO_CODE).id
     resp = admin_json(admin_client, "PATCH", f"/admin/api/exams/{exam_id}",
                       {"show_result_to_candidate": True})
-    assert resp.status_code == 200, resp.get_json()
+    assert "show_result_to_candidate" not in resp.get_json()["exam"]
     _, _, body = sit(app, client, right=4, candidate_id="S-2")
-    assert body == {"status": "completed",
-                    "result": {"awarded": 4, "total": 5, "percent": 80, "passed": True}}
+    assert body == {"status": "completed"}
     with app.app_context():
         assert db.session.query(ExamSession).count() == 2

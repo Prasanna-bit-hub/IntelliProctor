@@ -1,0 +1,335 @@
+"""A drive's structure: tracks (roles), their sections, and the question pools they draw from.
+
+* A new drive starts with the eight standard tracks, each with one section holding two
+  placeholder questions, so it's clear what to fill in. A drive can't open while any track
+  it offers still has a placeholder.
+* A section draws from its own questions, or shares another section's pool (one Aptitude
+  bank for every role). Pools never chain: a section can only share one that owns its pool.
+* Exams from version 3 had no tracks. :func:`ensure_structure` gives each one track and one
+  section holding its questions, on every start, so nothing depends on a migration moving
+  data and anything an older server writes during a deploy is picked up too.
+"""
+
+from __future__ import annotations
+
+import logging
+from collections import Counter
+from decimal import Decimal
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+
+from .extensions import db
+from .models import Exam, ExamSession, Question, Section, Track
+from .validation import ExamError, bool_field, int_field, optional_int, text_field
+
+log = logging.getLogger(__name__)
+
+DEFAULT_TRACKS = (
+    "Aptitude",
+    "Technical (General)",
+    "Full-Stack Developer",
+    "UI/UX Designer",
+    "Frontend Developer",
+    "Backend Developer",
+    "Data Analyst",
+    "Software Tester (QA)",
+)
+PLACEHOLDER_MARK = "[PLACEHOLDER — replace me]"
+PLACEHOLDERS_PER_TRACK = 2
+LEGACY_TRACK = "General"
+MAX_TRACKS, MAX_SECTIONS = 30, 12
+
+
+def is_placeholder(question: Question) -> bool:
+    return PLACEHOLDER_MARK in (question.text or "")
+
+
+def placeholder_questions(exam: Exam, section: Section, track_name: str) -> list[Question]:
+    """Two obviously fake questions, for the admin to replace with real ones."""
+    return [
+        Question(exam=exam, section=section, position=n,
+                 text=f"{PLACEHOLDER_MARK} {track_name}, sample question {n + 1}",
+                 options=["Option A", "Option B", "Option C", "Option D"], correct_index=0,
+                 marks=Decimal(1), negative_marks=Decimal(0))
+        for n in range(PLACEHOLDERS_PER_TRACK)
+    ]
+
+
+def add_default_tracks(exam: Exam) -> None:
+    """Give a new drive the eight standard tracks, one section each, with placeholders."""
+    for position, name in enumerate(DEFAULT_TRACKS):
+        track = Track(name=name, position=position, enabled=True,
+                      pass_percent=exam.pass_percent or 50)
+        section = Section(name=name, position=0)
+        track.sections.append(section)
+        exam.tracks.append(track)
+        placeholder_questions(exam, section, name)
+
+
+def add_single_track(exam: Exam, name: str = LEGACY_TRACK) -> Section:
+    """One track with one section, for a drive that is a plain exam (such as DEMO-101)."""
+    track = Track(name=name, position=0, enabled=True, pass_percent=exam.pass_percent or 50)
+    section = Section(name=name, position=0)
+    track.sections.append(section)
+    exam.tracks.append(track)
+    return section
+
+
+# --------------------------------------------------------------------------- pools
+
+def pool_of(section: Section) -> Section:
+    """The section whose questions this one draws from."""
+    return section.shares if section.shares_section_id and section.shares else section
+
+
+def pool_sections(exam: Exam, enabled_only: bool = False) -> list[Section]:
+    """Every section that owns a pool used by the drive's (enabled) tracks, once each."""
+    seen: dict[int, Section] = {}
+    for track in exam.tracks:
+        if enabled_only and not track.enabled:
+            continue
+        for section in track.sections:
+            pool = pool_of(section)
+            seen.setdefault(pool.id if pool.id is not None else id(pool), pool)
+    return list(seen.values())
+
+
+def all_sections(exam: Exam) -> list[Section]:
+    return [s for t in exam.tracks for s in t.sections]
+
+
+def placeholder_count(exam: Exam, enabled_only: bool = True) -> int:
+    return sum(1 for pool in pool_sections(exam, enabled_only)
+               for q in pool.questions if is_placeholder(q))
+
+
+def offered_tracks(exam: Exam) -> list[Track]:
+    """The tracks candidates can be given: enabled ones, in the admin's order."""
+    return [t for t in exam.tracks if t.enabled]
+
+
+def readiness(exam: Exam) -> list[str]:
+    """Why the drive can't open to candidates yet; empty when it can."""
+    tracks = offered_tracks(exam)
+    if not tracks:
+        return ["Turn on at least one track."]
+    problems = []
+    left = placeholder_count(exam)
+    if left:
+        problems.append(f"{left} placeholder{'s' if left != 1 else ''} left. Replace or delete "
+                        f"{'them' if left != 1 else 'it'} before opening the drive.")
+    for track in tracks:
+        if not track.sections:
+            problems.append(f"{track.name} has no sections.")
+            continue
+        uses = Counter(pool_of(s).id for s in track.sections)
+        drawn: Counter = Counter()
+        for section in track.sections:
+            pool = pool_of(section)
+            size = len(pool.questions)
+            where = f"{track.name} › {section.name}"
+            if size == 0:
+                problems.append(f"{where} has no questions.")
+                continue
+            if uses[pool.id] > 1 and section.draw_count is None:
+                problems.append(f"{where} shares its questions with another section of this "
+                                "track, so set how many it draws.")
+                continue
+            drawn[pool.id] += section.draw_count or size
+            if drawn[pool.id] > size:
+                problems.append(f"{where} draws {section.draw_count} questions, but its pool "
+                                f"has only {size}" + (" left" if uses[pool.id] > 1 else "") + ".")
+    return problems
+
+
+def ensure_ready(exam: Exam) -> None:
+    problems = readiness(exam)
+    if problems:
+        raise ExamError(problems[0], "active", 409, "not_ready", problems=problems)
+
+
+# --------------------------------------------------------------------------- version 3 exams
+
+def ensure_structure() -> int:
+    """Give every exam without tracks one track and one section holding its questions; put
+    any question without a section in its drive's first pool; and give sessions of a
+    single-track drive that track. Idempotent: safe on every start, by several servers."""
+    changed = 0
+    bare = db.session.scalars(select(Exam).where(~Exam.tracks.any())).all()
+    for exam in bare:
+        section = add_single_track(exam)
+        for position, q in enumerate(exam.questions):
+            q.section = section
+            q.position = position
+        changed += 1
+
+    orphans = db.session.scalars(select(Question).where(Question.section_id.is_(None))).all()
+    for q in orphans:
+        if q.section is not None:  # just given one above
+            continue
+        pools = [s for s in all_sections(q.exam) if s.shares_section_id is None]
+        if pools:
+            q.section = pools[0]
+            q.position = len(pools[0].questions)
+            changed += 1
+        else:
+            log.warning("drives: question %s has no section to go to", q.id)
+    if bare or orphans:
+        db.session.flush()
+
+    single = db.session.execute(
+        select(Track.exam_id, func.min(Track.id), func.min(Track.name))
+        .group_by(Track.exam_id).having(func.count(Track.id) == 1)
+    ).all()
+    for exam_id, track_id, name in single:
+        sessions = db.session.scalars(
+            select(ExamSession).where(ExamSession.exam_id == exam_id,
+                                      ExamSession.track_id.is_(None),
+                                      ExamSession.paper.is_not(None))
+        ).all()
+        for session in sessions:
+            session.track_id, session.track_name = track_id, name
+            changed += 1
+    if not changed:
+        db.session.rollback()
+        return 0
+    try:
+        db.session.commit()
+    except IntegrityError:  # another server did the same at the same moment
+        db.session.rollback()
+        return 0
+    if bare:
+        log.info("drives: gave %d exam(s) from version 3 a track", len(bare))
+    return changed
+
+
+# --------------------------------------------------------------------------- admin edits
+
+def find_track(exam: Exam, name: str) -> Track | None:
+    key = (name or "").strip().casefold()
+    return next((t for t in exam.tracks if t.name.casefold() == key), None)
+
+
+def find_section(track: Track, name: str) -> Section | None:
+    key = (name or "").strip().casefold()
+    return next((s for s in track.sections if s.name.casefold() == key), None)
+
+
+def apply_track_fields(exam: Exam, track: Track, data: dict, partial: bool = False) -> None:
+    if not partial or "name" in data:
+        name = text_field(data, "name", 80, "Track name")
+        other = find_track(exam, name)
+        if other is not None and other is not track:
+            raise ExamError("Another track already has this name.", "name", 409)
+        track.name = name
+    if "enabled" in data:
+        track.enabled = bool_field(data, "enabled")
+    if "pass_percent" in data:
+        track.pass_percent = int_field(data, "pass_percent", 0, 100)
+
+
+def apply_section_fields(exam: Exam, section: Section, data: dict,
+                         partial: bool = False) -> None:
+    if not partial or "name" in data:
+        name = text_field(data, "name", 80, "Section name")
+        other = find_section(section.track, name) if section.track else None
+        if other is not None and other is not section:
+            raise ExamError("This track already has a section with this name.", "name", 409)
+        section.name = name
+    if "draw_count" in data:
+        section.draw_count = optional_int(data, "draw_count", 1, 500)
+    if "time_limit_min" in data:
+        section.time_limit_min = optional_int(data, "time_limit_min", 1, 600)
+    if "cutoff_percent" in data:
+        section.cutoff_percent = optional_int(data, "cutoff_percent", 0, 100)
+    if "shares_section_id" in data:
+        target_id = data["shares_section_id"]
+        if target_id in (None, ""):
+            section.shares = None
+            section.shares_section_id = None
+            return
+        target = next((s for s in all_sections(exam) if s.id == target_id), None)
+        if target is None or isinstance(target_id, bool):
+            raise ExamError("Choose a section of this drive to share.", "shares_section_id")
+        if target is section or target.shares_section_id is not None:
+            raise ExamError("Share a section that has its own questions.", "shares_section_id")
+        if section.questions:
+            raise ExamError("This section has its own questions. Move or delete them before "
+                            "it shares another section's.", "shares_section_id", 409)
+        if any(s.shares_section_id == section.id for s in all_sections(exam)):
+            raise ExamError("Other sections share this one's questions, so it can't share "
+                            "another's.", "shares_section_id", 409)
+        section.shares = target
+        section.shares_section_id = target.id
+
+
+def renumber_tracks(exam: Exam) -> None:
+    for position, track in enumerate(exam.tracks):
+        track.position = position
+
+
+def renumber_sections(track: Track) -> None:
+    for position, section in enumerate(track.sections):
+        section.position = position
+
+
+def renumber_questions(section: Section) -> None:
+    for position, q in enumerate(section.questions):
+        q.position = position
+
+
+def copy_structure(source: Exam, target: Exam) -> None:
+    """Copy tracks, sections and questions into a new drive (Duplicate)."""
+    sections: dict[int, Section] = {}
+    for track in source.tracks:
+        new_track = Track(name=track.name, position=track.position, enabled=track.enabled,
+                          pass_percent=track.pass_percent)
+        target.tracks.append(new_track)
+        for section in track.sections:
+            new_section = Section(name=section.name, position=section.position,
+                                  draw_count=section.draw_count,
+                                  time_limit_min=section.time_limit_min,
+                                  cutoff_percent=section.cutoff_percent)
+            new_track.sections.append(new_section)
+            sections[section.id] = new_section
+            for q in section.questions:
+                Question(exam=target, section=new_section, position=q.position, text=q.text,
+                         options=list(q.options), correct_index=q.correct_index,
+                         marks=q.marks, negative_marks=q.negative_marks, kind=q.kind,
+                         correct_options=list(q.correct_options or []) or None,
+                         partial_marks=q.partial_marks, difficulty=q.difficulty,
+                         tags=list(q.tags or []) or None, explanation=q.explanation,
+                         image=None)
+    for track in source.tracks:
+        for section in track.sections:
+            if section.shares_section_id in sections:
+                sections[section.id].shares = sections[section.shares_section_id]
+
+
+# --------------------------------------------------------------------------- serialisers
+
+def section_dict(section: Section) -> dict:
+    pool = pool_of(section)
+    return {
+        "id": section.id,
+        "name": section.name,
+        "position": section.position,
+        "draw_count": section.draw_count,
+        "time_limit_min": section.time_limit_min,
+        "cutoff_percent": section.cutoff_percent,
+        "shares_section_id": section.shares_section_id,
+        "pool_size": len(pool.questions),
+        "placeholders": sum(1 for q in pool.questions if is_placeholder(q)),
+    }
+
+
+def track_dict(track: Track) -> dict:
+    return {
+        "id": track.id,
+        "name": track.name,
+        "position": track.position,
+        "enabled": track.enabled,
+        "pass_percent": track.pass_percent,
+        "sections": [section_dict(s) for s in track.sections],
+    }

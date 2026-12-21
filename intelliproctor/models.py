@@ -1,4 +1,5 @@
-"""Database models: exams and their questions, exam sessions, proctoring events and admins.
+"""Database models: drives (the ``exams`` table) with their tracks, sections and questions,
+exam sessions, proctoring events, emails and admins.
 
 Works unchanged on SQLite (local) and Postgres (production). Timestamps are stored
 as naive UTC and serialised with a trailing ``Z``.
@@ -17,11 +18,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     ForeignKey,
+    Index,
     Integer,
     Numeric,
     String,
     Text,
     UniqueConstraint,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -38,6 +41,14 @@ VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
 # comes back after none was visible, after more than one person was seen, after a resume,
 # and when the page is reloaded mid-exam.
 IDENTITY_TRIGGERS = ("interval", "face_back", "people", "resume", "rejoin")
+# How a drive's candidates get their track: they pick one, or the roster CSV assigns it.
+SELECTION_MODES = ("candidate_picks", "assigned")
+# When result emails go out: an admin releases them, or clean results go by themselves.
+RELEASE_POLICIES = ("manual", "auto_clear")
+QUESTION_KINDS = ("single", "multi")
+DIFFICULTIES = ("easy", "medium", "hard")
+EMAIL_KINDS = ("receipt", "result", "correction")
+EMAIL_STATUSES = ("queued", "sent", "failed")
 
 
 def utcnow() -> datetime:
@@ -55,8 +66,10 @@ def iso(dt: datetime | None) -> str | None:
 
 
 class Exam(db.Model):
-    """An exam candidates check in to with its code. Its questions are fixed once anyone
-    has checked in; a session keeps a copy of the settings it started with (``policy``)."""
+    """A drive: what candidates check in to with its code. It holds tracks (roles), each an
+    ordered list of sections that draw from question pools. Its questions are fixed once
+    anyone has checked in; a session keeps a copy of the settings it started with
+    (``policy``). The table keeps its version 3 name, so codes and sessions carry over."""
 
     __tablename__ = "exams"
 
@@ -70,21 +83,95 @@ class Exam(db.Model):
     max_resumes: Mapped[int] = mapped_column(Integer, default=1)
     shuffle_questions: Mapped[bool] = mapped_column(Boolean, default=False)
     shuffle_options: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Version 3 showed marks at the end when this was on. Results now go by email only, so
+    # nothing reads it; the column stays because migrations never drop anything.
     show_result_to_candidate: Mapped[bool] = mapped_column(Boolean, default=False)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
+    # Added in version 5.
+    selection_mode: Mapped[str] = mapped_column(
+        String(16), default="candidate_picks", server_default="candidate_picks"
+    )
+    release_policy: Mapped[str] = mapped_column(
+        String(16), default="manual", server_default="manual"
+    )
 
+    # Every question of the drive, whichever section holds it. Deleting a drive deletes its
+    # children through the ORM (not passive_deletes): SQLite here doesn't enforce foreign
+    # keys, and an orphaned question would turn up in a new section that reuses an id.
     questions: Mapped[list[Question]] = relationship(
         back_populates="exam",
         cascade="all, delete-orphan",
+        order_by="Question.position",
+    )
+    tracks: Mapped[list[Track]] = relationship(
+        back_populates="exam",
+        cascade="all, delete-orphan",
+        order_by="Track.position",
+    )
+    roster_entries: Mapped[list[RosterEntry]] = relationship(cascade="all, delete-orphan")
+
+
+class Track(db.Model):
+    """A role a candidate is tested for, such as Frontend Developer: an ordered list of
+    sections and its own pass mark."""
+
+    __tablename__ = "tracks"
+    __table_args__ = (UniqueConstraint("exam_id", "name"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    pass_percent: Mapped[int] = mapped_column(Integer, default=50)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    exam: Mapped[Exam] = relationship(back_populates="tracks")
+    sections: Mapped[list[Section]] = relationship(
+        back_populates="track",
+        cascade="all, delete-orphan",
+        order_by="Section.position",
+        foreign_keys="Section.track_id",
+    )
+
+
+class Section(db.Model):
+    """Part of a track. It draws ``draw_count`` questions (all when empty) at random from its
+    pool: its own questions, or those of the section it shares (``shares_section_id``), so
+    several tracks can use one Aptitude bank."""
+
+    __tablename__ = "sections"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    track_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("tracks.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(String(80))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    draw_count: Mapped[int | None] = mapped_column(Integer)
+    time_limit_min: Mapped[int | None] = mapped_column(Integer)
+    cutoff_percent: Mapped[int | None] = mapped_column(Integer)
+    shares_section_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("sections.id", ondelete="SET NULL")
+    )
+
+    track: Mapped[Track] = relationship(back_populates="sections", foreign_keys=[track_id])
+    shares: Mapped[Section | None] = relationship(remote_side=[id])
+    questions: Mapped[list[Question]] = relationship(
+        back_populates="section",
         order_by="Question.position",
         passive_deletes=True,
     )
 
 
 class Question(db.Model):
-    """A multiple-choice question with exactly one correct option (``correct_index``)."""
+    """A multiple-choice question. ``single``: exactly one correct option
+    (``correct_index``). ``multi``: the correct options are ``correct_options``, and
+    ``correct_index`` holds the first of them."""
 
     __tablename__ = "questions"
 
@@ -98,12 +185,32 @@ class Question(db.Model):
     correct_index: Mapped[int] = mapped_column(Integer)
     marks: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal(1))
     negative_marks: Mapped[Decimal] = mapped_column(Numeric(6, 2), default=Decimal(0))
+    # Added in version 5. Questions from version 3 are given a section when the app starts.
+    section_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("sections.id", ondelete="CASCADE"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(8), default="single", server_default="single")
+    correct_options: Mapped[list | None] = mapped_column(JSON)
+    partial_marks: Mapped[bool] = mapped_column(Boolean, default=False,
+                                                server_default=false())
+    difficulty: Mapped[str | None] = mapped_column(String(8))
+    tags: Mapped[list | None] = mapped_column(JSON)
+    explanation: Mapped[str | None] = mapped_column(Text)  # for admins only
+    image: Mapped[str | None] = mapped_column(String(255))  # storage key
 
     exam: Mapped[Exam] = relationship(back_populates="questions")
+    section: Mapped[Section | None] = relationship(back_populates="questions")
+
+    @property
+    def correct_set(self) -> frozenset[int]:
+        if self.kind == "multi" and self.correct_options:
+            return frozenset(int(i) for i in self.correct_options)
+        return frozenset({self.correct_index})
 
 
 class ExamSession(db.Model):
     __tablename__ = "sessions"
+    __table_args__ = (Index("ix_sessions_exam_candidate", "exam_id", "candidate_key"),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     candidate_name: Mapped[str] = mapped_column(String(120))
@@ -180,8 +287,24 @@ class ExamSession(db.Model):
     identity_failures: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     identity_event_id: Mapped[str | None] = mapped_column(String(36))
     identity_purged_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Added in version 5: the track (a copy of its name, as with the exam's), the address the
+    # result goes to, and the candidate ID as matched (per drive, for V4's retake rules).
+    track_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tracks.id", ondelete="SET NULL"), index=True
+    )
+    track_name: Mapped[str | None] = mapped_column(String(80))
+    email: Mapped[str | None] = mapped_column(String(254))
+    candidate_key: Mapped[str | None] = mapped_column(String(64))
+    # Cached per-section marks from grading.grade(), set with marks_awarded.
+    section_results: Mapped[list | None] = mapped_column(JSON)
+    # {section id: {"opened_at": iso, "paused": seconds stopped before it opened}}, for timed
+    # sections: their clock starts when the candidate first opens them.
+    section_clock: Mapped[dict | None] = mapped_column(JSON)
+    results_released_at: Mapped[datetime | None] = mapped_column(DateTime)
+    results_released_by: Mapped[str | None] = mapped_column(String(255))  # email or "system"
 
     exam: Mapped[Exam | None] = relationship()
+    track: Mapped[Track | None] = relationship()
 
     events: Mapped[list[Event]] = relationship(
         back_populates="session",
@@ -205,6 +328,12 @@ class ExamSession(db.Model):
         back_populates="session",
         cascade="all, delete-orphan",
         order_by="IdentityCheck.at",
+        passive_deletes=True,
+    )
+    emails: Mapped[list[EmailLog]] = relationship(
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="EmailLog.created_at",
         passive_deletes=True,
     )
 
@@ -287,6 +416,56 @@ class RosterPhoto(db.Model):
     embedding: Mapped[list] = mapped_column(JSON)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     uploaded_by: Mapped[str | None] = mapped_column(String(255))
+
+
+class RosterEntry(db.Model):
+    """A row of a drive's roster CSV: who may check in, the address their result goes to,
+    and, in ``assigned`` drives, their track."""
+
+    __tablename__ = "roster_entries"
+    __table_args__ = (UniqueConstraint("exam_id", "candidate_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exam_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), index=True
+    )
+    candidate_id: Mapped[str] = mapped_column(String(64))  # as uploaded
+    candidate_key: Mapped[str] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(120))
+    email: Mapped[str | None] = mapped_column(String(254))
+    track_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("tracks.id", ondelete="SET NULL")
+    )
+    uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    uploaded_by: Mapped[str | None] = mapped_column(String(255))
+
+    track: Mapped[Track | None] = relationship()
+
+
+class EmailLog(db.Model):
+    """One email to a candidate: queued, then sent or failed. ``data`` keeps what a result
+    email said (shortlisted or not), so a later change of outcome can be corrected."""
+
+    __tablename__ = "email_log"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    session_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="CASCADE"), index=True
+    )
+    to_address: Mapped[str] = mapped_column(String(254))
+    kind: Mapped[str] = mapped_column(String(16))  # EMAIL_KINDS
+    status: Mapped[str] = mapped_column(String(8), default="queued", index=True)
+    provider: Mapped[str | None] = mapped_column(String(16))
+    provider_message_id: Mapped[str | None] = mapped_column(String(255))
+    error: Mapped[str | None] = mapped_column(Text)
+    attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    next_attempt_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime)
+    created_by: Mapped[str | None] = mapped_column(String(255))  # "system" or an admin
+    data: Mapped[dict | None] = mapped_column(JSON)
+
+    session: Mapped[ExamSession] = relationship(back_populates="emails")
 
 
 def candidate_key(candidate_id: str) -> str:

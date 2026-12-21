@@ -58,6 +58,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     from . import admin, api, exam_admin, pages
     from .cli import register_cli, seed_admin
     from .exams import attach_legacy_sessions, seed_exams
+    from .tracks import ensure_structure
 
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
@@ -76,6 +77,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         seed_admin(app.config["ADMIN_EMAIL"], app.config["ADMIN_PASSWORD"])
         seed_exams(app.config["EXAMS"])
         attach_legacy_sessions()
+        ensure_structure()
 
     return app
 

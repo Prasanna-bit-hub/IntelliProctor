@@ -18,13 +18,13 @@ from flask import Blueprint, abort, current_app, g, jsonify, make_response, requ
 
 from .audit import CANDIDATE, log_entry
 from .exams import (
-    build_paper,
+    assign_track,
     candidate_paper,
     find_exam,
     normalize_answers,
     option_count,
     policy_of,
-    result_summary,
+    previous_track,
 )
 from .extensions import client_ip, csrf, db, limiter
 from .identity import (
@@ -36,7 +36,7 @@ from .identity import (
     store_photo,
 )
 from .ladder import apply_ladder, in_exam, rearm_final_warning
-from .models import Event, ExamSession, iso, new_uuid, utcnow
+from .models import Event, ExamSession, candidate_key, iso, new_uuid, utcnow
 from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
 from .rules import load_rules
 from .services import (
@@ -52,6 +52,7 @@ from .services import (
     store_snapshot,
 )
 from .storage import StorageError
+from .tracks import offered_tracks
 
 bp = Blueprint("api", __name__, url_prefix="/api")
 csrf.exempt(bp)
@@ -178,23 +179,28 @@ def create_session():
     if exam is None:
         fail(404, "unknown_exam_code", "That exam code isn't recognised. Check it and try again.",
              field="exam_code")
-    if not exam.active or not exam.questions:
+    tracks = offered_tracks(exam)
+    if not exam.active or not tracks:
         fail(409, "exam_closed", "This exam isn't open for check-in. Check the code with "
              "whoever runs your exam.", field="exam_code")
 
-    session_id = new_uuid()
+    key = candidate_key(candidate_id)
     session = ExamSession(
-        id=session_id,
+        id=new_uuid(),
         candidate_name=name,
         candidate_id=candidate_id,
+        candidate_key=key,
         exam_id=exam.id,
         exam_code=exam.code,
         exam_name=exam.name,
         duration_min=exam.duration_min,
-        paper=build_paper(exam, session_id),
         policy=policy_of(exam),
         client_info=small_dict(data.get("client_info"), "client_info"),
     )
+    # One track per candidate per drive; with a single track there is nothing to choose.
+    track = previous_track(exam, key) or (tracks[0] if len(tracks) == 1 else None)
+    if track is not None:
+        assign_track(session, exam, track)
     db.session.add(session)
     db.session.flush()
     score_session(session)
@@ -204,7 +210,9 @@ def create_session():
         "session_id": session.id,
         "token": make_session_token(session.id),
         "exam": {"code": exam.code, "name": exam.name, "duration_min": exam.duration_min,
-                 "question_count": len(exam.questions)},
+                 "question_count": len((session.paper or {}).get("questions", []))},
+        "track": {"id": session.track_id, "name": session.track_name} if session.track_id
+        else None,
         "rules_version": load_rules()["version"],
     }), 201
 
@@ -214,6 +222,8 @@ def create_session():
 @one_at_a_time
 def start_exam(session_id: str):
     session = authed_session(session_id)
+    if not session.paper:
+        fail(409, "choose_track", "Choose your track before the exam starts.")
     data = json_body()
     calibration = small_dict(data.get("calibration"), "calibration", 1000)
     for key, value in calibration.items():
@@ -334,13 +344,9 @@ def finish(session_id: str):
 
 
 def _finished(session) -> dict:
-    """What the candidate learns at the end: their marks only if the exam shows them.
-    Never integrity, verdict or outcome."""
-    body = {"status": session.status}
-    if (session.policy or {}).get("show_result_to_candidate") and session.graded_at:
-        summary = result_summary(session)
-        body["result"] = {key: summary[key] for key in ("awarded", "total", "percent", "passed")}
-    return body
+    """What the candidate learns at the end: that it's over. Never marks, integrity,
+    verdict or outcome: results go by email, after review."""
+    return {"status": session.status}
 
 
 # --------------------------------------------------------------------------- questions

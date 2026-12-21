@@ -42,7 +42,7 @@ def test_blank_scores_zero_and_unknown_or_invalid_answers_count_as_blank():
     assert [q.status for q in result.questions] == ["correct"] + ["blank"] * 4
     assert result.to_dict(with_questions=False) == {
         "awarded": 1.0, "total": 5.0, "percent": 20.0, "passed": False, "pass_percent": 50,
-        "correct": 1, "wrong": 0, "blank": 4}
+        "correct": 1, "partial": 0, "wrong": 0, "blank": 4, "sections": []}
 
 
 def test_negative_marks_are_taken_off_wrong_answers_only():
@@ -85,3 +85,62 @@ def test_an_empty_paper_never_passes():
 def test_format_marks():
     assert [format_marks(v) for v in (2, 2.5, Decimal("0.25"), Decimal("3.10"))] == [
         "2", "2.5", "0.25", "3.1"]
+
+
+# --------------------------------------------------------------------------- version 5
+
+@dataclass
+class M(Q):
+    """A multiple-answer question: right options in correct_options."""
+    kind: str = "multi"
+    correct_options: list = field(default_factory=list)
+    partial_marks: bool = False
+
+
+def multi(qid, right_options, marks=Decimal(4), negative=Decimal(1), partial=False):
+    return M(qid, correct_index=right_options[0], marks=marks, negative_marks=negative,
+             correct_options=list(right_options), partial_marks=partial)
+
+
+def test_multi_answer_is_all_or_nothing_by_default():
+    q = multi("m", [0, 2])
+    marks = lambda answer: grade([q], {"m": answer}, 0).questions[0]  # noqa: E731
+    assert (marks([2, 0]).awarded, marks([2, 0]).status) == (Decimal(4), "correct")
+    assert (marks([0]).awarded, marks([0]).status) == (Decimal(-1), "wrong")       # some only
+    assert (marks([0, 1, 2]).awarded, marks([0, 1, 2]).status) == (Decimal(-1), "wrong")
+    assert (marks([]).awarded, marks([]).status) == (Decimal(0), "blank")
+    assert marks([0, 0, 2]).chosen == [0, 2]  # repeats don't count twice
+    assert marks(2).status == "blank"          # a single index isn't a multi answer
+
+
+def test_partial_marks_give_a_share_for_right_options_only():
+    q = multi("m", [0, 1, 3], marks=Decimal(3), negative=Decimal("0.5"), partial=True)
+    marks = lambda answer: grade([q], {"m": answer}, 0).questions[0]  # noqa: E731
+    assert (marks([0, 1, 3]).awarded, marks([0, 1, 3]).status) == (Decimal(3), "correct")
+    assert (marks([0, 3]).awarded, marks([0, 3]).status) == (Decimal(2), "partial")
+    assert marks([1]).awarded == Decimal(1)
+    assert (marks([0, 2]).awarded, marks([0, 2]).status) == (Decimal("-0.5"), "wrong")
+    # A share that doesn't divide evenly is rounded half up to two decimals.
+    q2 = multi("n", [0, 1, 2], marks=Decimal(2), partial=True)
+    assert grade([q2], {"n": [0]}, 0).questions[0].awarded == Decimal("0.67")
+
+
+def test_section_cutoffs_must_all_be_cleared_as_well_as_the_pass_mark():
+    paper = [Q("a1", 0), Q("a2", 0), Q("r1", 0), Q("r2", 0), Q("r3", 0), Q("r4", 0)]
+    sections = [{"id": 1, "name": "Aptitude", "cutoff_percent": 60, "question_ids": ["a1", "a2"]},
+                {"id": 2, "name": "Role", "cutoff_percent": None,
+                 "question_ids": ["r1", "r2", "r3", "r4"]}]
+    # 5 of 6 overall, but only half of Aptitude: above the pass mark, below the cut-off.
+    result = grade(paper, {"a1": 0, "a2": 1, "r1": 0, "r2": 0, "r3": 0, "r4": 0}, 50, sections)
+    assert result.percent == Decimal("83.3") and not result.passed
+    assert [(s.name, s.percent, s.passed) for s in result.sections] == [
+        ("Aptitude", Decimal("50.0"), False), ("Role", Decimal("100.0"), True)]
+    assert [s.name for s in result.missed_cutoffs] == ["Aptitude"]
+    result = grade(paper, {q.id: 0 for q in paper}, 50, sections)
+    assert result.passed and not result.missed_cutoffs
+    # A section's total is floored at 0 on its own.
+    negative = [Q("a1", 0, negative_marks=Decimal(1)), Q("r1", 0)]
+    result = grade(negative, {"a1": 1, "r1": 0}, 0, [
+        {"id": 1, "name": "A", "cutoff_percent": None, "question_ids": ["a1"]},
+        {"id": 2, "name": "R", "cutoff_percent": None, "question_ids": ["r1"]}])
+    assert [s.awarded for s in result.sections] == [0, 1] and result.awarded == 0

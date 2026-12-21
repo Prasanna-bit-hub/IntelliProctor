@@ -5,8 +5,9 @@ The sessions list, the detail page, live updates, the CSV export and the PDF all
 
 Rules, checked in this order (the first that applies wins):
 
-* **Not eligible**: failed the exam, or the integrity verdict is FLAGGED, or the exam was
-  ended automatically for low integrity.
+* **Not eligible**: failed the exam (below the track's pass mark, or below a section's
+  cut-off), or the integrity verdict is FLAGGED, or the exam was ended automatically for low
+  integrity.
 * **Needs review**: passed, but the verdict is REVIEW or integrity is below the exam's
   ``eligibility_min_integrity``.
 * **Eligible**: passed, integrity at or above the minimum, and the verdict is CLEAN.
@@ -18,6 +19,7 @@ Sessions that weren't marked (still live, or no answer key) have no outcome.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -51,9 +53,11 @@ def _pct(value) -> str:
 
 
 def compute_outcome(*, passed: bool | None, percent, pass_percent: int, integrity: int,
-                    verdict: str, status: str, min_integrity: int,
-                    markable: bool = True) -> tuple[str | None, str]:
-    """(outcome, reason) for one session. ``passed`` is None while it isn't marked."""
+                    verdict: str, status: str, min_integrity: int, markable: bool = True,
+                    missed_cutoffs: Sequence[Mapping] = ()) -> tuple[str | None, str]:
+    """(outcome, reason) for one session. ``passed`` is None while it isn't marked.
+    ``missed_cutoffs``: the sections below their cut-off, as ``{"name", "percent",
+    "cutoff_percent"}``."""
     if passed is None:
         if status == "live":
             return None, "The outcome is decided when the exam ends."
@@ -65,7 +69,11 @@ def compute_outcome(*, passed: bool | None, percent, pass_percent: int, integrit
     if status == AUTO_ENDED:
         blockers.append("the exam was ended automatically because integrity fell too low")
     if not passed:
-        blockers.append(f"scored {_pct(percent)}, below the pass mark of {pass_percent}%")
+        if Decimal(str(percent)) < pass_percent or not missed_cutoffs:
+            blockers.append(f"scored {_pct(percent)}, below the pass mark of {pass_percent}%")
+        for section in missed_cutoffs:
+            blockers.append(f"scored {_pct(section['percent'])} in {section['name']}, below "
+                            f"its cut-off of {section['cutoff_percent']}%")
     if verdict == "FLAGGED":
         blockers.append("the integrity verdict is Flagged")
     if blockers:
@@ -93,6 +101,7 @@ def session_outcome(session) -> Outcome:
         status=session.status,
         min_integrity=int(policy.get("eligibility_min_integrity", DEFAULT_MIN_INTEGRITY)),
         markable=bool(session.paper),
+        missed_cutoffs=[s for s in session.section_results or [] if not s.get("passed", True)],
     )
     override = session.outcome_override if session.outcome_override in OUTCOMES else None
     return Outcome(override or computed, computed, override, reason)

@@ -8,10 +8,12 @@ from conftest import (
     admin_json,
     backdate_session,
     get_paper,
+    make_single_track,
     new_candidate,
     save_answer,
     start_exam,
 )
+from sqlalchemy import select
 
 from intelliproctor.exams import (
     DEMO_CODE,
@@ -21,6 +23,7 @@ from intelliproctor.exams import (
 )
 from intelliproctor.extensions import db
 from intelliproctor.models import Exam, ExamSession, utcnow
+from intelliproctor.tracks import DEFAULT_TRACKS, PLACEHOLDER_MARK
 
 DEMO_ANSWERS = ["1 hour 35 minutes", "Wind", "50", "Translates source code",
                 "None of these must be true"]
@@ -38,6 +41,7 @@ def create_exam(admin_client, code="MATH-101", questions=(), active=True, **sett
                       {"name": "Algebra", "code": code, "duration_min": 30, **settings})
     assert resp.status_code == 201, resp.get_json()
     exam_id = resp.get_json()["exam"]["id"]
+    make_single_track(admin_client, exam_id)
     for q in questions:
         resp = admin_json(admin_client, "POST", f"/admin/api/exams/{exam_id}/questions", q)
         assert resp.status_code == 201, resp.get_json()
@@ -79,12 +83,19 @@ def test_exam_codes_are_only_read_while_there_are_no_exams(app):
     with app.app_context():
         assert seed_exams({"LATE-1": {"code": "LATE-1", "name": "Late", "duration_min": 5}}) == 0
         assert find_exam("LATE-1") is None
-        db.session.query(Exam).delete()
+        for exam in db.session.scalars(select(Exam)).all():
+            db.session.delete(exam)  # through the ORM, so tracks go too (SQLite)
         db.session.commit()
         assert seed_exams({"LATE-1": {"code": "LATE-1", "name": "Late", "duration_min": 5}}) == 2
         late = find_exam("LATE-1")
-        assert not late.active and late.questions == [] and late.duration_min == 5
-        assert find_exam(DEMO_CODE).active
+        assert not late.active and late.duration_min == 5
+        # A new drive: the standard tracks, each with two placeholders to replace.
+        assert [t.name for t in late.tracks] == list(DEFAULT_TRACKS)
+        assert len(late.questions) == 2 * len(DEFAULT_TRACKS)
+        assert all(PLACEHOLDER_MARK in q.text for q in late.questions)
+        demo = find_exam(DEMO_CODE)
+        assert demo.active and [t.name for t in demo.tracks] == ["General"]
+        assert len(demo.tracks[0].sections[0].questions) == 5
 
 
 # --------------------------------------------------------------------------- check-in
@@ -247,8 +258,10 @@ def test_an_ended_session_is_marked_with_the_answers_saved_so_far(app, client, a
     resp = admin_json(admin_client, "POST", f"/admin/api/sessions/{session_id}/terminate")
     assert resp.status_code == 200
     result = resp.get_json()["session"]["result"]
+    sections = result.pop("sections")
     assert result == {"graded": True, "questions": 5, "awarded": 2.0, "total": 5.0,
                       "percent": 40.0, "passed": False, "pass_percent": 50}
+    assert [(s["name"], s["awarded"], s["total"]) for s in sections] == [("General", 2, 5)]
 
 
 def test_negative_marking_end_to_end(app, admin_client, client):
@@ -377,7 +390,8 @@ def test_check_in_opens_only_with_questions_and_closes_with_the_last_one(admin_c
     exam_id = create_exam(admin_client, active=False)
     url = f"/admin/api/exams/{exam_id}"
     resp = admin_json(admin_client, "PATCH", url, {"active": True})
-    assert resp.status_code == 409 and resp.get_json()["error"] == "no_questions"
+    assert resp.status_code == 409 and resp.get_json()["error"] == "not_ready"
+    assert resp.get_json()["problems"] == ["Aptitude › Aptitude has no questions."]
     admin_json(admin_client, "POST", f"{url}/questions", question())
     assert admin_json(admin_client, "PATCH", url, {"active": True}).get_json()["exam"]["active"]
     qid = admin_client.get(url).get_json()["exam"]["questions"][0]["id"]

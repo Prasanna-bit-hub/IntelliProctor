@@ -24,7 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from intelliproctor import create_app  # noqa: E402
 from intelliproctor.exams import DEMO_CODE, build_paper, find_exam, policy_of  # noqa: E402
 from intelliproctor.extensions import db  # noqa: E402
-from intelliproctor.models import Event, ExamSession, utcnow  # noqa: E402
+from intelliproctor.models import Event, ExamSession, candidate_key, utcnow  # noqa: E402
 from intelliproctor.rules import load_rules  # noqa: E402
 from intelliproctor.services import delete_session, grade_session, score_session  # noqa: E402
 from intelliproctor.storage import snapshot_key  # noqa: E402
@@ -116,11 +116,13 @@ def seed(clear: bool, remove_only: bool = False) -> None:
         for name, cid, ago, length, right, events in DEMO:
             started = now - timedelta(minutes=ago)
             session_id = str(uuid.uuid4())
-            paper = build_paper(exam, session_id)
+            track = exam.tracks[0]
+            paper = build_paper(exam, session_id, track)
             session = ExamSession(
                 id=session_id, candidate_name=name, candidate_id=cid,
+                candidate_key=candidate_key(cid), track_id=track.id, track_name=track.name,
                 exam_id=exam.id, exam_code=exam.code, exam_name=exam.name,
-                duration_min=exam.duration_min, paper=paper, policy=policy_of(exam),
+                duration_min=exam.duration_min, paper=paper, policy=policy_of(exam, track),
                 created_at=started - timedelta(minutes=1), started_at=started,
                 last_seen_at=now if length is None else started + timedelta(minutes=length),
                 status="live" if length is None else "completed",

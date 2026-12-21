@@ -185,3 +185,16 @@ def save_answer(client, session_id, headers, question_id, option):
 def admin_json(admin_client, method, url, json=None):
     return admin_client.open(url, method=method, json=json,
                              headers={"X-CSRFToken": admin_client.csrf})
+
+
+def make_single_track(admin_client, exam_id):
+    """Trim a new drive (the eight standard tracks, with placeholders) to one track holding
+    no questions, the way a plain exam starts. Returns the drive's detail."""
+    url = f"/admin/api/exams/{exam_id}"
+    for track in admin_client.get(url).get_json()["exam"]["tracks"][1:]:
+        resp = admin_json(admin_client, "DELETE", f"{url}/tracks/{track['id']}")
+        assert resp.status_code == 200, resp.get_json()
+    for q in admin_client.get(url).get_json()["exam"]["questions"]:
+        resp = admin_json(admin_client, "DELETE", f"{url}/questions/{q['id']}")
+        assert resp.status_code == 200, resp.get_json()
+    return admin_client.get(url).get_json()["exam"]
