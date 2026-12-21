@@ -55,7 +55,9 @@ def test_the_sweep_and_report_never_show_embeddings():
     assert rejects == sorted(rejects)  # a higher threshold never rejects fewer
     text = identity_eval.report(FACES, genuine, impostor, 0.363)
     assert "2 people, 5 photos" in text
-    assert "<- current" in text
+    current = [line.split() for line in text.splitlines() if "<- current" in line]
+    assert [row[0] for row in current] == ["0.363"]  # its own row, not the nearest step
+    assert "0.375" in text
     assert "[" not in text  # no vectors
 
 

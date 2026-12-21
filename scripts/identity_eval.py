@@ -104,7 +104,7 @@ def fetch_yunet(path: Path = YUNET) -> Path:
     """Download YuNet once, and refuse it unless it's byte-for-byte the published file."""
     if path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == YUNET_SHA256:
         return path
-    print(f"Downloading the YuNet face detector ({YUNET_SIZE // 1000} KB) from Hugging Face…")
+    print(f"Downloading the YuNet face detector ({YUNET_SIZE // 1000} KB) from Hugging Face...")
     with urllib.request.urlopen(YUNET_URL, timeout=60) as response:  # noqa: S310 (fixed https URL)
         data = response.read(YUNET_SIZE + 1)
     if len(data) != YUNET_SIZE or hashlib.sha256(data).hexdigest() != YUNET_SHA256:
@@ -198,8 +198,11 @@ def report(faces, genuine, impostor, threshold: float) -> str:
         "",
         "threshold  false matches  false rejects",
     ]
-    for t, r, m in sweep(genuine, impostor):
-        mark = "  <- current" if abs(t - threshold) < 0.0125 else ""
+    rows = sweep(genuine, impostor)
+    if all(abs(t - threshold) > 1e-9 for t, _, _ in rows):  # give the threshold its own row
+        rows = sorted([*rows, (threshold, *rates(genuine, impostor, threshold))])
+    for t, r, m in rows:
+        mark = "  <- current" if abs(t - threshold) <= 1e-9 else ""
         lines.append(f"  {t:.3f}       {pct(m)}         {pct(r)}{mark}")
     if genuine:
         lines += ["", "Least alike photos of the same person (check them for blur, angle, light):"]
@@ -243,4 +246,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
+    # Names come from folder names. When the output goes to a file, Windows writes it in a
+    # code page that may not have every letter: show those as escapes rather than crash.
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(errors="backslashreplace")
     sys.exit(main())
