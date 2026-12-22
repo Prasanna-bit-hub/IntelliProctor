@@ -1,4 +1,4 @@
-// Step 1b: choosing a track, as cards. Shown only in drives where candidates pick one, and
+// Step 1b: choosing a track, from a ruled list. Shown only in drives where candidates pick one, and
 // only before the exam starts; the server keeps it fixed from then on.
 import { $, h, setText } from "../lib/dom.js";
 
@@ -14,8 +14,10 @@ function card(track, current) {
   return h("label", { class: "track-card" }, input,
     h("span", { class: "track-card__body" },
       h("span", { class: "track-card__name" }, track.name),
-      h("span", { class: "track-card__count muted" }, plural(track.questions, "question")),
-      track.sections.length > 1 ? h("ul", { class: "track-card__sections" }, sections) : null));
+      track.sections.length > 1 ? h("ul", { class: "track-card__sections" }, sections) : null),
+    h("span", { class: "track-card__count" },
+      h("span", { class: "track-card__num" }, String(track.questions)),
+      h("span", { class: "track-card__unit" }, track.questions === 1 ? "question" : "questions")));
 }
 
 /** Shows the cards and resolves with the chosen track ({ id, name }) once it's saved. */

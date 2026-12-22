@@ -1,5 +1,8 @@
-/* Candidate flow: calm, light, spacious. The one bold element is the face guide in the
- * camera preview: a dashed pencil line that inks in blue once the face is framed. */
+/* Candidate flow: the Evidence Locker system on warm concrete, calmer than the admin. Titles
+ * are stamped in the display face, lists are printed between hairlines, and the camera sits in
+ * a machined bezel. Ink (--ink) marks what is chosen or done; the signal colour is kept for the
+ * primary action and the final warning. The exam page runs detection, so it has no grain and
+ * no continuous animation: only hold-to-submit and the first skeleton handoff move there. */
 
 .theme-candidate main {
   width: min(100% - 2.5rem, 70rem);
@@ -29,10 +32,12 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--text);
-  font-weight: 600;
-  font-size: var(--step-1);
+  font-family: var(--font-display);
+  font-size: 1.45rem;
+  font-weight: 900;
+  text-transform: uppercase;
   text-decoration: none;
-  letter-spacing: -0.01em;
+  letter-spacing: 0.01em;
 }
 
 .steps {
@@ -61,6 +66,12 @@
   font-family: var(--font-mono);
   font-size: var(--step--2);
   font-weight: 600;
+}
+
+.steps-compact {
+  font-family: var(--font-mono);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .steps li[aria-current="step"] {
@@ -102,11 +113,8 @@
 
 /* ------------------------------------------------------------------ type */
 
-.display {
-  font-size: clamp(2.3rem, 1.6rem + 3vw, 3.6rem);
-  font-weight: 600;
-  letter-spacing: -0.03em;
-  line-height: 1.02;
+.step h1 {
+  font-size: clamp(2.75rem, 1.9rem + 3.6vw, 4.75rem);
 }
 
 .display:focus,
@@ -174,25 +182,38 @@
   border: 0;
 }
 
+/* The roles, printed one per row between hairlines. The chosen one is inked down its side. */
 .tracks-pick__grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
-  gap: var(--space-3);
+  border-top: 1px solid var(--text);
 }
 
 .track-card {
   position: relative;
-  display: block;
-  padding: var(--space-4) var(--space-5);
-  border: 1.5px solid var(--line-strong);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
-  transition: border-color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+  transition: background-color 120ms var(--ease-out);
+}
+
+.track-card::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -1px;
+  bottom: -1px;
+  width: 4px;
+  background: var(--ink);
+  opacity: 0;
+  transition: opacity 120ms var(--ease-out);
 }
 
 .track-card:hover {
-  border-color: var(--ink);
+  background: var(--surface);
 }
 
 .track-card__input {
@@ -202,9 +223,11 @@
 }
 
 .track-card:has(.track-card__input:checked) {
-  border-color: var(--ink);
-  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
-  box-shadow: inset 0 0 0 1px var(--ink);
+  background: var(--surface);
+}
+
+.track-card:has(.track-card__input:checked)::before {
+  opacity: 1;
 }
 
 .track-card:has(.track-card__input:focus-visible) {
@@ -218,22 +241,43 @@
 }
 
 .track-card__name {
-  font-size: var(--step-1);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
+/* The paper's length, as a big number. */
 .track-card__count {
-  font-size: var(--step--1);
+  display: grid;
+  justify-items: end;
+}
+
+.track-card__num {
+  font-family: var(--font-display);
+  font-size: var(--display-s);
+  font-weight: 900;
+  line-height: 0.9;
+}
+
+.track-card__unit {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .track-card__sections {
   display: grid;
   gap: 2px;
+  max-width: 30rem;
   margin: var(--space-2) 0 0;
-  padding: var(--space-2) 0 0;
-  border-top: 1px solid var(--line);
+  padding: 0;
   list-style: none;
   font-size: var(--step--1);
+  color: var(--text-muted);
 }
 
 .track-card__sections li {
@@ -398,14 +442,17 @@
   align-items: start;
 }
 
+/* The camera sits in a machined bezel. */
 .viewfinder {
   position: sticky;
   top: var(--space-5);
   overflow: hidden;
   aspect-ratio: 4 / 3;
-  border-radius: var(--radius-l);
-  background: #2a2c31;
+  border: 9px solid #2b2c2f;
+  border-radius: 16px;
+  background: #1b1c1e;
   color: #f1f1ef;
+  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 22px 40px -24px rgb(23 24 26 / 0.65);
 }
 
 .viewfinder__video {
@@ -437,7 +484,7 @@
 }
 
 .viewfinder[data-guide="ok"] .viewfinder__guide ellipse {
-  stroke: #93a3ff;
+  stroke: #ece9e4;
   stroke-width: 4;
   stroke-dasharray: none;
 }
@@ -469,10 +516,13 @@
   transform: translateX(-50%);
   max-width: calc(100% - 2rem);
   padding: var(--space-2) var(--space-4);
-  border-radius: 999px;
-  background: rgb(24 25 28 / 0.78);
-  font-size: var(--step--1);
-  font-weight: 600;
+  border-radius: var(--radius-s);
+  background: rgb(17 18 19 / 0.82);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
@@ -486,19 +536,34 @@
 }
 
 .check__panel h1 {
-  font-size: var(--step-4);
-  letter-spacing: -0.02em;
+  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.75rem);
 }
 
+/* A printed checklist: each check numbered in mono. */
 .checklist {
   margin-top: var(--space-5);
   padding: 0;
   list-style: none;
+  counter-reset: check;
+}
+
+.check-item {
+  counter-increment: check;
+}
+
+.check-item__title::before {
+  content: counter(check, decimal-leading-zero);
+  margin-right: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
 }
 
 /* Rows hang a little outside the text column so a highlighted row reads as one band. */
 .check-item:first-child {
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--text);
 }
 
 .check-item {
@@ -575,12 +640,13 @@
 .meter,
 .progress {
   position: relative;
-  height: 6px;
+  height: 8px;
   margin-top: var(--space-2);
   max-width: 16rem;
   overflow: hidden;
   border-radius: 999px;
   background: var(--surface-2);
+  box-shadow: inset 0 1px 2px rgb(23 24 26 / 0.25);
 }
 
 .meter__fill,
@@ -680,7 +746,11 @@
 }
 
 .identity-card h2 {
-  font-size: var(--step-1);
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
 }
 
 .identity-card__optional {
@@ -727,7 +797,7 @@
 
 .viewfinder[data-guide="ok"] .card-guide {
   border-style: solid;
-  border-color: #93a3ff;
+  border-color: #ece9e4;
 }
 
 .together-guide ellipse,
@@ -763,23 +833,27 @@
 
 .id-docs__list {
   display: grid;
-  gap: var(--space-2);
+  border-top: 1px solid var(--text);
 }
 
 .id-doc {
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  min-height: 2.75rem;
-  padding: var(--space-2) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  min-height: 3rem;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
   cursor: pointer;
 }
 
+.id-doc:hover,
 .id-doc:has(input:checked) {
-  border-color: var(--ink);
-  background: var(--surface-2);
+  background: var(--surface);
+}
+
+.id-doc:has(input:checked) {
+  box-shadow: inset 4px 0 0 var(--ink);
+  font-weight: 600;
 }
 
 .id-doc input {
@@ -807,9 +881,9 @@
 .aadhaar {
   display: grid;
   gap: var(--space-3);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--line);
 }
 
 .aadhaar__card {
@@ -868,7 +942,11 @@
 }
 
 .id-wait h2 {
-  font-size: var(--step-2);
+  font-family: var(--font-display);
+  font-size: var(--display-m);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
 }
 
 .id-wait__spinner {
@@ -889,8 +967,7 @@
 }
 
 .calibrate h1 {
-  font-size: var(--step-4);
-  letter-spacing: -0.02em;
+  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.75rem);
 }
 
 .calibrate circle {
@@ -949,7 +1026,8 @@
 
 .exam-bar h1 {
   overflow: hidden;
-  font-size: var(--step-1);
+  font-size: var(--step-3);
+  line-height: 1;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
@@ -974,14 +1052,25 @@
   color: var(--text-muted);
 }
 
-.timer__value {
+/* The time left is the biggest number on the page, in the display face. */
+.timer__value.mono {
   color: var(--text);
-  font-size: var(--step-2);
-  font-weight: 500;
+  font-family: var(--font-display);
+  font-size: 2.4rem;
+  font-weight: 800;
+  line-height: 0.9;
+  letter-spacing: 0.01em;
+}
+
+.timer__label {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .timer[data-low] .timer__value {
-  font-weight: 700;
+  font-weight: 900;
 }
 
 .timers {
@@ -996,8 +1085,8 @@
   display: none;
 }
 
-.timer--section .timer__value {
-  font-size: var(--step-1);
+.timer--section .timer__value.mono {
+  font-size: 1.6rem;
 }
 
 .exam {
@@ -1015,9 +1104,41 @@
 .question__section {
   margin: 0 0 var(--space-1);
   color: var(--ink);
-  font-size: var(--step--1);
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-family: var(--font-display);
+  font-size: var(--step-2);
+  font-weight: 800;
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+/* "Question 3 of 30" as a mono index label. */
+#question-count {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* While the paper loads, the skeleton holds the question's place (then hands off). */
+.question__body.is-loading {
+  min-height: 22rem;
+}
+
+.question__body > .question-skeleton {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  background: var(--bg);
+}
+
+.question-skeleton .sk--line {
+  height: 1.4rem;
+}
+
+.question-skeleton .sk--option {
+  height: 3.25rem;
+  width: min(100%, 38rem);
 }
 
 .question__body[hidden],
@@ -1070,17 +1191,21 @@
   font-size: var(--step--1);
 }
 
-/* A timed section not opened yet. */
+/* A timed section not opened yet: printed between rules, not boxed. */
 .gate {
   max-width: 34rem;
   margin-top: var(--space-4);
-  padding: var(--space-6);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-m);
+  padding: var(--space-5) 0;
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--line);
 }
 
 .gate__title {
-  font-size: var(--step-2);
+  font-family: var(--font-display);
+  font-size: var(--display-m);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
 }
 
 .gate__title:focus {
@@ -1267,7 +1392,12 @@
 }
 
 .sheet h2 {
-  font-size: var(--step-0);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 
 .sheet__rows {
@@ -1335,10 +1465,9 @@
   align-items: center;
   gap: var(--space-4);
   margin-top: var(--space-5);
-  padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--line);
 }
 
 .submitting p {
@@ -1404,7 +1533,7 @@
 .done__note {
   margin-top: var(--space-5);
   padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--text);
 }
 
 .noscript {
@@ -1469,9 +1598,17 @@
 
 /* ------------------------------------------------------------------ warnings and the stopped screen */
 
-/* The final warning is amber, like a medium-severity event: serious, but nothing has ended. */
+/* The final warning is the one critical warning a candidate sees: signal along its top. */
 .dialog--warning {
-  border-top: 4px solid var(--sev-medium);
+  border-top: 5px solid var(--signal);
+}
+
+.dialog--warning h2 {
+  font-family: var(--font-display);
+  font-size: var(--display-m);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
 }
 
 .warning__list {
@@ -1485,10 +1622,8 @@
 
 .emergency {
   margin-top: var(--space-6);
-  padding: var(--space-5);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-m);
-  background: var(--surface);
+  padding: var(--space-5) 0 0;
+  border-top: 1px solid var(--text);
 }
 
 .emergency > p:first-child,

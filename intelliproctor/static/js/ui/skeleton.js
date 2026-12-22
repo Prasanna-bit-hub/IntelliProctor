@@ -21,6 +21,10 @@ export function handoff(layer) {
   band.className = "handoff__band";
   band.setAttribute("aria-hidden", "true");
   layer.after(band);
+  // The band starts and ends outside the box: clip it there for the length of the sweep.
+  const box = layer.parentElement;
+  const overflow = box.style.overflow;
+  box.style.overflow = "clip";
   const sweep = layer.animate([
     { clipPath: "inset(0 0 0 0%)" },
     { clipPath: "inset(0 0 0 100%)" },
@@ -37,6 +41,7 @@ export function handoff(layer) {
     layer.hidden = true;
     sweep.cancel();
     band.remove();
+    box.style.overflow = overflow;
   });
 }
 

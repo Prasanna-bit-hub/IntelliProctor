@@ -28,7 +28,9 @@
 {% block title %}Exam check-in – IntelliProctor{% endblock %}
 {% block body_class %}theme-candidate{% endblock %}
 {% block head %}
+<link rel="preload" href="{{ url_for('static', filename='vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/candidate.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
 {% if fake_camera %}<script type="module" src="{{ url_for('static', filename='js/dev/fake-camera.js') }}"></script>
 {% endif %}<script type="module" src="{{ url_for('static', filename='js/candidate/main.js') }}"></script>
 {% endblock %}
@@ -440,7 +442,7 @@
       <div class="question">
         <p class="question__section" id="question-section" hidden></p>
         <p class="muted" id="question-count">Loading your questions…</p>
-        <div class="question__body" id="question-body">
+        <div class="question__body handoff is-loading" id="question-body">
           <div class="question__text rich" id="question-text" tabindex="-1"></div>
           <img class="question__image" id="question-image" alt="" hidden>
           <p class="question__marks muted" id="question-marks" hidden></p>
@@ -448,6 +450,14 @@
           <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
           <p class="question__closed" id="question-closed" hidden>Time is up for this section. Your answers in it are kept.</p>
           <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
+          <div class="handoff__skeleton question-skeleton" id="question-skeleton" aria-hidden="true">
+            <span class="sk sk--line"></span>
+            <span class="sk sk--short"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+          </div>
         </div>
         <div class="gate" id="section-gate" hidden>
           <h2 class="gate__title" id="gate-title" tabindex="-1"></h2>
@@ -492,9 +502,10 @@
     <dialog class="dialog" id="submit-dialog" aria-labelledby="submit-dialog-title">
       <h2 id="submit-dialog-title">Submit your exam?</h2>
       <p id="submit-dialog-text"></p>
+      <p class="hint" id="submit-hold-hint">Press and hold the button for 1.2 seconds. Let go early to keep working.</p>
       <div class="dialog__actions">
         <button class="button button--quiet" type="button" id="submit-cancel">Keep working</button>
-        <button class="button" type="button" id="submit-confirm">Submit exam</button>
+        <button class="button hold" type="button" id="submit-confirm" data-hold-ms="1200" aria-describedby="submit-hold-hint"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to submit</span></button>
       </div>
     </dialog>
   </section>

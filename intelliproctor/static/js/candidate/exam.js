@@ -6,6 +6,8 @@ import { $, h, setText } from "../lib/dom.js";
 import { formatMarks, marksLabel } from "../lib/format.js";
 import { clock, sleep } from "../lib/net.js";
 import { renderInline, renderRich } from "../lib/richtext.js";
+import { initHold } from "../ui/hold.js";
+import { handoff } from "../ui/skeleton.js";
 import { createAnswerSaver } from "./answers.js";
 import { createToasts } from "./toasts.js";
 
@@ -434,6 +436,7 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
       : "You’ve answered every question.";
     if (unopened.length) text += ` You haven’t opened ${unopened.join(" or ")}.`;
     setText($("#submit-dialog-text"), `${text} You can’t change your answers after submitting.`);
+    submitHold.reset();
     dialog.showModal();
   }
 
@@ -455,7 +458,8 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
   $("#gate-open").addEventListener("click", openGate);
   $("#exam-submit").addEventListener("click", askToSubmit);
   $("#submit-cancel").addEventListener("click", () => dialog.close());
-  $("#submit-confirm").addEventListener("click", () => finish("submitted"));
+  // Held for 1.2 s, so a slip of the finger can't end the exam.
+  const submitHold = initHold($("#submit-confirm"), { onConfirm: () => finish("submitted") });
   $("#submit-retry").addEventListener("click", () => finish("submitted"));
   $("#warning-ack").addEventListener("click", acknowledgeWarning);
   // It has to be read: Escape doesn't dismiss it.
@@ -487,8 +491,17 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
   timer = setInterval(tick, 500);
   proctor.start({ identity });
 
+  const questionsIn = () => {
+    $("#question-body").classList.remove("is-loading");
+    return handoff($("#question-skeleton"));
+  };
+
   loadPaper().then((paper) => {
-    if (!paper || over) return;
+    if (!paper || over) {
+      $("#question-skeleton").hidden = true;
+      $("#question-body").classList.remove("is-loading");
+      return;
+    }
     setPaper(paper);
     // The server has what was saved; this tab may hold a newer choice that hadn't gone yet,
     // except in a section whose time is up, where only what the server kept counts.
@@ -503,6 +516,7 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
     $("#exam-submit").disabled = false;
     $("#question-next").disabled = false;
     renderSlot();
+    questionsIn();
     setText($("#save-state"), Object.keys(paper.answers).length ? SAVE_TEXT.saved : "");
   });
 }

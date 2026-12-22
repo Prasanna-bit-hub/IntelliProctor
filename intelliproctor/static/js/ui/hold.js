@@ -21,6 +21,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
   let started = 0;
   let holding = false;
   let done = false;
+  let timer = 0; // fires the action; the fill only shows it (animations pause in background tabs)
 
   const current = () => {
     if (!anim) return progress;
@@ -48,21 +49,27 @@ export function initHold(button, { onConfirm, duration } = {}) {
     started = performance.now();
     button.dataset.state = "holding";
     const from = current();
-    const a = run(from, 1, ms * (1 - from), "linear");
-    a.finished.then(() => {
-      if (!holding || a !== anim) return;
+    const remaining = ms * (1 - from);
+    run(from, 1, remaining, "linear");
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!holding) return;
       holding = false;
       done = true;
       progress = 1;
+      anim?.cancel();
+      anim = null;
+      fill.style.transform = "scaleX(1)";
       button.dataset.state = "done";
       onConfirm?.();
       button.dispatchEvent(new CustomEvent("hold-confirm", { bubbles: true }));
-    }).catch(() => {});
+    }, remaining);
   }
 
   function release() {
     if (!holding) return;
     holding = false;
+    clearTimeout(timer);
     const from = current();
     button.dataset.state = "";
     if (reducedMotion()) {
@@ -100,6 +107,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
   return {
     /** Empty the fill again, so the control can be used a second time. */
     reset() {
+      clearTimeout(timer);
       anim?.cancel();
       anim = null;
       progress = 0;
