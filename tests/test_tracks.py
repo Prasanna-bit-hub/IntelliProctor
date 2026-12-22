@@ -105,10 +105,12 @@ def test_placeholders_block_opening_the_drive(app, admin_client):
     admin_json(admin_client, "DELETE", f"{url}/questions/{other['id']}")
     resp = admin_json(admin_client, "PATCH", url, {"active": True})
     assert resp.status_code == 200 and resp.get_json()["exam"]["active"]
-    # An open drive can't offer a track that still has placeholders.
+    # A track with only placeholders can't be offered again: it has no questions yet.
     aptitude = exam["tracks"][0]
     resp = admin_json(admin_client, "PATCH", f"{url}/tracks/{aptitude['id']}", {"enabled": True})
-    assert resp.status_code == 409 and resp.get_json()["error"] == "not_ready"
+    assert resp.status_code == 409 and resp.get_json()["error"] == "no_questions"
+    assert resp.get_json()["message"] == ("Aptitude has no questions yet. Import a file for "
+                                          "it, then offer it.")
 
 
 def test_readiness_checks_every_offered_section(app):

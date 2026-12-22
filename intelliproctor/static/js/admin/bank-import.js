@@ -1,5 +1,7 @@
-// Admin drive page: import questions from a .csv or .xlsx. Choosing a file previews it (the
-// server checks every row and saves nothing); Import sends the same file again to save it.
+// Admin drive page: import questions from a .csv or .xlsx, in the template's columns or a
+// question bank file's. Choosing a file previews it (the server checks every row and saves
+// nothing); Import sends the same file again to save it. Rows with an ID update the question
+// with that ID; the section's questions whose ID the file no longer has are marked inactive.
 import { $, h, setText } from "../lib/dom.js";
 import { plainText } from "../lib/richtext.js";
 import { adminFetch } from "./http.js";
@@ -24,15 +26,24 @@ function reset() {
   setText($("#import-error"), "");
 }
 
+const ACTION = {
+  new: "Ready",
+  update: "Ready: updates the question with this ID",
+  unchanged: "Already in the bank, unchanged",
+  reactivate: "Ready: brings back the inactive question with this ID",
+};
+
 function rowItem(row) {
+  const ready = row.new_section && row.action === "new" ? "Ready, in a new section" : ACTION[row.action];
   const checks = row.errors.length
     ? h("ul", { class: "preview__problems" }, row.errors.map((e) => h("li", null, e)))
     : row.duplicate
       ? h("span", { class: "preview__dup" }, row.duplicate)
-      : h("span", { class: "muted" }, row.new_section ? "Ready, in a new section" : "Ready");
+      : h("span", { class: "muted" }, ready);
   const text = plainText(row.question);
   return h("tr", { "data-state": row.errors.length ? "error" : row.duplicate ? "duplicate" : "ok" },
     h("td", { class: "mono" }, String(row.row)),
+    h("td", { class: "mono preview__id" }, row.external_id || "—"),
     h("td", null, `${row.track || "—"} › ${row.section || "—"}`),
     h("td", { class: "preview__q" }, text.length > 110 ? `${text.slice(0, 109)}…` : text || "—"),
     h("td", null, checks));
@@ -40,13 +51,23 @@ function rowItem(row) {
 
 function render() {
   const { summary, rows } = preview;
-  const ordered = [...rows.filter((r) => r.errors.length), ...rows.filter((r) => !r.errors.length && r.duplicate),
-                   ...rows.filter((r) => !r.errors.length && !r.duplicate)];
+  // Problems first, then duplicates, then the rows that change something, then the rest.
+  const rank = (r) => (r.errors.length ? 0 : r.duplicate ? 1 : r.action === "unchanged" ? 3 : 2);
+  const ordered = rows.map((r, i) => [rank(r), i, r]).sort((a, b) => a[0] - b[0] || a[1] - b[1]).map((x) => x[2]);
   $("#import-rows").replaceChildren(...ordered.slice(0, SHOWN).map(rowItem));
+  const bank = summary.format === "bank" ? "A question bank file. " : "";
   const parts = [`${plural(summary.rows, "row")}: ${summary.ready - summary.duplicates} ready`];
   if (summary.errors) parts.push(`${summary.errors} with problems`);
   if (summary.duplicates) parts.push(plural(summary.duplicates, "duplicate"));
-  let text = `${parts.join(", ")}.`;
+  let text = `${bank}${parts.join(", ")}.`;
+  const byId = [];
+  if (summary.new) byId.push(`${summary.new} new`);
+  if (summary.updated) byId.push(`${summary.updated} to update`);
+  if (summary.reactivated) byId.push(`${summary.reactivated} to bring back`);
+  if (summary.unchanged) byId.push(`${summary.unchanged} unchanged`);
+  if (byId.length && (summary.updated || summary.reactivated || summary.unchanged)) text += ` Of those, ${byId.join(", ")}.`;
+  if (summary.deactivate) text += ` ${plural(summary.deactivate, "question")} no longer in the file will be marked inactive.`;
+  if (summary.placeholders) text += ` ${plural(summary.placeholders, "placeholder")} will be replaced.`;
   if (summary.new_sections.length) text += ` New ${summary.new_sections.length === 1 ? "section" : "sections"}: ${summary.new_sections.join(", ")}.`;
   if (summary.errors) text += " Fix the rows with problems in your file, then choose it again.";
   if (rows.length > SHOWN) text += ` Showing the first ${SHOWN} rows.`;
@@ -63,10 +84,13 @@ function updateButton() {
     setText(save, "Import");
     return;
   }
-  const skip = $("#import-skip").checked ? preview.summary.duplicates : 0;
-  const count = preview.summary.ready - skip;
-  save.disabled = count === 0;
-  setText(save, count ? `Import ${plural(count, "question")}` : "Nothing to import");
+  const { summary } = preview;
+  const skip = $("#import-skip").checked ? summary.duplicates : 0;
+  const count = summary.ready - skip - (summary.unchanged ?? 0);
+  const retire = summary.deactivate ?? 0;
+  save.disabled = count === 0 && retire === 0;
+  setText(save, count ? `Import ${plural(count, "question")}`
+    : retire ? `Mark ${plural(retire, "question")} inactive` : "Nothing to change");
 }
 
 async function send(confirm) {
@@ -111,8 +135,11 @@ export function initImport(context) {
     save.disabled = true;
     try {
       const body = await send(true);
-      const { imported, skipped, created_sections: created } = body.imported;
-      let message = `${plural(imported, "question")} imported`;
+      const { created: added, updated, reactivated, deactivated, skipped, created_sections: created } = body.imported;
+      let message = `${plural(added, "question")} added`;
+      if (updated) message += `, ${updated} updated`;
+      if (reactivated) message += `, ${reactivated} brought back`;
+      if (deactivated) message += `, ${deactivated} marked inactive`;
       if (skipped) message += `, ${plural(skipped, "duplicate")} left out`;
       if (created.length) message += `. New ${created.length === 1 ? "section" : "sections"}: ${created.join(", ")}`;
       ctx.apply(body.exam, `${message}.`);

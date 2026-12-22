@@ -86,7 +86,9 @@ def test_import_previews_every_row_and_saves_nothing_until_confirmed(app, admin_
     }
     assert body["rows"][7]["duplicate"] == "Same question as row 2."
     assert body["summary"] == {"rows": 9, "errors": 5, "duplicates": 1, "ready": 4,
-                               "new_sections": ["Frontend Developer › Code review"]}
+                               "new_sections": ["Frontend Developer › Code review"],
+                               "format": "template", "new": 3, "updated": 0, "unchanged": 0,
+                               "reactivated": 0, "deactivate": 0, "placeholders": 2}
     with app.app_context():
         assert db.session.query(Question).count() == 5 + 16  # demo + placeholders
 
@@ -97,11 +99,14 @@ def test_import_previews_every_row_and_saves_nothing_until_confirmed(app, admin_
     resp = upload(admin_client, url, good, confirm="1")
     assert resp.status_code == 200, resp.get_json()
     body = resp.get_json()
-    assert body["imported"] == {"imported": 3, "skipped": 1,
+    assert body["imported"] == {"imported": 3, "created": 3, "updated": 0, "reactivated": 0,
+                                "unchanged": 0, "deactivated": 0, "placeholders_removed": 2,
+                                "skipped": 1,
                                 "created_sections": ["Frontend Developer › Code review"]}
+    # Real questions replace the section's placeholders.
     frontend = next(t for t in body["exam"]["tracks"] if t["name"] == "Frontend Developer")
     assert [(s["name"], s["pool_size"]) for s in frontend["sections"]] == [
-        ("Frontend Developer", 4), ("Code review", 1)]
+        ("Frontend Developer", 2), ("Code review", 1)]
     by_text = {q["text"]: q for q in body["exam"]["questions"]}
     multi = by_text["Pick the frameworks"]
     assert multi["kind"] == "multi" and multi["partial_marks"] and multi["marks"] == 2
@@ -163,14 +168,16 @@ def test_export_round_trips_through_import(app, admin_client):
     formula = next(r for r in rows if "SUM" in r["question"])
     assert formula["question"].startswith("'=SUM") and formula["option_b"] == "'+1"
     assert formula["negative_marks"] == "0.25"
-    assert len(rows) == 2 + 16  # and the placeholders
+    assert len(rows) == 2 + 14  # and the other tracks' placeholders: these replaced Frontend's
 
     target = new_drive(admin_client, "TARGET-1")
     resp = upload(admin_client, f"/admin/api/exams/{target['id']}/questions/import",
                   content, confirm="1")
     assert resp.status_code == 200, resp.get_json()
-    # The placeholders were already in the new drive, so they're skipped as duplicates.
-    assert resp.get_json()["imported"] == {"imported": 2, "skipped": 16, "created_sections": []}
+    # The placeholders were already in the new drive, so they're skipped as duplicates, and
+    # only Frontend's are replaced.
+    done = resp.get_json()["imported"]
+    assert (done["created"], done["skipped"], done["placeholders_removed"]) == (2, 14, 2)
     with app.app_context():
         texts = {normalise(q.text): q for q in find_exam("TARGET-1").questions}
         copy = texts[normalise("=SUM(A1:A2) in a spreadsheet does what?")]

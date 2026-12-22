@@ -16,6 +16,7 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from .draws import draw
 from .extensions import db
 from .grading import GradeResult, chosen_index, chosen_set, grade
 from .models import (
@@ -34,13 +35,14 @@ from .models import (
     utcnow,
 )
 from .tracks import (
+    active_questions,
     add_default_tracks,
     add_single_track,
     copy_structure,
     ensure_ready,
+    is_active,
     is_placeholder,
     placeholder_count,
-    pool_of,
     pool_sections,
     readiness,
     track_dict,
@@ -78,6 +80,9 @@ EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integr
 POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes",
                "id_check", "id_policy", "id_approval_timeout_min")
 MAX_TAGS, MAX_TAG_LEN = 10, 40
+MAX_TOPIC_LEN, MAX_SOURCE_LEN = 80, 255
+# A drive with a larger bank sends its questions a page of one pool at a time (exam_admin).
+INLINE_QUESTIONS = 500
 
 DEMO_CODE = "DEMO-101"
 # The sample exam that version 2 had in the browser, now with its answers on the server.
@@ -182,9 +187,10 @@ def policy_of(exam: Exam, track: Track | None = None) -> dict:
 
 
 def build_paper(exam: Exam, session_id: str, track: Track) -> dict:
-    """This candidate's paper for ``track``: each section draws its questions at random from
-    its pool, seeded by the session id, so neighbours get different papers and a reload gets
-    the same one. Question order follows the drive's shuffle setting; option order too."""
+    """This candidate's paper for ``track``: each section draws its questions from the active
+    ones in its pool, spread across topics and difficulties (draws.py), seeded by the session
+    id, so neighbours get different papers and a reload gets the same one. Question order
+    follows the drive's shuffle setting; option order too."""
     # Not a secret: the draw only has to be fair and repeatable, and an option's place says
     # nothing about whether it is right.
     seed = f"intelliproctor-paper:{session_id}"
@@ -192,9 +198,9 @@ def build_paper(exam: Exam, session_id: str, track: Track) -> dict:
     sections, items = [], []
     for section in track.sections:
         rng = random.Random(f"{seed}:{section.id}")  # noqa: S311
-        pool = [q for q in pool_of(section).questions if q.id not in used]
-        count = len(pool) if section.draw_count is None else min(section.draw_count, len(pool))
-        drawn = pool if count == len(pool) else rng.sample(pool, count)
+        pool = [q for q in active_questions(section) if q.id not in used]
+        drawn = draw(pool, section.draw_count, rng, quotas=section.topic_quotas,
+                     cap=section.topic_cap, mix=section.difficulty_mix)
         if exam.shuffle_questions:
             drawn = list(drawn)
             rng.shuffle(drawn)
@@ -517,17 +523,28 @@ def validate_question(data: dict) -> dict:
         raise ExamError("Must be true or false.", "partial_marks")
     difficulty = data.get("difficulty") or None
     if difficulty is not None and difficulty not in DIFFICULTIES:
-        raise ExamError("Difficulty is easy, medium or hard.", "difficulty")
-    explanation = data.get("explanation")
-    if explanation in (None, ""):
-        explanation = None
-    elif not isinstance(explanation, str) or len(explanation) > 4000:
-        raise ExamError("The explanation can be at most 4000 characters.", "explanation")
+        raise ExamError("Difficulty is easy, medium, hard or expert.", "difficulty")
+    explanation = _optional_text(data, "explanation", 4000, "The explanation")
+    active = data.get("active", True)
+    if not isinstance(active, bool):
+        raise ExamError("Must be true or false.", "active")
     return {"text": text, "kind": kind, "options": texts, "correct_index": correct[0],
             "correct_options": correct if kind == "multi" else None,
             "partial_marks": partial and kind == "multi", "marks": marks,
             "negative_marks": negative, "difficulty": difficulty, "tags": _tags(data.get("tags")),
-            "explanation": explanation.strip() if explanation else None}
+            "explanation": explanation,
+            "topic": _optional_text(data, "topic", MAX_TOPIC_LEN, "A topic"),
+            "source": _optional_text(data, "source", MAX_SOURCE_LEN, "The source"),
+            "active": active}
+
+
+def _optional_text(data: dict, key: str, max_len: int, label: str) -> str | None:
+    value = data.get(key)
+    if value is None:
+        return None
+    if not isinstance(value, str) or len(value.strip()) > max_len:
+        raise ExamError(f"{label} can be at most {max_len} characters.", key)
+    return value.strip() or None
 
 
 # --------------------------------------------------------------------------- admin helpers
@@ -601,6 +618,10 @@ def question_dict(q: Question) -> dict:
         "difficulty": q.difficulty,
         "tags": list(q.tags or []),
         "explanation": q.explanation,
+        "topic": q.topic,
+        "source": q.source,
+        "external_id": q.external_id,
+        "active": is_active(q),
         # Changes with the image, so the admin page's cached copy is never a stale one.
         "image": q.image.rsplit("/", 1)[-1][:8] if q.image else None,
         "placeholder": is_placeholder(q),
@@ -610,15 +631,17 @@ def question_dict(q: Question) -> dict:
 def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dict:
     sessions = session_count(exam)
     pools = pool_sections(exam)
+    drawable = [q for p in pools for q in active_questions(p)]
     data = {
         "id": exam.id,
         "code": exam.code,
         "name": exam.name,
         **{key: getattr(exam, key) for key in (*SETTING_LIMITS, *FLAGS, *CHOICES)},
         "id_documents": id_documents(exam),
-        "question_count": sum(len(p.questions) for p in pools),
+        "question_count": len(drawable),
+        "inactive_count": sum(1 for p in pools for q in p.questions if not is_active(q)),
         # The whole bank; a track's paper may draw only some of it.
-        "total_marks": float(sum((q.marks for p in pools for q in p.questions), Decimal(0))),
+        "total_marks": float(sum((q.marks for q in drawable), Decimal(0))),
         "track_count": sum(1 for t in exam.tracks if t.enabled),
         "placeholders": placeholder_count(exam),
         "problems": readiness(exam),
@@ -631,7 +654,10 @@ def exam_dict(exam: Exam, origin: str = "", with_questions: bool = False) -> dic
     }
     if with_questions:
         data["tracks"] = [track_dict(t) for t in exam.tracks]
-        data["questions"] = [question_dict(q) for p in pools for q in p.questions]
+        bank = [q for p in pools for q in p.questions]
+        data["questions_inline"] = len(bank) <= INLINE_QUESTIONS
+        if data["questions_inline"]:
+            data["questions"] = [question_dict(q) for q in bank]
     return data
 
 

@@ -274,7 +274,7 @@
       <div class="field">
         <label for="q-text">Question</label>
         <textarea class="input mono-ok" id="q-text" rows="5" maxlength="4000" aria-describedby="q-text-hint" required></textarea>
-        <p class="hint" id="q-text-hint">Put code between two lines of three backticks (<span class="mono">```</span>). Candidates see it as code.</p>
+        <p class="hint" id="q-text-hint">Put code between two lines of three backticks (<span class="mono">```</span>). Candidates see it as code. Without them, lines that look like code or table rows are shown as code too.</p>
         <p class="field-error" id="q-text-error"></p>
         <div class="q-preview" id="q-preview" hidden>
           <p class="q-preview__label">How candidates see it</p>
@@ -311,8 +311,18 @@
             <option value="easy">Easy</option>
             <option value="medium">Medium</option>
             <option value="hard">Hard</option>
+            <option value="expert">Expert</option>
           </select>
         </div>
+        <div class="field">
+          <label for="q-topic">Topic</label>
+          <input class="input" id="q-topic" maxlength="80" autocomplete="off" list="q-topics" aria-describedby="q-topic-hint">
+          <datalist id="q-topics"></datalist>
+          <p class="hint" id="q-topic-hint">Papers are spread across the topics of a section.</p>
+          <p class="field-error" id="q-topic-error"></p>
+        </div>
+      </div>
+      <div class="field-row">
         <div class="field">
           <label for="q-tags">Tags</label>
           <input class="input" id="q-tags" maxlength="300" autocomplete="off" aria-describedby="q-tags-hint">
@@ -326,6 +336,15 @@
         <p class="hint" id="q-explanation-hint">Only admins see this.</p>
         <p class="field-error" id="q-explanation-error"></p>
       </div>
+      <div class="field">
+        <label for="q-source">Source</label>
+        <input class="input" id="q-source" maxlength="255" autocomplete="off" aria-describedby="q-source-hint">
+        <p class="hint" id="q-source-hint">Where the question came from. Only admins see this.</p>
+        <p class="field-error" id="q-source-error"></p>
+      </div>
+      <label class="checkbox"><input type="checkbox" id="q-active" aria-describedby="q-active-hint"><span>Draw this question for candidates</span></label>
+      <p class="hint" id="q-active-hint">Turn it off to retire the question but keep it: it stays on the papers that used it.</p>
+      <p class="field-error" id="q-active-error"></p>
       <div class="field q-image">
         <label for="q-image">Image</label>
         <img class="q-image__current" id="q-image-current" alt="The question’s current image" hidden>
@@ -357,7 +376,11 @@
         <div class="unit"><input class="input mono" id="t-pass_percent" type="number" inputmode="numeric" min="0" max="100" required><span>%</span></div>
         <p class="field-error" id="t-pass_percent-error"></p>
       </div>
-      <label class="checkbox"><input type="checkbox" id="t-enabled"><span>Offer this track to candidates</span></label>
+      <div id="t-enabled-row">
+        <label class="checkbox"><input type="checkbox" id="t-enabled" aria-describedby="t-enabled-hint"><span>Offer this track to candidates</span></label>
+        <p class="hint" id="t-enabled-hint"></p>
+        <p class="field-error" id="t-enabled-error"></p>
+      </div>
     </div>
     <p class="field-error" id="t-error" role="alert"></p>
     <div class="dialog__actions">
@@ -367,7 +390,7 @@
   </form>
 </dialog>
 
-<dialog class="dialog" id="section-dialog" aria-labelledby="section-title">
+<dialog class="dialog dialog--wide" id="section-dialog" aria-labelledby="section-title">
   <form id="section-form" novalidate>
     <h2 id="section-title">Add a section</h2>
     <p class="q-where" id="sec-where"></p>
@@ -402,6 +425,50 @@
           <p class="field-error" id="sec-cutoff_percent-error"></p>
         </div>
       </div>
+      <fieldset class="spread-fields" id="sec-spread" aria-describedby="sec-spread-hint">
+        <legend>Spread across topics</legend>
+        <p class="hint" id="sec-spread-hint">When a section draws part of its pool, each paper gets the same number from every topic, as far as the topics’ sizes allow. Fix a topic’s count here; the topics you leave blank share the rest evenly. 0 leaves a topic out.</p>
+        <div class="field">
+          <label for="sec-topic_cap">At most per topic</label>
+          <input class="input mono input--narrow" id="sec-topic_cap" type="number" inputmode="numeric" min="1" max="500" aria-describedby="sec-topic_cap-hint">
+          <p class="hint" id="sec-topic_cap-hint">Blank: as even as the topics allow. Applies to the topics left blank below.</p>
+          <p class="field-error" id="sec-topic_cap-error"></p>
+        </div>
+        <div class="table-shell spread-fields__table">
+          <table class="sessions">
+            <thead><tr><th scope="col">Topic</th><th scope="col">In the pool</th><th scope="col">Questions per paper</th></tr></thead>
+            <tbody id="sec-topics"></tbody>
+          </table>
+        </div>
+        <p class="field-error" id="sec-topic_quotas-error"></p>
+      </fieldset>
+      <fieldset class="spread-fields" aria-describedby="sec-mix-hint">
+        <legend>Difficulty mix</legend>
+        <p class="hint" id="sec-mix-hint">Blank: any mix. The shares add up to 100%. The topic spread comes first, so the mix is met as closely as it allows.</p>
+        <div class="mix">
+          <div class="field">
+            <label for="sec-mix-easy">Easy</label>
+            <div class="unit"><input class="input mono" id="sec-mix-easy" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-easy-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-medium">Medium</label>
+            <div class="unit"><input class="input mono" id="sec-mix-medium" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-medium-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-hard">Hard</label>
+            <div class="unit"><input class="input mono" id="sec-mix-hard" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-hard-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-expert">Expert</label>
+            <div class="unit"><input class="input mono" id="sec-mix-expert" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-expert-count"></p>
+          </div>
+        </div>
+        <p class="field-error" id="sec-difficulty_mix-error"></p>
+      </fieldset>
     </div>
     <p class="field-error" id="sec-error" role="alert"></p>
     <div class="dialog__actions">
@@ -414,7 +481,8 @@
 <dialog class="dialog dialog--wider" id="import-dialog" aria-labelledby="import-title">
   <form id="import-form" novalidate>
     <h2 id="import-title">Import questions</h2>
-    <p>Use the template’s columns. Every row is checked first, and nothing is saved until you import. A track must already exist; a new section is created.</p>
+    <p>Use the template’s columns, or a question bank file’s: <span class="mono">ID, Track, Topic, Difficulty, Question, Option A–D, Correct Option, Correct Answer, Explanation, Source</span>. Every row is checked first, and nothing is saved until you import. A track must already exist; a new section is created.</p>
+    <p class="hint">Rows with an ID update the question with that ID, so you can import a file again after changing it. Questions of the same section whose ID is no longer in the file are marked inactive: they aren’t drawn any more, but stay on the papers that used them. Real questions replace a section’s placeholders.</p>
     <div class="form-stack">
       <div class="field">
         <label for="import-file">File (.csv or .xlsx)</label>
@@ -426,7 +494,7 @@
       <p class="preview__summary" id="import-summary" role="status"></p>
       <div class="table-shell preview__table">
         <table class="sessions">
-          <thead><tr><th scope="col">Row</th><th scope="col">Track › section</th><th scope="col">Question</th><th scope="col">Check</th></tr></thead>
+          <thead><tr><th scope="col">Row</th><th scope="col">ID</th><th scope="col">Track › section</th><th scope="col">Question</th><th scope="col">Check</th></tr></thead>
           <tbody id="import-rows"></tbody>
         </table>
       </div>

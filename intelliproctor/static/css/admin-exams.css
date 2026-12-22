@@ -370,6 +370,101 @@
   margin-top: var(--space-2);
 }
 
+/* A pool is listed a page at a time, and can be filtered by topic, status and text. */
+.pool__content > .qlist {
+  margin-top: var(--space-2);
+}
+
+.pool__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.pool__tools .input {
+  width: auto;
+  max-width: 18rem;
+}
+
+.pool__status {
+  margin: var(--space-2) 0;
+  font-size: var(--step--1);
+}
+
+.pool__status:empty {
+  display: none;
+}
+
+.q[data-inactive] .q__text,
+.q[data-inactive] .q__options {
+  opacity: 0.6;
+}
+
+/* What each paper gets from the section: topics and difficulty. */
+.spread {
+  max-width: 90ch;
+  margin: 0;
+  font-size: var(--step--1);
+}
+
+.spread__label {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.section__warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.section__warnings .tag {
+  white-space: normal;
+}
+
+/* Section dialog: topic counts and the difficulty mix. */
+.spread-fields {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-4) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+
+.spread-fields legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.spread-fields__table {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
+.spread-fields__table th {
+  top: 0; /* sticky inside this scrolling box, not under the page's top bar */
+}
+
+.spread-fields__table tbody th {
+  position: static;
+  font-weight: 500;
+}
+
+.spread-fields__table .input {
+  width: 6rem;
+}
+
+.mix {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+  gap: var(--space-3);
+}
+
 /* ------------------------------------------------------------------ question dialog */
 
 .q-where {
@@ -487,6 +582,10 @@
 .preview__table td {
   height: auto;
   vertical-align: top;
+}
+
+.preview__id {
+  white-space: nowrap;
 }
 
 .preview__q {

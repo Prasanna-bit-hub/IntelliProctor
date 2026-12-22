@@ -19,6 +19,7 @@ node --test tests/js/rules-engine.test.mjs                         # one JS test
 .\venv\Scripts\python.exe scripts\seed_demo.py                     # demo sessions; --remove deletes them
 .\venv\Scripts\python.exe scripts\smoke_test.py http://127.0.0.1:5000   # whole exam over HTTP + WebSocket
 .\venv\Scripts\python.exe -m flask --app app cleanup-snapshots --dry-run
+.\venv\Scripts\python.exe -m flask --app app import-questions CODE file.csv --dry-run   # question bank files, with a report
 ```
 
 - `.env` (copied from `.env.example`) is loaded only when `create_app()` gets no test config. Locally the app uses SQLite in `instance/` and the `uploads/` folder.
@@ -42,7 +43,7 @@ node --test tests/js/rules-engine.test.mjs                         # one JS test
 - Admin uses Flask-Login cookies and CSRF. Admin JS sends the token from `<meta name="csrf-token">` as `X-CSRFToken` (`static/js/admin/http.js`). Candidates never open a socket. Admins get live updates on the Socket.IO namespace `/admin`, as `session:update` events from `services.notify_admins()`.
 - The server is a single process by design: `gunicorn -w 1 --threads 32`. Rate limits and Socket.IO state live in memory. Background jobs start in `start_background_jobs()`, which `app.py` calls directly and `gunicorn.conf.py` calls in `post_worker_init`. Never start them inside `create_app()`, because threads don't survive the `--preload` fork.
 - `storage.py` keeps snapshots and identity photos either in the local `uploads/` folder or in a private Supabase bucket with short-lived signed URLs. Retention cleanup (`services.cleanup_snapshots`, `identity.purge_identity`) deletes photos and embeddings after `RETENTION_DAYS` and keeps the similarity scores.
-- Domain modules: `exams.py` and `grading.py` (papers, answers, marking), `identity.py` (liveness, the enrolled reference, periodic checks, roster photos), `resume.py` (emergency resume requests), `audit.py` (the warnings-and-decisions log).
+- Domain modules: `exams.py` and `grading.py` (papers, answers, marking), `draws.py` (how a section's draw is spread across topics and difficulties), `question_bank.py` (import by external ID, export), `identity.py` (liveness, the enrolled reference, periodic checks, roster photos), `resume.py` (emergency resume requests), `audit.py` (the warnings-and-decisions log).
 
 ### Database migrations
 

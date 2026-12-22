@@ -5,6 +5,9 @@
   it offers still has a placeholder.
 * A section draws from its own questions, or shares another section's pool (one Aptitude
   bank for every role). Pools never chain: a section can only share one that owns its pool.
+  Only active questions are drawn (draws.py spreads a draw across topics); an inactive one
+  stays for the papers that used it.
+* A track with no questions of its own yet (placeholders don't count) can't be offered.
 * Exams from version 3 had no tracks. :func:`ensure_structure` gives each one track and one
   section holding its questions, on every start, so nothing depends on a migration moving
   data and anything an older server writes during a deploy is picked up too.
@@ -19,8 +22,9 @@ from decimal import Decimal
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 
+from .draws import max_draw, topic_plan, topic_sizes
 from .extensions import db
-from .models import Exam, ExamSession, Question, Section, Track
+from .models import DIFFICULTIES, Exam, ExamSession, Question, Section, Track
 from .validation import ExamError, bool_field, int_field, optional_int, text_field
 
 log = logging.getLogger(__name__)
@@ -43,6 +47,10 @@ MAX_TRACKS, MAX_SECTIONS = 30, 12
 
 def is_placeholder(question: Question) -> bool:
     return PLACEHOLDER_MARK in (question.text or "")
+
+
+def is_active(question: Question) -> bool:
+    return question.active is not False  # None until the row is first saved
 
 
 def placeholder_questions(exam: Exam, section: Section, track_name: str) -> list[Question]:
@@ -83,6 +91,21 @@ def pool_of(section: Section) -> Section:
     return section.shares if section.shares_section_id and section.shares else section
 
 
+def active_questions(section: Section) -> list[Question]:
+    """What a section can draw: the active questions of its pool, in their order."""
+    return [q for q in pool_of(section).questions if is_active(q)]
+
+
+def real_questions(section: Section) -> list[Question]:
+    return [q for q in active_questions(section) if not is_placeholder(q)]
+
+
+def track_question_count(track: Track) -> int:
+    """Active questions, placeholders left out, in the pools the track draws from."""
+    pools = {id(pool_of(s)): s for s in track.sections}
+    return sum(len(real_questions(s)) for s in pools.values())
+
+
 def pool_sections(exam: Exam, enabled_only: bool = False) -> list[Section]:
     """Every section that owns a pool used by the drive's (enabled) tracks, once each."""
     seen: dict[int, Section] = {}
@@ -101,7 +124,7 @@ def all_sections(exam: Exam) -> list[Section]:
 
 def placeholder_count(exam: Exam, enabled_only: bool = True) -> int:
     return sum(1 for pool in pool_sections(exam, enabled_only)
-               for q in pool.questions if is_placeholder(q))
+               for q in active_questions(pool) if is_placeholder(q))
 
 
 def offered_tracks(exam: Exam) -> list[Track]:
@@ -129,7 +152,8 @@ def readiness(exam: Exam) -> list[str]:
         drawn: Counter = Counter()
         for section in track.sections:
             pool = pool_of(section)
-            size = len(pool.questions)
+            questions = active_questions(section)
+            size = len(questions)
             where = f"{track.name} › {section.name}"
             if size == 0:
                 problems.append(f"{where} has no questions.")
@@ -142,7 +166,35 @@ def readiness(exam: Exam) -> list[str]:
             if drawn[pool.id] > size:
                 problems.append(f"{where} draws {section.draw_count} questions, but its pool "
                                 f"has only {size}" + (" left" if uses[pool.id] > 1 else "") + ".")
+                continue
+            problems += spread_problems(section, questions, where)
     return problems
+
+
+def spread_problems(section: Section, questions: list[Question], where: str) -> list[str]:
+    """Topic counts the pool can't meet, or counts and a cap that can't fill the draw."""
+    if section.draw_count is None or section.draw_count >= len(questions):
+        return []
+    sizes = topic_sizes(questions)
+    problems = []
+    fixed = sum((section.topic_quotas or {}).values())
+    if fixed > section.draw_count:
+        problems.append(f"{where} draws {section.draw_count} questions, but its topic counts "
+                        f"add up to {fixed}.")
+    for topic, wanted in sorted((section.topic_quotas or {}).items()):
+        have = sizes.get(topic, 0)
+        if wanted > have:
+            problems.append(f"{where} asks for {wanted} {topic_label(topic)} questions, but its "
+                            f"pool has {have}.")
+    most = max_draw(sizes, section.topic_quotas, section.topic_cap)
+    if not problems and most < section.draw_count:
+        problems.append(f"{where} draws {section.draw_count} questions, but its topic counts "
+                        f"and cap allow only {most}.")
+    return problems
+
+
+def topic_label(topic: str) -> str:
+    return f"“{topic}”" if topic else "untopicked"
 
 
 def list_problems(exam: Exam, offered_ids: set[int]) -> list[str]:
@@ -248,7 +300,11 @@ def apply_track_fields(exam: Exam, track: Track, data: dict, partial: bool = Fal
             raise ExamError("Another track already has this name.", "name", 409)
         track.name = name
     if "enabled" in data:
-        track.enabled = bool_field(data, "enabled")
+        enabled = bool_field(data, "enabled")
+        if enabled and not track.enabled and not track_question_count(track):
+            raise ExamError(f"{track.name or 'This track'} has no questions yet. Import a file "
+                            "for it, then offer it.", "enabled", 409, "no_questions")
+        track.enabled = enabled
     if "pass_percent" in data:
         track.pass_percent = int_field(data, "pass_percent", 0, 100)
 
@@ -267,6 +323,12 @@ def apply_section_fields(exam: Exam, section: Section, data: dict,
         section.time_limit_min = optional_int(data, "time_limit_min", 1, 600)
     if "cutoff_percent" in data:
         section.cutoff_percent = optional_int(data, "cutoff_percent", 0, 100)
+    if "topic_cap" in data:
+        section.topic_cap = optional_int(data, "topic_cap", 1, 500)
+    if "difficulty_mix" in data:
+        section.difficulty_mix = _difficulty_mix(data["difficulty_mix"])
+    if "topic_quotas" in data:
+        section.topic_quotas = _topic_quotas(section, data["topic_quotas"])
     if "shares_section_id" in data:
         target_id = data["shares_section_id"]
         if target_id in (None, ""):
@@ -286,6 +348,59 @@ def apply_section_fields(exam: Exam, section: Section, data: dict,
                             "another's.", "shares_section_id", 409)
         section.shares = target
         section.shares_section_id = target.id
+
+
+def _difficulty_mix(value) -> dict | None:
+    """{difficulty: percent}, adding up to 100. Empty: any mix."""
+    if value in (None, "", {}):
+        return None
+    if not isinstance(value, dict):
+        raise ExamError("Give the difficulty mix as percentages.", "difficulty_mix")
+    mix = {}
+    for level, percent in value.items():
+        if level not in DIFFICULTIES:
+            raise ExamError("Difficulty is easy, medium, hard or expert.", "difficulty_mix")
+        if percent in (None, ""):
+            continue
+        if isinstance(percent, bool) or not isinstance(percent, int) or not 0 <= percent <= 100:
+            raise ExamError("Each share is a whole number from 0 to 100.", "difficulty_mix")
+        if percent:
+            mix[level] = percent
+    if not mix:
+        return None
+    if sum(mix.values()) != 100:
+        raise ExamError(f"The difficulty mix adds up to {sum(mix.values())}%. Make it 100%.",
+                        "difficulty_mix")
+    return {level: mix[level] for level in DIFFICULTIES if level in mix}
+
+
+def _topic_quotas(section: Section, value) -> dict | None:
+    """{topic: count} for the topics the admin fixed; the rest share what's left evenly."""
+    if value in (None, "", {}):
+        return None
+    if not isinstance(value, dict) or len(value) > 200:
+        raise ExamError("Give a count for each topic you fix.", "topic_quotas")
+    sizes = topic_sizes(active_questions(section))
+    quotas = {}
+    for raw_topic, count in value.items():
+        topic = raw_topic.strip() if isinstance(raw_topic, str) else None
+        if topic is None or len(topic) > 80:
+            raise ExamError("Choose topics from the section’s questions.", "topic_quotas")
+        if count in (None, ""):
+            continue
+        if isinstance(count, bool) or not isinstance(count, int) or not 0 <= count <= 500:
+            raise ExamError("Each topic count is a whole number from 0 to 500.", "topic_quotas")
+        if topic not in sizes:
+            raise ExamError(f"The section’s questions have no topic {topic_label(topic)}.",
+                            "topic_quotas")
+        if count > sizes[topic]:
+            raise ExamError(f"The pool has only {sizes[topic]} {topic_label(topic)} "
+                            "questions.", "topic_quotas")
+        quotas[topic] = count
+    if section.draw_count is not None and sum(quotas.values()) > section.draw_count:
+        raise ExamError(f"The topic counts add up to {sum(quotas.values())}, more than the "
+                        f"{section.draw_count} questions the section draws.", "topic_quotas")
+    return quotas or None
 
 
 def renumber_tracks(exam: Exam) -> None:
@@ -314,7 +429,10 @@ def copy_structure(source: Exam, target: Exam) -> None:
             new_section = Section(name=section.name, position=section.position,
                                   draw_count=section.draw_count,
                                   time_limit_min=section.time_limit_min,
-                                  cutoff_percent=section.cutoff_percent)
+                                  cutoff_percent=section.cutoff_percent,
+                                  topic_quotas=dict(section.topic_quotas or {}) or None,
+                                  topic_cap=section.topic_cap,
+                                  difficulty_mix=dict(section.difficulty_mix or {}) or None)
             new_track.sections.append(new_section)
             sections[section.id] = new_section
             for q in section.questions:
@@ -324,6 +442,8 @@ def copy_structure(source: Exam, target: Exam) -> None:
                          correct_options=list(q.correct_options or []) or None,
                          partial_marks=q.partial_marks, difficulty=q.difficulty,
                          tags=list(q.tags or []) or None, explanation=q.explanation,
+                         external_id=q.external_id, topic=q.topic, source=q.source,
+                         active=is_active(q),
                          image=q.image)  # the caller copies the file to a key of its own
     for track in source.tracks:
         for section in track.sections:
@@ -335,6 +455,14 @@ def copy_structure(source: Exam, target: Exam) -> None:
 
 def section_dict(section: Section) -> dict:
     pool = pool_of(section)
+    questions = active_questions(section)
+    real = [q for q in questions if not is_placeholder(q)]
+    sizes = topic_sizes(real)
+    levels: dict[str, dict[str, int]] = {}
+    for q in real:
+        counts = levels.setdefault((q.topic or "").strip(), {})
+        counts[q.difficulty or ""] = counts.get(q.difficulty or "", 0) + 1
+    draws_part = section.draw_count is not None and section.draw_count < len(questions)
     return {
         "id": section.id,
         "name": section.name,
@@ -343,8 +471,19 @@ def section_dict(section: Section) -> dict:
         "time_limit_min": section.time_limit_min,
         "cutoff_percent": section.cutoff_percent,
         "shares_section_id": section.shares_section_id,
-        "pool_size": len(pool.questions),
-        "placeholders": sum(1 for q in pool.questions if is_placeholder(q)),
+        "topic_quotas": dict(section.topic_quotas or {}),
+        "topic_cap": section.topic_cap,
+        "difficulty_mix": dict(section.difficulty_mix or {}),
+        "pool_size": len(questions),
+        "placeholders": len(questions) - len(real),
+        "inactive": sum(1 for q in pool.questions if not is_active(q)),
+        # The pool's topics, largest first, with how many of each difficulty they hold.
+        "topics": [{"topic": t, "count": n, "difficulties": levels[t]}
+                   for t, n in sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0]))],
+        "difficulties": dict(Counter(q.difficulty or "" for q in real)),
+        "plan": topic_plan(sizes, section.draw_count, section.topic_quotas, section.topic_cap)
+        if draws_part and len(sizes) > 1 else None,
+        "max_draw": max_draw(sizes, section.topic_quotas, section.topic_cap),
     }
 
 
@@ -355,5 +494,6 @@ def track_dict(track: Track) -> dict:
         "position": track.position,
         "enabled": track.enabled,
         "pass_percent": track.pass_percent,
+        "question_count": track_question_count(track),
         "sections": [section_dict(s) for s in track.sections],
     }

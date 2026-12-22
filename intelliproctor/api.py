@@ -56,7 +56,7 @@ from .services import (
     store_snapshot,
 )
 from .storage import StorageError
-from .tracks import offered_tracks, pool_of
+from .tracks import active_questions, offered_tracks
 from .validation import clean_email, mask_email
 
 bp = Blueprint("api", __name__, url_prefix="/api")
@@ -285,7 +285,7 @@ def _track_card(track) -> dict:
     """What the role picker shows about a track: its sections and how much is in each."""
     sections = []
     for section in track.sections:
-        pool = len(pool_of(section).questions)
+        pool = len(active_questions(section))
         sections.append({"name": section.name,
                          "questions": min(section.draw_count or pool, pool),
                          "time_limit_min": section.time_limit_min})

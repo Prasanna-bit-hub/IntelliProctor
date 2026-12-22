@@ -26,6 +26,7 @@ from sqlalchemy import (
     UniqueConstraint,
     false,
     text,
+    true,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -47,7 +48,7 @@ SELECTION_MODES = ("candidate_picks", "assigned")
 # When result emails go out: an admin releases them, or clean results go by themselves.
 RELEASE_POLICIES = ("manual", "auto_clear")
 QUESTION_KINDS = ("single", "multi")
-DIFFICULTIES = ("easy", "medium", "hard")
+DIFFICULTIES = ("easy", "medium", "hard", "expert")
 EMAIL_KINDS = ("receipt", "result", "correction")
 EMAIL_STATUSES = ("queued", "sent", "failed")
 # The ID documents a drive can accept (the college ID first), and what happens when the face
@@ -173,6 +174,11 @@ class Section(db.Model):
     shares_section_id: Mapped[int | None] = mapped_column(
         Integer, ForeignKey("sections.id", ondelete="SET NULL")
     )
+    # How a draw is spread (draws.py): {topic: count} the admin fixed, the most any one topic
+    # gives, and {difficulty: percent}. Empty: even across topics, any difficulty.
+    topic_quotas: Mapped[dict | None] = mapped_column(JSON)
+    topic_cap: Mapped[int | None] = mapped_column(Integer)
+    difficulty_mix: Mapped[dict | None] = mapped_column(JSON)
 
     track: Mapped[Track] = relationship(back_populates="sections", foreign_keys=[track_id])
     shares: Mapped[Section | None] = relationship(remote_side=[id])
@@ -186,9 +192,13 @@ class Section(db.Model):
 class Question(db.Model):
     """A multiple-choice question. ``single``: exactly one correct option
     (``correct_index``). ``multi``: the correct options are ``correct_options``, and
-    ``correct_index`` holds the first of them."""
+    ``correct_index`` holds the first of them. An inactive question is no longer drawn, but
+    stays so the papers that used it keep their meaning."""
 
     __tablename__ = "questions"
+    # A question bank file's own ID for the question: importing the file again updates it.
+    __table_args__ = (Index("ix_questions_exam_external", "exam_id", "external_id",
+                            unique=True),)
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_uuid)
     exam_id: Mapped[int] = mapped_column(
@@ -212,6 +222,10 @@ class Question(db.Model):
     tags: Mapped[list | None] = mapped_column(JSON)
     explanation: Mapped[str | None] = mapped_column(Text)  # for admins only
     image: Mapped[str | None] = mapped_column(String(255))  # storage key
+    external_id: Mapped[str | None] = mapped_column(String(32))
+    topic: Mapped[str | None] = mapped_column(String(80))  # what draws spread papers across
+    source: Mapped[str | None] = mapped_column(String(255))  # for admins only
+    active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=true())
 
     exam: Mapped[Exam] = relationship(back_populates="questions")
     section: Mapped[Section | None] = relationship(back_populates="questions")

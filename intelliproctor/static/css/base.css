@@ -400,6 +400,16 @@ a {
   font-size: 0.92em;
 }
 
+/* Code shows exactly the characters typed: no ligatures turning => into an arrow or !==
+   into one glyph, which would change what a question asks. */
+.rich code,
+.rich__code,
+.q__opt-text code,
+.option__text code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
 .rich__code {
   margin: 0;
   padding: var(--space-3) var(--space-4);

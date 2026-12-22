@@ -29,6 +29,7 @@ from .exams import (
     exam_dict,
     exam_locked,
     new_exam,
+    question_dict,
     validate_question,
 )
 from .export import results_csv
@@ -46,6 +47,8 @@ from .tracks import (
     apply_section_fields,
     apply_track_fields,
     ensure_ready,
+    is_active,
+    pool_of,
     pool_sections,
     readiness,
     renumber_questions,
@@ -147,8 +150,8 @@ def _drop_files(keys: list[str]) -> None:
         log.warning("couldn't delete %d question image(s); they're no longer used", len(keys))
 
 
-def _detail(exam: Exam, status: int = 200):
-    return jsonify({"exam": exam_dict(exam, _origin(), with_questions=True)}), status
+def _detail(exam: Exam, status: int = 200, **extra):
+    return jsonify({"exam": exam_dict(exam, _origin(), with_questions=True), **extra}), status
 
 
 # --------------------------------------------------------------------------- pages
@@ -415,11 +418,11 @@ def api_add_question(exam_id: int):
     data = _body()
     section = _target_section(exam, data)
     fields = validate_question(data)
-    db.session.add(Question(exam=exam, section=section, position=len(section.questions),
-                            **fields))
+    question = Question(exam=exam, section=section, position=len(section.questions), **fields)
+    db.session.add(question)
     _still_ready(exam)
     db.session.commit()
-    return _detail(exam, 201)
+    return _detail(exam, 201, question=question_dict(question))
 
 
 @bp.put("/api/exams/<int:exam_id>/questions/<question_id>")
@@ -432,7 +435,7 @@ def api_update_question(exam_id: int, question_id: str):
         setattr(question, key, value)
     _still_ready(exam)
     db.session.commit()
-    return _detail(exam)
+    return _detail(exam, question=question_dict(question))
 
 
 @bp.delete("/api/exams/<int:exam_id>/questions/<question_id>")
@@ -454,6 +457,27 @@ def api_delete_question(exam_id: int, question_id: str):
     db.session.commit()
     _drop_files([image])
     return _detail(exam)
+
+
+@bp.get("/api/exams/<int:exam_id>/sections/<int:section_id>/questions")
+@login_required
+def api_pool_questions(exam_id: int, section_id: int):
+    """A page of the questions in a section's pool, in order. ?topic= (blank: no topic),
+    ?status=active|inactive, ?q= text or ID to find, ?offset=, ?limit= (at most 200)."""
+    exam = _exam(exam_id)
+    pool = pool_of(_section(exam, section_id))
+    topic = request.args.get("topic")
+    status = request.args.get("status", "")
+    find = question_bank.normalise(request.args.get("q", ""))
+    offset = max(request.args.get("offset", 0, type=int), 0)
+    limit = min(max(request.args.get("limit", 50, type=int), 1), 200)
+    found = [q for q in pool.questions
+             if (topic is None or (q.topic or "") == topic)
+             and (status != "active" or is_active(q)) and (status != "inactive" or not is_active(q))
+             and (not find or find in question_bank.normalise(q.text)
+                  or find == (q.external_id or "").casefold())]
+    return jsonify({"questions": [question_dict(q) for q in found[offset:offset + limit]],
+                    "total": len(found), "offset": offset, "limit": limit})
 
 
 @bp.put("/api/exams/<int:exam_id>/questions/order")
@@ -543,16 +567,18 @@ def exam_questions_csv(exam_id: int):
 @bp.post("/api/exams/<int:exam_id>/questions/import")
 @login_required
 def api_import_questions(exam_id: int):
-    """multipart/form-data: file (.csv or .xlsx). Without confirm=1 it only previews.
-    With it, it saves every row (skip_duplicates=1, the default, leaves duplicates out)."""
+    """multipart/form-data: file (.csv or .xlsx, the template or a question bank file).
+    Without confirm=1 it only previews. With it, it saves every row (skip_duplicates=1, the
+    default, leaves duplicates out): rows with an ID update the question with that ID."""
     exam = _exam(exam_id)
     ensure_unlocked(exam)
     upload, data = _upload("file", MAX_UPLOAD_BYTES)
-    rows = question_bank.preview(exam, question_bank.read_rows(upload.filename, data))
-    preview = {"summary": question_bank.summary(rows), "rows": [r.to_dict() for r in rows]}
+    checked = question_bank.preview(exam, question_bank.read_questions(upload.filename, data))
+    preview = {"summary": question_bank.summary(checked),
+               "rows": [r.to_dict() for r in checked.rows]}
     if request.form.get("confirm") != "1":
         return jsonify(preview)
-    done = question_bank.import_rows(exam, rows,
+    done = question_bank.import_rows(exam, checked,
                                      skip_duplicates=request.form.get("skip_duplicates") != "0")
     _still_ready(exam)
     db.session.commit()

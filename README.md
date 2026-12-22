@@ -81,12 +81,30 @@ A reviewer can set a different outcome once the exam has ended. They must add a 
 
 A drive is one recruitment exam with one code, such as a campus drive. Under **Drives** in the admin:
 
-- **Tracks** are the roles a drive offers, such as Frontend Developer. Each has its own pass mark and its own sections. A new drive starts with eight common tracks holding placeholder questions; delete the ones you don't need and replace the placeholders.
-- **Sections** draw a set number of questions at random for each candidate, can draw from another track's section (one Aptitude bank for every role), can have a cut-off, and can have a time limit.
-- **Questions** have one right answer or several (with optional part marks), optional negative marks, a picture, and code between lines of three backticks. **Import questions** takes a CSV or Excel file in the template's columns and shows every row's problems before anything is saved.
+- **Tracks** are the roles a drive offers, such as Frontend Developer. Each has its own pass mark and its own sections. A new drive starts with eight common tracks holding placeholder questions; delete the ones you don't need and replace the placeholders. A track with no questions of its own shows “0 questions: import a file to enable”, and can't be offered until it has some.
+- **Sections** draw a set number of questions for each candidate, can draw from another track's section (one Aptitude bank for every role), can have a cut-off, and can have a time limit. The builder shows each pool's size next to the number drawn, and warns when the pool is under 3× the draw.
+- **Topic spread.** A draw is spread across the pool's topics, so a bank with 379 JavaScript puzzles and 25 React questions still gives every candidate a mixed paper. By default each topic gives the same number, as far as its size allows (round-robin, random inside each topic). In the section you can fix a topic's count (0 leaves it out), cap how many any other topic gives, and set a difficulty mix such as 50% medium, 40% hard and 10% expert; the topic counts come first and the mix is met as closely as they allow. The section shows what each paper gets. Each candidate keeps the same paper on every reload.
+- **Questions** have one right answer or several (with optional part marks), optional negative marks, a picture, a topic, a difficulty (easy, medium, hard or expert), and code. Put code between lines of three backticks, or on lines of its own: lines that look like code or table rows are shown as code, with their indentation, and sentences as text. **Import questions** takes a CSV or Excel file and shows every row's problems before anything is saved. A drive with more than 500 questions lists each pool 50 at a time, with filters for topic, status and text or ID.
 - **Who sits what**: candidates pick their track from the drive's offered tracks, or the drive's candidate list assigns one by candidate ID. The candidate list can also hold each candidate's email, which then wins over the one they type.
 
 Once anyone has checked in, a drive's sections, questions and code are fixed, so every candidate is marked against the same paper.
+
+#### Importing a question bank
+
+Import takes the template's columns (**Download template**) or a question bank file's: `ID, Track, Topic, Difficulty, Question, Option A–D, Correct Option, Correct Answer, Explanation, Source`, in UTF-8. In a question bank file:
+
+- “Technical Test”, “Aptitude Test” and “Full Stack Developer” go to Technical (General), Aptitude and Full-Stack Developer; other track names must match the drive's. Questions go in the track's own section, replacing its placeholders.
+- A row whose Correct Option letter doesn't hold its Correct Answer is rejected, and nothing in the file is saved until it's fixed.
+- `ID` (such as `TECH-0001`) is the question's own. Importing the file again updates the questions by ID instead of adding them twice. A question of the same section whose ID is no longer in the file is marked inactive: it isn't drawn any more but stays on the papers that used it, and comes back if a later file has it again. Questions you wrote in the admin page aren't touched.
+- `Explanation` and `Source` are for admins only. No candidate page, response or email has them.
+
+Several files at once, from the command line, with a report of rows per track, topic and difficulty and of every rejected row:
+
+```powershell
+.\venv\Scripts\python.exe -m flask --app app import-questions CAMPUS-1 "docs\Question Bank\01_MCQ_Technical_Test.csv" "docs\Question Bank\02_MCQ_Aptitude_Test.csv" --stop-offering-empty
+```
+
+`--create "Campus drive"` makes the drive first, `--dry-run` saves nothing, and `--stop-offering-empty` turns off the tracks that still have no questions. Like the page, it needs a drive nobody has checked in to yet; after that, duplicate the drive and import into the copy.
 
 ### Results by email
 
@@ -298,6 +316,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 - **Face data is biometric.** The consent notice says the face is compared with the check-in photo, and what is kept. Embeddings are stored only on the server, never in a URL, a log or the browser's storage, and no API response contains them. Check-in, ID and roster photos and embeddings are deleted under the same `RETENTION_DAYS` rule; the similarity scores stay, so the graph still reads. Deleting a session or an exam deletes its face data.
 - Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
 - **ID photos** are admin-only, in the same private storage as snapshots, and never reach the candidate's page, an email, a CSV or the PDF. They and the card's face data are deleted `ID_RETENTION_DAYS` (7) after the result is released, or after `RETENTION_DAYS` if it never is, and an Aadhaar photo that shows the number can be deleted at once. Nothing on the ID is read and no document number is stored. The consent notice says all this before the camera starts.
+- **Question explanations and sources** are admin-only. Candidates get each question's text, options and marks, never its answer, explanation, source, topic or difficulty.
 - Emails hold the candidate's name, the drive, their track, their marks and whether they're shortlisted. Never integrity, the verdict or a flag. The content of each email is kept with the session, so you can see what was sent, and is deleted with it.
 
 You are responsible for having a lawful basis to proctor people where you are.
@@ -328,6 +347,7 @@ intelliproctor/
   scoring.py, rules.json   the one score function and the rules it reads
   exams.py, grading.py     drives, each candidate's paper, and marking
   tracks.py                tracks and sections, and the questions each section draws
+  draws.py                 how a section's draw is spread across topics and difficulties
   section_clock.py         timed sections
   question_bank.py         question import and export
   candidate_list.py        the drive's candidate list: tracks and emails by candidate ID
