@@ -42,6 +42,7 @@ flowchart LR
 
 1. The candidate checks in with their email (typed twice), picks the role they're applying for if the drive lets them, agrees to a notice of what is monitored and kept, and passes a camera, microphone and lighting check.
 2. They prove they're a live person (blink twice, turn left, then right) and their face is saved as the reference for the rest of the exam. See [Identity check](#identity-check).
+   On a drive with the ID check, they then photograph their ID close up and holding it beside their face. See [ID document check](#id-document-check).
 3. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 4. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
 5. Each candidate gets their own draw of questions from their track's sections. A timed section has its own clock, which starts when the candidate opens it. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
@@ -141,7 +142,39 @@ The session page has an **Identity** card with the roster, check-in and ID photo
 .\venv\Scripts\python.exe scripts\identity_eval.py path\to\photos
 ```
 
-It needs OpenCV, which the app doesn't: install it with `.\venv\Scripts\pip.exe install -r requirements-eval.txt`. It downloads the YuNet face detector (233 KB, MIT) once, checking its fingerprint. It reports false rejects (the same person not matching) and false matches (two people matching) at your threshold and at others around it. It never prints embeddings, and your photos stay on your computer.
+It needs OpenCV, which the app doesn't: install it with `.\venv\Scripts\pip.exe install -r requirements-eval.txt`. It uses the YuNet face detector that ships with the app (233 KB, MIT), checking its fingerprint. It reports false rejects (the same person not matching) and false matches (two people matching) at your threshold and at others around it. It never prints embeddings, and your photos stay on your computer.
+
+### ID document check
+
+The identity check shows the same person took the whole exam. The ID check is about whether it's the **right** person: the face on their ID against the face that checked in. It's a step of its own after the face check-in, on by default for new drives and off for drives from before it existed (the sample exam included). Turn it on, choose the IDs you accept, and set what happens on a mismatch under **Settings > ID check** on a drive's page.
+
+1. **The candidate chooses their ID.** College ID card comes first; Aadhaar, driving licence, PAN card and passport sit under "No college ID with you?". For **Aadhaar** the page shows a card with the first 8 digits covered and asks the candidate to cover theirs with a finger or a slip of paper, or to show a masked Aadhaar from UIDAI's myAadhaar site, and to tick "My Aadhaar number is masked". The full number is never captured on purpose; if a photo shows it anyway, see below.
+2. **They photograph it close up**, inside a card-shaped guide, **from the camera only**: there's no way to upload a file, so nobody can send a scan of someone else's ID. Before a photo is sent, the browser checks it's sharp, free of glare, shows a face, and is close enough, and says what to fix ("Too blurry: hold the card still").
+3. **They hold it beside their face** in one frame. This shows they have the card with them now: the page needs two faces, and the server checks that the one beside the card is the face that checked in.
+4. **The server compares** the face on the card with the checked-in face, in three bands:
+   - **Match** (`ID_MATCH_THRESHOLD`, 0.30 or more): they carry on.
+   - **Weak** (`ID_WEAK_THRESHOLD`, from 0.20): they carry on, and the session gets **ID check needs review** (medium, no points lost) and a place on the **ID checks** page.
+   - **No match after 3 tries**, or no face readable on the card: the drive's policy decides. **Wait for a reviewer** (the default): the candidate waits on a "Verifying your ID" screen until a reviewer approves or rejects them on the **ID checks** page; if nobody decides within the drive's time limit (10 minutes by default), they carry on, flagged, so nobody loses their exam because a reviewer was away. **Carry on, flagged**: they carry on with **ID mismatch** (high, which flags the session).
+
+   ID photos are small, old and often glary, which is why these bands sit below the 0.363 used for live faces. **They're starting values, not measurements.** Measure them before a real drive, with the card and live photos of 15 to 20 people who agree to it, taken on the webcams the drive will use:
+
+   ```powershell
+   .\venv\Scripts\python.exe scripts\identity_eval.py --id path\to\id-photos
+   ```
+
+   Each person gets a folder with a `card` folder (their ID held up to the webcam, cropped to the card) and a `live` folder (them at the webcam). The script runs the browser's photo checks on each card, then reports how many same-person and different-people pairs land in each band, a table of thresholds, and the bands your photos suggest. Set the ones you choose on Render.
+5. **A roster photo outranks the card.** If the candidate's face doesn't match their roster photo, they go to a reviewer even if the card matched. If it does match, a card that doesn't match still lets them carry on, for review.
+
+On the **ID checks** page (the number on the nav link counts what's waiting), each ID shows both ID photos, the check-in photo, the roster photo, the scores and why it's there. A reviewer can:
+
+- **Approve**: a waiting candidate carries on.
+- **Reject**, with a reason: the session ends, the outcome becomes Not eligible, and neither that candidate ID nor that card (its face) can check in to the drive again.
+- **Ask to retake**: the candidate takes their ID photos again, with fresh tries.
+- **Number visible: delete & ask retake** (Aadhaar): the photos are deleted at once, not at retention, and the candidate is asked for new ones with the number covered.
+
+Every decision is logged with who made it and when, and shows on the session page, in the PDF and in the Identity column. If a candidate checks their face in again (after a reload, say), their ID is checked again against the new face.
+
+**What this does and doesn't stop.** Live capture, the photo beside the face, the automatic match and a reviewer's decision make impersonation much harder. They don't make it impossible: a well-made fake ID with the impostor's own photo would pass the automatic match, and someone who changes the page's code in their browser can send made-up numbers. That's why roster photos (college records are harder to fake than a card) and a reviewer's eye on the photos matter. No text on the ID is read: compare the name yourself.
 
 ## Run it locally
 
@@ -204,6 +237,9 @@ All settings come from environment variables, or from `.env` during development.
 | `RESULT_AUTO_RELEASE_MINUTES` | no | How long after submitting an automatic drive sends a clean result. Default 30. |
 | `RETENTION_DAYS` | no | Snapshots, identity photos, face embeddings and roster photos older than this are deleted. Default 30. |
 | `IDENTITY_THRESHOLD` | no | Cosine similarity two faces need to count as the same person, 0.05 to 0.95. Default 0.363. See [Identity check](#identity-check). |
+| `ID_MATCH_THRESHOLD` | no | Where the ID check's match band starts. Default 0.30. See [ID document check](#id-document-check). |
+| `ID_WEAK_THRESHOLD` | no | Where its weak band starts; below it is no match. Default 0.20, and never above the match band. |
+| `ID_RETENTION_DAYS` | no | ID photos are deleted this many days after the result is released, or after `RETENTION_DAYS` if it never is. Default 7. |
 | `APP_ORIGIN` | custom domain only | The site's public address. On Render it is filled in for you. |
 | `CLIENT_IP_HEADER` | behind Cloudflare | Header with the visitor's real address, used for rate limits. `render.yaml` sets it. |
 
@@ -261,6 +297,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 - Snapshots are deleted after `RETENTION_DAYS`. This runs when the server starts, from a button on the dashboard, and from the `cleanup-snapshots` command. Deleting a session deletes its snapshots.
 - **Face data is biometric.** The consent notice says the face is compared with the check-in photo, and what is kept. Embeddings are stored only on the server, never in a URL, a log or the browser's storage, and no API response contains them. Check-in, ID and roster photos and embeddings are deleted under the same `RETENTION_DAYS` rule; the similarity scores stay, so the graph still reads. Deleting a session or an exam deletes its face data.
 - Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
+- **ID photos** are admin-only, in the same private storage as snapshots, and never reach the candidate's page, an email, a CSV or the PDF. They and the card's face data are deleted `ID_RETENTION_DAYS` (7) after the result is released, or after `RETENTION_DAYS` if it never is, and an Aadhaar photo that shows the number can be deleted at once. Nothing on the ID is read and no document number is stored. The consent notice says all this before the camera starts.
 - Emails hold the candidate's name, the drive, their track, their marks and whether they're shortlisted. Never integrity, the verdict or a flag. The content of each email is kept with the session, so you can see what was sent, and is deleted with it.
 
 You are responsible for having a lawful basis to proctor people where you are.
@@ -270,6 +307,8 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
 - **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
 - **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often. Face recognition is known to be less accurate for some groups; measure it on your own candidates with `scripts/identity_eval.py` before relying on it.
+- **The ID check can be fooled** by a good fake ID with the impostor's own photo, and its bands aren't measured until you measure them. See [ID document check](#id-document-check).
+- **Laptop webcams focus poorly up close**, so some candidates will struggle to get a sharp photo of their card. They can send it for a person to check after three tries.
 - **Liveness stops photos, not deepfakes.** A virtual camera playing a video of someone else blinking and turning can pass it.
 - **Developer tools are only guessed at**, from the window size.
 - **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
@@ -301,6 +340,8 @@ intelliproctor/
   export.py                results CSV
   report.py                PDF report
   identity.py              face matching: liveness, reference, checks, roster photos
+  id_verification.py       the ID document check: bands, waiting, decisions, retention
+  id_admin.py              the ID checks page and its decisions
   storage.py               local folder or Supabase bucket
   static/js/detectors/     face, object, audio and browser-event detectors
   static/js/engine/        rule engine (no DOM, tested under Node)

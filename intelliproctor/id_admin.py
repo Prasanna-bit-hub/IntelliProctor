@@ -4,13 +4,13 @@ the ID photos. Every route needs a signed-in admin; the decisions are in id_veri
 
 from __future__ import annotations
 
-from flask import Blueprint, abort, jsonify, request
+from flask import Blueprint, abort, jsonify, render_template, request
 from flask_login import current_user, login_required
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
 from . import id_verification as idv
-from .admin import _stored_photo
+from .admin import LogoutForm, _stored_photo
 from .extensions import db
 from .identity import IdentityError, roster_photo_for
 from .models import ExamSession, utcnow
@@ -27,12 +27,6 @@ def _session(session_id: str, lock: bool = False) -> ExamSession:
     return db.session.scalar(query) or abort(404)
 
 
-def queue_count() -> int:
-    """For the badge on the nav: IDs waiting for a person now, and ones carried on that a
-    reviewer hasn't decided yet."""
-    return db.session.scalar(select(func.count()).select_from(idv.queue_query().subquery())) or 0
-
-
 def _item(session: ExamSession) -> dict:
     roster = roster_photo_for(session)
     return {
@@ -43,6 +37,12 @@ def _item(session: ExamSession) -> dict:
         "roster_photo_url": f"/admin/roster-photos/{roster.id}.jpg" if roster else None,
         "roster_similarity": session.roster_similarity,
     }
+
+
+@bp.get("/id-checks")
+@login_required
+def id_checks_page():
+    return render_template("admin/id_checks.html", logout_form=LogoutForm())
 
 
 @bp.get("/api/id-checks")
@@ -56,6 +56,7 @@ def api_queue():
         db.session.commit()
         for session in expired:
             notify_admins(session)
+            idv.announce(session, "timed_out")
     sessions = db.session.scalars(
         idv.queue_query().options(selectinload(ExamSession.events))
     ).unique().all()
@@ -89,6 +90,7 @@ def api_decide(session_id: str, action: str):
     result = score_session(session)
     db.session.commit()
     notify_admins(session, result=result)
+    idv.announce(session, "decided")
     return jsonify(_item(session))
 
 

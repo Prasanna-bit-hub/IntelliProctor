@@ -2,7 +2,7 @@
 
 ## 5.0.0 (unreleased)
 
-Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles, questions loaded from a spreadsheet, and results that reach candidates by email. It's built before version 4 (the redesign), so the redesign covers these screens too. ID document verification comes next, in a later part of this version.
+Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles, questions loaded from a spreadsheet, results that reach candidates by email, and an ID check that the right person is taking the test. It's built before version 4 (the redesign), so the redesign covers these screens too.
 
 - **Drives and tracks.** Exams are now drives, managed under **Drives**. A drive offers tracks (roles such as Frontend Developer), each with its own pass mark and sections. A new drive starts with eight common tracks holding placeholder questions, and can't open while an offered track still has one.
 - **Sections.** Each section draws its own random set of questions for every candidate, can share another track's pool (one Aptitude bank for every role), can have a cut-off below which the candidate isn't eligible, and can have a time limit. A timed section's clock starts when the candidate opens it, and answers in it close when it runs out.
@@ -12,9 +12,15 @@ Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles,
 - **Results by email.** A receipt when the candidate submits; their result (marks per section, and shortlisted or not) when it's released; a correction if the outcome changes after that. No email mentions integrity, the verdict or a flag. Brevo or Resend over HTTP, with retries and a per-minute cap; locally, emails are written to `instance/outbox/`. **Emails** in the admin previews each kind, light and dark.
 - **Releasing results.** Per drive: manual (a **Release results** page with a preview, or one session at a time), or automatic for clean results 30 minutes after submitting. A rejection that a proctoring flag is part of is never sent automatically, and Needs review is never sent until someone decides it. The session page lists every email with its status and **Send again**.
 - **Figures per track.** The drive page shows candidates, average marks and the share shortlisted for each track, each with its own CSV. The sessions list has a Track column and filter, and the results CSV gains Email, Track, marks per section and the result email's status.
+- **ID document check.** A check-in step after the face check-in, on by default for new drives: the candidate chooses their ID (college ID first; Aadhaar, masked, and the others under "No college ID with you?"), photographs it close up and then beside their face, from the camera only. The browser checks each photo (sharpness, glare, a face on the card, close enough) with YuNet, which now ships with the app; the server compares the card's face with the checked-in face in three bands (`ID_MATCH_THRESHOLD`, `ID_WEAK_THRESHOLD`). A weak match carries on for review. No match after three tries waits for a reviewer (or carries on flagged, if the drive says so, or once its time limit runs out). A roster photo outranks the card.
+- **ID checks page.** Every ID that needs a reviewer, with both ID photos, the check-in and roster photos and the scores, a count on the nav, and live updates. Approve, reject (ends the session and blocks that candidate ID and that card on the drive), ask to retake, or delete an Aadhaar photo that shows the number at once. The session page, the PDF (in words, never the photos) and the Identity column show the ID check.
+- **ID privacy.** ID photos are admin-only and deleted `ID_RETENTION_DAYS` (7) after the result is released. Nothing on the ID is read and no number is stored. The consent notice says so.
+- **Measuring it.** `scripts/identity_eval.py --id` runs the browser's photo checks and the match on card and live photos of your own volunteers, and suggests bands once there are enough of them.
 - **Candidates never see marks** on the exam page. The "Show candidates their marks when they submit" setting is gone; the done screen says where the result will be emailed.
 
-Migration `0006` runs when the app starts and only adds tables and columns. Version 3 exams get one track and one section holding their questions, so their sessions and results stay as they were.
+Migrations `0006` and `0007` run when the app starts and only add tables and columns. Version 3 exams get one track and one section holding their questions, so their sessions and results stay as they were, and keep the ID check off until an admin turns it on.
+
+Also fixed while building it: a new face check-in during check-in (after a reload) could replace the face the ID was checked against; now the ID is checked again.
 
 ## 3.0.0
 

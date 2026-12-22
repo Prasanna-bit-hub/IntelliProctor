@@ -1,7 +1,7 @@
 // Admin drive page: the drive's head, readiness, settings, check-in, duplicate and delete.
 // Tracks and questions are in bank.js, import in bank-import.js, the candidate list in
 // candidates.js and roster photos in roster.js.
-import { $, h, setText } from "../lib/dom.js";
+import { $, $$, h, setText } from "../lib/dom.js";
 import { initImport } from "./bank-import.js";
 import { initBank, openFirstUnfinished, renderBank } from "./bank.js";
 import { initCandidates } from "./candidates.js";
@@ -11,9 +11,10 @@ import { initRoster } from "./roster.js";
 const root = $("#exam-edit");
 const api = `/admin/api/exams/${root.dataset.examId}`;
 const SETTINGS = ["name", "code", "duration_min", "pass_percent", "eligibility_min_integrity",
-                  "auto_end_below", "max_resumes"];
-const FLAGS = ["shuffle_questions", "shuffle_options"];
-const CHOICES = ["selection_mode", "release_policy"];
+                  "auto_end_below", "max_resumes", "id_approval_timeout_min"];
+const FLAGS = ["shuffle_questions", "shuffle_options", "id_check"];
+const CHOICES = ["selection_mode", "release_policy", "id_policy"];
+const idDocumentBoxes = () => $$('#settings-form input[name="id_documents"]');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 let exam = null;
@@ -58,6 +59,7 @@ function fillSettings() {
   for (const key of SETTINGS) form.elements[key].value = exam[key];
   for (const key of FLAGS) form.elements[key].checked = Boolean(exam[key]);
   for (const key of CHOICES) form.elements[key].value = exam[key];
+  for (const box of idDocumentBoxes()) box.checked = exam.id_documents.includes(box.value);
   form.elements.code.readOnly = exam.locked;
   form.elements.code.title = exam.locked ? "Fixed: candidates have used this code" : "";
 }
@@ -236,9 +238,17 @@ settingsForm.addEventListener("submit", async (event) => {
   if (exam.locked) delete json.code;
   for (const key of FLAGS) json[key] = settingsForm.elements[key].checked;
   for (const key of CHOICES) json[key] = settingsForm.elements[key].value;
+  json.id_documents = idDocumentBoxes().filter((b) => b.checked).map((b) => b.value);
+  setText($("#s-id_documents-error"), "");
   const problem = settingsProblem(json);
   if (problem) {
     showSettingError(...problem);
+    return;
+  }
+  if (!json.id_documents.length) {
+    setText($("#s-id_documents-error"), "Accept at least one kind of ID.");
+    setText($("#settings-status"), "Not saved");
+    idDocumentBoxes()[0].focus();
     return;
   }
   const save = $("#settings-save");
@@ -251,6 +261,9 @@ settingsForm.addEventListener("submit", async (event) => {
     const field = err.body?.field;
     if (SETTINGS.includes(field)) {
       showSettingError(field, err.message);
+    } else if (field === "id_documents") {
+      setText($("#s-id_documents-error"), err.message);
+      setText($("#settings-status"), "Not saved");
     } else if (err.status !== 401) {
       setText($("#settings-status"), `Not saved: ${err.message}`);
       if (err.body?.problems) pageError(err.body.problems.join(" "));

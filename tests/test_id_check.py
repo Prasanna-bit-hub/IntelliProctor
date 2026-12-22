@@ -529,3 +529,78 @@ def test_check_in_says_whether_an_id_is_needed(app, client):
     enable_id(app)
     assert client.post("/api/sessions", json={**body, "candidate_id": "S-10"}).get_json()[
         "id_check"] is True
+
+
+# --------------------------------------------------------------------------- admin pages
+
+def test_the_queue_page_and_its_badge(app, client, admin_client):
+    enable_id(app)
+    page = admin_client.get("/admin/id-checks")
+    assert page.status_code == 200
+    assert 'id="id-count"' in page.get_data(as_text=True)
+    assert app.test_client().get("/admin/id-checks").status_code in (302, 401)
+    session_id, headers = checked_in(client)
+    attempt(app, client, session_id, headers, cos=None)
+    html = admin_client.get("/admin/sessions").get_data(as_text=True)
+    assert '<span class="nav-count" title="IDs waiting for a reviewer" id="id-count">1</span>' \
+        in html
+    assert "(1 ID needs a decision)" in html
+
+
+def test_the_pdf_and_csv_describe_the_id_check_without_its_photos(app, client, admin_client):
+    from pypdf import PdfReader
+
+    enable_id(app)
+    session_id, headers = checked_in(client)
+    attempt(app, client, session_id, headers, cos=WEAK, document="passport")
+    pdf = admin_client.get(f"/admin/sessions/{session_id}/report.pdf")
+    assert pdf.status_code == 200
+    reader = PdfReader(io.BytesIO(pdf.data))
+    text = " ".join(page.extract_text() for page in reader.pages)
+    assert "ID check" in text and "Carried on with a weak match" in text and "Passport" in text
+    assert "until they’re deleted" in text
+    images = sum(len(page.images) for page in reader.pages)
+    with app.app_context():
+        exam_id = find_exam(DEMO_CODE).id
+    csv_text = admin_client.get(f"/admin/exams/{exam_id}/results.csv").get_data(as_text=True)
+    assert "ID needs review" in csv_text
+    # No more photos than the check-in photo (the roster has none here): the ID photos stay out.
+    assert images <= 1
+
+
+def test_drive_settings_show_and_save_the_id_check(app, admin_client):
+    page = admin_client.get("/admin/exams/1").get_data(as_text=True)
+    assert 'name="id_documents" value="aadhaar"' in page and 'name="id_policy"' in page
+    resp = admin_json(admin_client, "PATCH", "/admin/api/exams/1",
+                      {"id_check": True, "id_documents": ["college_id"],
+                       "id_policy": "allow_and_flag", "id_approval_timeout_min": 15})
+    exam = resp.get_json()["exam"]
+    assert (exam["id_check"], exam["id_documents"], exam["id_policy"],
+            exam["id_approval_timeout_min"]) == (True, ["college_id"], "allow_and_flag", 15)
+
+
+def test_the_queue_puts_people_waiting_now_first(app, client, admin_client):
+    enable_id(app, id_approval_timeout_min=10)
+    flagged, flagged_headers = checked_in(client)
+    attempt(app, client, flagged, flagged_headers, cos=None)
+    with app.app_context():
+        v = db.session.scalar(db.select(IdVerification).filter_by(session_id=flagged))
+        v.held_at = utcnow() - timedelta(minutes=11)  # waited first, then carried on
+        db.session.commit()
+    state(client, flagged, flagged_headers)
+    waiting, waiting_headers = checked_in(client, candidate_id="S-2002")
+    attempt(app, client, waiting, waiting_headers, cos=None)
+    assert queue(admin_client) == [waiting, flagged]
+
+
+def test_a_rejected_id_cant_be_resumed(app, client, admin_client):
+    enable_id(app)
+    session_id, headers = checked_in(client)
+    attempt(app, client, session_id, headers, cos=None)
+    decide(admin_client, session_id, "reject", {"reason": "Different person."})
+    detail = admin_client.get(f"/admin/api/sessions/{session_id}").get_json()
+    assert detail["can_resume"] is False
+    resp = admin_json(admin_client, "POST", f"/admin/api/sessions/{session_id}/resume",
+                      {"note": "Let them try again"})
+    assert resp.status_code == 409 and resp.get_json()["error"] == "id_rejected"
+    assert summary(admin_client, session_id)["status"] == "terminated"

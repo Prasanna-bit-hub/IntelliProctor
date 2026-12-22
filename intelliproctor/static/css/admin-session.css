@@ -634,7 +634,7 @@ textarea.input {
 
 .identity__photos {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 12rem));
+  grid-template-columns: repeat(auto-fill, minmax(9rem, 12rem));
   gap: var(--space-4);
 }
 

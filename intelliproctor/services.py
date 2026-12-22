@@ -99,7 +99,8 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
 
 
 STATUS_LABELS = {"completed": "Submitted", "auto_ended": "Ended automatically"}
-END_REASON_LABELS = {"admin": "Ended by a reviewer", "connection_lost": "Connection lost"}
+END_REASON_LABELS = {"admin": "Ended by a reviewer", "connection_lost": "Connection lost",
+                     "id_rejected": "Ended: ID rejected"}
 
 
 def status_label(session: ExamSession, live: str = "Live") -> str:

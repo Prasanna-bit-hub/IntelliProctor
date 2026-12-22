@@ -1,0 +1,46 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'id_checks' %}
+{% block title %}ID checks – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-idchecks.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/id-checks.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="idq" id="idq" aria-busy="true">
+  <div class="page-head">
+    <div>
+      <h1>ID checks</h1>
+      <p class="page-head__sub">Candidates waiting for you come first: they can’t start until you decide, or until their drive’s time limit runs out. Below them are IDs that carried on with a weak match or a flag, for you to confirm afterwards.</p>
+    </div>
+  </div>
+
+  <p class="idq__summary" id="summary">Loading…</p>
+  <p class="field-error page-error" id="page-error" role="alert"></p>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <ol class="idq__list" id="list"></ol>
+
+  <div class="state" id="state-empty" hidden>
+    <h2>No IDs need you right now</h2>
+    <p class="muted">When a candidate’s ID doesn’t match, they appear here straight away.</p>
+  </div>
+</article>
+
+<dialog class="dialog" id="reject-dialog" aria-labelledby="reject-title">
+  <form method="dialog" id="reject-form">
+    <h2 id="reject-title">Reject this ID?</h2>
+    <p id="reject-text"></p>
+    <div class="field">
+      <label for="reject-reason">Why</label>
+      <textarea class="input" id="reject-reason" rows="3" maxlength="500" required aria-describedby="reject-hint"></textarea>
+      <p class="hint" id="reject-hint">Kept in the session’s log. The candidate isn’t shown it.</p>
+    </div>
+    <p class="field-error" id="reject-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="reject-cancel">Cancel</button>
+      <button class="button button--danger" type="submit" id="reject-confirm">Reject and end the session</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}

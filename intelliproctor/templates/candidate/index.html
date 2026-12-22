@@ -347,9 +347,10 @@
               <rect class="aadhaar__line" x="108" y="46" width="150" height="10" rx="5"></rect>
               <rect class="aadhaar__line" x="108" y="68" width="110" height="10" rx="5"></rect>
               <rect class="aadhaar__line" x="108" y="90" width="130" height="10" rx="5"></rect>
-              <text class="aadhaar__number" x="160" y="166" text-anchor="middle">1234 5678 9012</text>
-              <rect class="aadhaar__mask" x="66" y="144" width="137" height="32" rx="6"></rect>
-              <text class="aadhaar__mask-label" x="134" y="165" text-anchor="middle">covered</text>
+              <!-- Only the last 4 digits are drawn: the first 8 sit under the cover, whatever the font. -->
+              <rect class="aadhaar__mask" x="40" y="144" width="150" height="32" rx="6"></rect>
+              <text class="aadhaar__mask-label" x="115" y="165" text-anchor="middle">first 8 digits covered</text>
+              <text class="aadhaar__number" x="202" y="168">9012</text>
             </svg>
             <p>Cover the first 8 digits of your Aadhaar number with your finger or a slip of
               paper, or show a masked Aadhaar downloaded from UIDAI’s myAadhaar site.</p>

@@ -21,7 +21,38 @@ const ISSUE = {
   roster: ["high", "The check-in face doesn’t match the roster photo. Compare the two photos below."],
   liveness: ["medium", "Liveness not confirmed: the candidate didn’t complete the blink-and-turn check, so a photo held up to the camera can’t be ruled out. Compare the check-in photo by hand."],
   not_checked: ["medium", "No face was checked in, so the exam couldn’t compare faces."],
+  id_waiting: ["high", "The face on the ID didn’t match: the candidate is waiting for a reviewer on the ID checks page."],
+  id_review: ["medium", "ID check needs review: the face on the ID was only a weak match, or matched only the roster photo. Compare the ID photos below."],
+  id_mismatch: ["high", "ID mismatch: the face on the ID didn’t match, and the candidate carried on. Compare the ID photos below."],
+  id_rejected: ["high", "A reviewer rejected this ID. The session was ended, and the candidate ID can’t check in to the drive again."],
 };
+
+// The ID check, in a reviewer's words.
+const ID_STATE = {
+  not_started: "Not done yet",
+  capturing: "Taking the ID photos",
+  retake: "Asked to take the ID photos again",
+  passed: "The face on the ID matched",
+  review: "Carried on with a weak match",
+  held: "Waiting for a reviewer",
+  allowed: "Carried on, flagged",
+  approved: "Approved by a reviewer",
+  rejected: "Rejected by a reviewer",
+};
+
+function idCheckText(c) {
+  let text = ID_STATE[c.state] ?? c.state;
+  if (c.similarity !== null && c.similarity !== undefined) {
+    text += `. Face on the ID ${fixed(c.similarity)} (a match needs ${thresholdText(c.match_from)})`;
+  } else if (c.band === "unreadable") {
+    text += ". No face could be read on the ID";
+  }
+  if (c.document_label) text += `. ${c.document_label}`;
+  if (c.decided_by && ["approved", "rejected"].includes(c.state)) {
+    text += `. ${c.state === "approved" ? "Approved" : "Rejected"} by ${c.decided_by}${c.decision_note ? `: “${c.decision_note}”` : ""}`;
+  }
+  return text.endsWith("”") ? text : `${text}.`;
+}
 
 const TRIGGER = {
   interval: "Regular check",
@@ -202,14 +233,21 @@ export function renderIdentity(d, ctx) {
     : `Similarity ${fixed(roster.similarity)}: ${roster.matched ? "matches" : "doesn’t match"}`;
   // Rebuilt only when something in them changed, so live refreshes don't reload the images.
   const photos = $("#identity-photos");
+  const idc = d.id_check;
   const key = JSON.stringify([roster.photo_url, rosterNote, d.checkin_photo_url, d.id_card_photo_url,
-                              d.enrolled_at, d.purged_at]);
+                              d.enrolled_at, d.purged_at, idc?.card_photo_url, idc?.together_photo_url,
+                              idc?.images_deleted_at]);
   if (photos.dataset.key !== key) photos.dataset.key = key;
   else return renderRest(d, ctx);
+  const idGone = idc?.images_deleted_at ? "Deleted" : "Not taken";
   photos.replaceChildren(
     photo("Roster photo", roster.photo_url, "None uploaded for this candidate ID", rosterNote),
     photo("Check-in photo", d.checkin_photo_url, d.purged_at ? "Deleted" : "Not taken", d.checkin_photo_url && d.enrolled_at && `Taken ${formatClockSeconds(d.enrolled_at)}`),
-    photo("ID card photo", d.id_card_photo_url, d.purged_at ? "Deleted" : "Not added", null),
+    // A drive with the ID check has its two ID photos; one without has V3's optional photo.
+    ...(idc?.required
+      ? [photo("ID close up", idc.card_photo_url, idGone, null),
+         photo("ID beside the face", idc.together_photo_url, idGone, null)]
+      : [photo("ID card photo", d.id_card_photo_url, d.purged_at ? "Deleted" : "Not added", null)]),
   );
   return renderRest(d, ctx);
 }
@@ -220,6 +258,12 @@ function renderRest(d, ctx) {
     ["Checks during the exam", checksText(d.checks, ctx.live)],
     ["Match threshold", `${thresholdText(d.threshold)} similarity or more (a server setting)`],
   ];
+  const idc = d.id_check;
+  if (idc?.required) {
+    facts.splice(1, 0, ["ID check", idc.needs_decision
+      ? h("span", {}, `${idCheckText(idc)} `, h("a", { href: "/admin/id-checks" }, "Decide on the ID checks page"))
+      : idCheckText(idc)]);
+  }
   $("#identity-facts").replaceChildren(...facts.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 
   const chart = $("#identity-chart");

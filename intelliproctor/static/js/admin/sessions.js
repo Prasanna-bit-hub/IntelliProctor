@@ -122,6 +122,10 @@ const ID_ISSUE = {
   roster: ["high", "Not the roster photo"],
   liveness: ["medium", "Liveness not confirmed"],
   not_checked: ["medium", "No check-in face"],
+  id_waiting: ["high", "Waiting for an ID decision"],
+  id_review: ["medium", "ID needs review"],
+  id_mismatch: ["high", "ID mismatch"],
+  id_rejected: ["high", "ID rejected"],
 };
 
 function identityCell(s) {

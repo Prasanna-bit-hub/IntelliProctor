@@ -14,11 +14,12 @@
   </a>
   <nav class="admin-nav" aria-label="Admin">
     <a href="{{ url_for('admin.sessions_page') }}" {% if active == 'sessions' %}aria-current="page"{% endif %}>Sessions<span class="nav-count" title="Emergency requests waiting"{% if not pending_emergencies %} hidden{% endif %} id="emergency-count">{{ pending_emergencies }}</span><span class="visually-hidden" id="emergency-count-label">{% if pending_emergencies %} ({{ pending_emergencies }} emergency {{ 'request' if pending_emergencies == 1 else 'requests' }} waiting){% endif %}</span></a>
+    <a href="{{ url_for('id_admin.id_checks_page') }}" {% if active == 'id_checks' %}aria-current="page"{% endif %}>ID checks<span class="nav-count" title="IDs waiting for a reviewer"{% if not id_queue %} hidden{% endif %} id="id-count">{{ id_queue }}</span><span class="visually-hidden" id="id-count-label">{% if id_queue %} ({{ id_queue }} {{ 'ID needs' if id_queue == 1 else 'IDs need' }} a decision){% endif %}</span></a>
     <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Drives</a>
     <a href="{{ url_for('email_admin.preview_page') }}" {% if active == 'emails' %}aria-current="page"{% endif %}>Emails</a>
   </nav>
   <div class="admin-bar__end">
-    {% if active == 'sessions' %}
+    {% if active in ('sessions', 'id_checks') %}
     <p class="conn" id="conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span id="conn-text">Connecting…</span></p>
     {% endif %}
     <span class="admin-user" title="Signed in as {{ current_user.email }}">{{ current_user.email }}</span>

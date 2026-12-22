@@ -296,11 +296,12 @@ def _close_mismatch(session: ExamSession, now: datetime) -> Event | None:
 def identity_state(session: ExamSession) -> tuple[str, list[str]]:
     """("ok" | "warn" | "none", issues). "none": no face checked in yet, or a session from
     before the identity check existed."""
-    if session.identity_enrolled_at is None:
-        skipped = session.started_at is not None and (session.policy or {}).get("identity_check")
-        return ("warn", ["not_checked"]) if skipped else ("none", [])
     from .id_verification import issues as id_issues  # it builds on this module
 
+    if session.identity_enrolled_at is None:
+        skipped = session.started_at is not None and (session.policy or {}).get("identity_check")
+        issues = (["not_checked"] if skipped else []) + id_issues(session)
+        return ("warn", issues) if issues else ("none", [])
     types = {e.type for e in session.events}
     issues = [name for name, found in (
         ("mismatch", MISMATCH in types),

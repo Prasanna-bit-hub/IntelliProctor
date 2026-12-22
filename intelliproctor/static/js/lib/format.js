@@ -54,7 +54,8 @@ export const OUTCOME_LABEL = { eligible: "Eligible", needs_review: "Needs review
 export const PHASE_LABEL = { exam: "In the exam", setup: "Checking in", resuming: "Back after a resume, redoing the camera check" };
 
 const ENDED = { completed: "Submitted", auto_ended: "Ended automatically" };
-const ENDED_BY = { admin: "Ended by a reviewer", connection_lost: "Connection lost" };
+const ENDED_BY = { admin: "Ended by a reviewer", connection_lost: "Connection lost",
+                   id_rejected: "Ended: ID rejected" };
 
 /** How an ended session ended, in the same words as the PDF and the CSV. */
 export function endedLabel(s) {

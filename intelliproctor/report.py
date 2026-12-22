@@ -633,7 +633,38 @@ ID_ISSUES = {
                            "blink-and-turn check, so a photo held up to the camera can’t be ruled "
                            "out."),
     "not_checked": ("medium", "No face was checked in, so the exam couldn’t compare faces."),
+    "id_waiting": ("high", "The face on the ID didn’t match, and the candidate is waiting for a "
+                           "reviewer."),
+    "id_review": ("medium", "ID check needs review: the face on the ID was only a weak match, or "
+                            "matched only the roster photo."),
+    "id_mismatch": ("high", "ID mismatch: the face on the ID didn’t match, and the candidate "
+                            "carried on."),
+    "id_rejected": ("high", "A reviewer rejected this ID and ended the session."),
 }
+ID_CHECK_STATE = {"not_started": "Not done", "capturing": "Taking the ID photos",
+                  "retake": "Asked to take the ID photos again",
+                  "passed": "The face on the ID matched", "review": "Carried on with a weak match",
+                  "held": "Waiting for a reviewer", "allowed": "Carried on, flagged",
+                  "approved": "Approved by a reviewer", "rejected": "Rejected by a reviewer"}
+
+
+def _id_check_text(c: dict) -> str:
+    """The ID check in a sentence. The PDF never holds the ID photos: they stay on the session
+    page until they're deleted, so a downloaded report can't keep a copy."""
+    text = ID_CHECK_STATE.get(c["state"], c["state"])
+    if c.get("document_label"):
+        text += f". {c['document_label']}"
+    if c.get("similarity") is not None:
+        text += (f". Face on the ID {c['similarity']:.2f} against the check-in face "
+                 f"(a match needs {c['match_from']:g})")
+    elif c.get("band") == "unreadable":
+        text += ". No face could be read on the ID"
+    if c.get("decided_by") and c["state"] in ("approved", "rejected"):
+        text += f". Decided by {c['decided_by']}"
+        if c.get("decision_note"):
+            text += f": “{c['decision_note']}”"
+    end = " " if text.endswith("”") else ". "
+    return text + end + "The ID photos are on the session page until they’re deleted."
 ID_RESULT = {"match": "Matched", "mismatch": "Didn’t match", "skipped": "Skipped"}
 
 
@@ -723,6 +754,8 @@ def _identity_section(session: ExamSession, events: list[Event], start: datetime
     facts = [["Liveness", _liveness_text(d["liveness"])],
              ["Checks during the exam", summary],
              ["Match threshold", f"{d['threshold']:g} similarity or more (a server setting)"]]
+    if d.get("id_check") and d["id_check"].get("required"):
+        facts.insert(1, ["ID check", _id_check_text(d["id_check"])])
     facts_table = Table([[Paragraph(k, HEAD), Paragraph(escape(v), CELL)] for k, v in facts],
                         colWidths=[110, WIDTH - 110], hAlign="LEFT")
     facts_table.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "TOP"),

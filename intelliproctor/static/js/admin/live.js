@@ -19,6 +19,16 @@ export function showEmergencyCount(count) {
     ? ` (${count} emergency ${count === 1 ? "request" : "requests"} waiting)` : "");
 }
 
+/** The count on the ID checks link. */
+export function showIdCount(count) {
+  const badge = $("#id-count");
+  if (!badge) return;
+  badge.hidden = !count;
+  setText(badge, String(count));
+  setText($("#id-count-label"), count
+    ? ` (${count} ${count === 1 ? "ID needs" : "IDs need"} a decision)` : "");
+}
+
 const TOAST_MS = 15000;
 
 /** A reviewer's toast: stays 15 s, or until dismissed. Never steals focus. */
@@ -41,7 +51,7 @@ function onEmergencyDefault(payload) {
 }
 
 export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onReconnect = () => {},
-                              onEmergency = () => {} } = {}) {
+                              onEmergency = () => {}, onIdCheck = () => {} } = {}) {
   const indicator = document.getElementById("conn");
   const text = document.getElementById("conn-text");
   const show = (state) => {
@@ -72,6 +82,15 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
     showEmergencyCount(payload.pending);
     onEmergencyDefault(payload);
     onEmergency(payload);
+  });
+  socket.on("idcheck", (payload) => {
+    if (!payload) return;
+    showIdCount(payload.pending);
+    if (payload.kind === "waiting" && !location.pathname.startsWith("/admin/id-checks")) {
+      adminToast(`${payload.candidate_name} is waiting for you to check their ID.`,
+                 { href: "/admin/id-checks", linkText: "Check ID" });
+    }
+    onIdCheck(payload);
   });
   return socket;
 }

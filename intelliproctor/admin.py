@@ -158,13 +158,16 @@ def logout():
 def pending_emergencies():
     """On every admin page: the count on the Sessions link, and why emails aren't going
     out, if they aren't."""
-    admin_page = request.blueprint in ("admin", "exam_admin", "email_admin")
+    admin_page = request.blueprint in ("admin", "exam_admin", "email_admin", "id_admin")
     if not current_user.is_authenticated or not admin_page:
         return {}
     count = db.session.scalar(
         select(func.count()).select_from(ResumeRequest).where(ResumeRequest.status == "pending")
     )
-    return {"pending_emergencies": count or 0, "email_notice": mail.admin_notice()}
+    from .id_verification import queue_count  # it builds on the identity module
+
+    return {"pending_emergencies": count or 0, "email_notice": mail.admin_notice(),
+            "id_queue": queue_count()}
 
 
 @bp.get("/")
@@ -250,7 +253,8 @@ def api_session(session_id: str):
         "auto_end_below": auto_end_threshold(session),
         "resume_requests": [request_dict(r) for r in session.resume_requests],
         "resumes_left": resumes_left(session),
-        "can_resume": session.status in RESUMABLE_STATUSES,
+        "can_resume": (session.status in RESUMABLE_STATUSES
+                       and session.end_reason != "id_rejected"),
         "identity": identity_detail(session),
         "calibration": session.calibration,
         "client_info": session.client_info,

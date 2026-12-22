@@ -89,6 +89,9 @@ def resume_session(session: ExamSession, admin_email: str,
     if session.status not in RESUMABLE_STATUSES:
         raise ResumeError("not_resumable", "Only a session that was ended early can be resumed."
                           if session.status == "completed" else "This session is still live.")
+    if session.end_reason == "id_rejected":
+        raise ResumeError("id_rejected", "This candidate’s ID was rejected, so the exam can’t "
+                          "be resumed.")
     now = utcnow()
     request = pending_request(session)
     if request is not None:

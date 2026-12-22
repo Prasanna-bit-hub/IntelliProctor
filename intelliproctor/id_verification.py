@@ -29,7 +29,7 @@ import logging
 from datetime import datetime, timedelta
 
 from flask import current_app
-from sqlalchemy import or_, select
+from sqlalchemy import case, func, or_, select
 
 from .audit import CANDIDATE, SYSTEM, log_entry
 from .extensions import db
@@ -333,8 +333,8 @@ def candidate_view(session: ExamSession, retry: str | None = None) -> dict:
     if shown == "capture" and retry:
         body["message"] = RETRY_TEXT[retry]
     if shown == "rejected":
-        body["message"] = ("We couldn’t confirm your ID, so you can’t take this exam. "
-                           "Contact the drive’s organisers if you think this is a mistake.")
+        body["message"] = ("You can’t take this exam. Contact the drive’s organisers if you "
+                           "think this is a mistake.")
     return body
 
 
@@ -493,12 +493,32 @@ def issues(session: ExamSession) -> list[str]:
 
 
 def queue_query():
-    """Sessions whose ID needs a reviewer: waiting now, or carried on and not yet decided."""
+    """Sessions whose ID needs a reviewer: waiting now (longest wait first), then the ones that
+    carried on and aren't decided yet (oldest first)."""
+    waiting_first = case((IdVerification.state.in_(WAITING), 0), else_=1)
     return (select(ExamSession).join(IdVerification)
             .where(or_(IdVerification.state.in_(WAITING),
                        IdVerification.state.in_(TO_REVIEW) & IdVerification.decided_at.is_(None)))
-            .order_by(IdVerification.held_at.is_(None), IdVerification.held_at,
-                      IdVerification.submitted_at))
+            .order_by(waiting_first, IdVerification.held_at, IdVerification.submitted_at))
+
+
+def queue_count() -> int:
+    """For the badge on the nav: IDs waiting for a person now, and ones carried on that a
+    reviewer hasn't decided yet."""
+    return db.session.scalar(select(func.count()).select_from(queue_query().subquery())) or 0
+
+
+def announce(session: ExamSession, kind: str) -> None:
+    """Tell every reviewer's page: the badge count, and a toast when someone starts waiting
+    (kind "waiting"). Call after the commit."""
+    from .extensions import socketio
+
+    payload = {"kind": kind, "session_id": session.id, "pending": queue_count(),
+               "candidate_name": session.candidate_name}
+    try:
+        socketio.emit("idcheck", payload, namespace="/admin")
+    except Exception:  # never let a socket hiccup fail the request
+        log.exception("socket emit failed")
 
 
 def expire_holds(now: datetime | None = None) -> list[ExamSession]:

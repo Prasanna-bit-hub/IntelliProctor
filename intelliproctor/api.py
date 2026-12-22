@@ -736,6 +736,7 @@ def id_check_state(session_id: str):
         result = score_session(session)
         db.session.commit()
         notify_admins(session, event, result)
+        id_verification.announce(session, "timed_out")
     else:
         db.session.commit()
     return jsonify(id_verification.candidate_view(session))
@@ -767,12 +768,14 @@ def id_check_submit(session_id: str):
     session = authed_session(session_id)
     now = utcnow()
     try:
-        _v, retry, event = id_verification.submit(session, json_body(), now)
+        v, retry, event = id_verification.submit(session, json_body(), now)
     except IdentityError as exc:
         fail(exc.status, exc.code, exc.message)
     result = score_session(session)
     db.session.commit()
     notify_admins(session, event, result)
+    if v.state in ("held", "review", "allowed"):
+        id_verification.announce(session, "waiting" if v.state == "held" else "review")
     return jsonify(id_verification.candidate_view(session, retry))
 
 

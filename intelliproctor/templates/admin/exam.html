@@ -156,6 +156,29 @@
         <p class="hint">Candidates never see marks on screen. They get a receipt when they submit, and their result by email.</p>
       </fieldset>
 
+      <fieldset>
+        <legend>ID check</legend>
+        <label class="checkbox"><input type="checkbox" name="id_check" id="s-id_check" aria-describedby="s-id_check-hint"><span>Ask each candidate to show an ID after the face check-in</span></label>
+        <p class="hint" id="s-id_check-hint">They photograph it close up, then beside their face, from the camera. The face on the ID is compared with theirs, and you decide the ones that don’t match on the ID checks page.</p>
+        <p class="settings__sub" id="s-id_documents-label">IDs accepted</p>
+        <div class="settings__group" role="group" aria-labelledby="s-id_documents-label">
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="college_id"><span>College ID card (shown first)</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="aadhaar"><span>Aadhaar, masked: candidates cover the first 8 digits</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="driving_licence"><span>Driving licence</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="pan"><span>PAN card</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="passport"><span>Passport</span></label>
+        </div>
+        <p class="field-error" id="s-id_documents-error"></p>
+        <p class="settings__sub">When the face on the ID doesn’t match</p>
+        <label class="radio"><input type="radio" name="id_policy" value="hold_for_approval"><span>The candidate waits until a reviewer approves or rejects them.</span></label>
+        <label class="radio"><input type="radio" name="id_policy" value="allow_and_flag"><span>The candidate carries on, and the session is flagged for a reviewer.</span></label>
+        <div class="field">
+          <label for="s-id_approval_timeout_min">If nobody decides, the candidate carries on, flagged, after</label>
+          <div class="unit"><input class="input mono" id="s-id_approval_timeout_min" name="id_approval_timeout_min" type="number" inputmode="numeric" min="1" max="60" required><span>min</span></div>
+          <p class="field-error" id="s-id_approval_timeout_min-error"></p>
+        </div>
+      </fieldset>
+
       <div class="settings__actions">
         <button class="button" type="submit" id="settings-save">Save settings</button>
         <p class="muted" id="settings-status" role="status"></p>

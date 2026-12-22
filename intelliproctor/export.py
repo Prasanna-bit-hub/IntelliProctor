@@ -25,7 +25,9 @@ from .services import score_session, status_label
 
 VERDICT_LABELS = {"CLEAN": "Clean", "REVIEW": "Review", "FLAGGED": "Flagged"}
 IDENTITY_ISSUES = {"mismatch": "face mismatch", "roster": "not the roster photo",
-                   "liveness": "liveness not confirmed", "not_checked": "no check-in face"}
+                   "liveness": "liveness not confirmed", "not_checked": "no check-in face",
+                   "id_waiting": "waiting for an ID decision", "id_review": "ID needs review",
+                   "id_mismatch": "ID mismatch", "id_rejected": "ID rejected"}
 
 
 def identity_cell(session: ExamSession) -> str:
