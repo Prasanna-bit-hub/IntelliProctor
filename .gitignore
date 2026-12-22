@@ -28,3 +28,7 @@ node_modules/
 .claude/
 .playwright-mcp/
 docs/screenshots/checkpoint-b/
+
+# The question bank (it has the answers) and the build briefs: never in the public repo.
+docs/Question Bank/
+CLAUDE_CODE_PROMPT*.md
