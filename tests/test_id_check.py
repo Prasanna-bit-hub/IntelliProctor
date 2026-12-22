@@ -604,3 +604,11 @@ def test_a_rejected_id_cant_be_resumed(app, client, admin_client):
                       {"note": "Let them try again"})
     assert resp.status_code == 409 and resp.get_json()["error"] == "id_rejected"
     assert summary(admin_client, session_id)["status"] == "terminated"
+
+
+def test_the_candidate_page_asks_for_a_masked_aadhaar_only(client):
+    page = client.get("/").get_data(as_text=True)
+    assert 'class="aadhaar__mask"' in page  # the guide covers the first 8 digits
+    assert "first 8 digits covered" in page and "1234" not in page
+    assert 'id="idcheck-masked"' in page and "My Aadhaar number is masked" in page
+    assert "Cover the first 8 digits of your Aadhaar number" in page
