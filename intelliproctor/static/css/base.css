@@ -1,11 +1,17 @@
-/* IntelliProctor design system.
+/* IntelliProctor design system: "Evidence Locker".
  *
- * One family, two moods: Instrument Sans has a width axis, so the candidate side uses the
- * normal width with generous spacing and the admin side uses a condensed width for density.
- * JetBrains Mono is reserved for numbers that must line up: timers, scores, times, IDs.
+ * A machined forensic instrument. Graphite surfaces with a 1px top highlight and inset
+ * shadows, brushed bezels on raised controls, and one signal colour.
  *
- * Colour: pencil-graphite neutrals and one accent, ballpoint-ink blue. Severity has its own
- * strict scale (low slate, medium amber, high red) and always comes with a glyph and a word.
+ * Signal (#E8492A) means "look here": primary actions, high severity, FLAGGED, Not eligible,
+ * dangerous actions, and integrity below the drive's line. Nothing else. Medium severity is
+ * bone, low is graphite, and every severity also has a glyph and a word. On dark surfaces,
+ * small signal text uses a lighter tint and on concrete a darker one, so it passes WCAG AA;
+ * labels on a signal fill are dark for the same reason.
+ *
+ * Type: Big Shoulders Display (uppercase) for titles and every big number, Instrument Sans for
+ * reading and controls, JetBrains Mono for index labels, IDs, times and table heads, and
+ * Instrument Serif italic for at most one remark per screen.
  */
 
 @font-face {
@@ -39,13 +45,78 @@
   src: url("../vendor/jetbrains-mono@5.3.1/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
 }
 
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-800-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-ext-800-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-ext-900-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../vendor/instrument-serif@5.3.1/instrument-serif-latin-400-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Serif";
+  font-style: italic;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../vendor/instrument-serif@5.3.1/instrument-serif-latin-ext-400-italic.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
 /* ------------------------------------------------------------------ tokens */
 
 :root {
   --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-display: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
 
-  /* Type scale (1.2 minor third from 16px) */
+  /* Type scale (1.2 minor third from 16px), plus display sizes for titles and numbers. */
   --step--2: 0.694rem;
   --step--1: 0.833rem;
   --step-0: 1rem;
@@ -54,6 +125,11 @@
   --step-3: 1.728rem;
   --step-4: 2.074rem;
   --step-5: 2.488rem;
+  --display-s: 1.875rem;   /* table numerals: 30px */
+  --display-m: 3rem;       /* section titles */
+  --display-l: clamp(3.25rem, 7vw, 5.5rem);    /* page titles */
+  --display-xl: clamp(6rem, 12vw, 10rem);      /* the hero number: 96-160px */
+  --label: 0.6875rem;      /* 11px mono labels */
 
   --space-1: 0.25rem;
   --space-2: 0.5rem;
@@ -64,57 +140,96 @@
   --space-7: 3rem;
   --space-8: 4.5rem;
 
-  --radius-s: 6px;
-  --radius-m: 10px;
-  --radius-l: 16px;
+  /* Machined parts: small radii; round only where the part is round (knobs, pills). */
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 10px;
+  --radius-pill: 999px;
+
+  --signal: #e8492a;
+  --bone: #d9d2c5;
 
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Candidate: light, warm, spacious. */
+/* Candidate: the same system on warm concrete, calmer. Signal only for the primary action
+ * and critical warnings. */
 .theme-candidate {
   color-scheme: light;
-  --bg: #f6f5f3;
-  --surface: #ffffff;
-  --surface-2: #efeeeb;
-  --text: #23252a;
-  --text-muted: #5c5f66;
-  --line: #e2e1dd;
-  --line-strong: #8c8f96;
-  --accent: #2f48d4;
-  --accent-text: #ffffff;
-  --accent-soft: #e8ebfb;
-  --sev-low: #56657a;
-  --sev-medium: #9a5800;
-  --sev-high: #b42330;
-  --sev-low-soft: #eceef2;
-  --sev-medium-soft: #fbf0df;
-  --sev-high-soft: #fbe9ea;
-  --focus: #2f48d4;
+  --bg: #ece9e4;
+  --surface: #f6f4f0;
+  --surface-2: #e3dfd8;
+  --surface-3: #d9d4cc;
+  --text: #17181a;
+  --text-muted: #57554f;
+  --line: #d2cdc4;
+  --line-strong: #85817a;
+  --signal-ink: #b5321a;
+  --on-signal: #111213;
+  --accent: var(--signal);
+  --accent-text: var(--on-signal);
+  --accent-soft: #f6ddd5;
+  --link: var(--text);
+  --ink: var(--text);        /* chosen, done, in progress: dark ink, not the signal */
+  --ink-text: var(--bg);
+  --sev-low: #57554f;
+  --sev-medium: #6b6458;
+  --sev-high: var(--signal-ink);
+  --sev-low-soft: #e3dfd8;
+  --sev-medium-soft: #ebe4d6;
+  --sev-high-soft: #f6ddd5;
+  --focus: #17181a;
   --stretch: 100%;
+  --bezel: linear-gradient(180deg, #fbfaf8 0%, #efebe5 55%, #e6e1da 100%);
+  --edge-light: rgb(255 255 255 / 0.9);
+  --edge-dark: rgb(23 24 26 / 0.16);
+  --machined: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 0 rgb(23 24 26 / 0.06), 0 10px 24px -18px rgb(23 24 26 / 0.35);
 }
 
-/* Admin: dark, dense control room. */
+/* Admin: the dark instrument. */
 .theme-admin {
   color-scheme: dark;
-  --bg: #17181b;
-  --surface: #1f2024;
-  --surface-2: #26282d;
-  --text: #e8e8e6;
-  --text-muted: #a0a3aa;
-  --line: #2e3036;
-  --line-strong: #686c75;
-  --accent: #93a3ff;
-  --accent-text: #17181b;
-  --accent-soft: #262b45;
-  --sev-low: #9aa7ba;
-  --sev-medium: #f3bd55;
-  --sev-high: #ff6a66;
-  --sev-low-soft: #262a31;
-  --sev-medium-soft: #34291a;
-  --sev-high-soft: #3a2224;
-  --focus: #93a3ff;
-  --stretch: 82%;
+  --bg: #111213;
+  --surface: #1b1c1e;
+  --surface-2: #232427;
+  --surface-3: #2c2d30;
+  --text: #ece9e4;
+  --text-muted: #9d9a94;
+  --line: #2a2b2e;
+  --line-strong: #6a6c70;
+  --signal-ink: #f2603f;
+  --on-signal: #111213;
+  --accent: var(--signal);
+  --accent-text: var(--on-signal);
+  --accent-soft: #3a1f19;
+  --link: var(--text);
+  --ink: var(--text);
+  --ink-text: var(--bg);
+  --sev-low: #8e9196;
+  --sev-medium: var(--bone);
+  --sev-high: var(--signal-ink);
+  --sev-low-soft: #222326;
+  --sev-medium-soft: #2a2825;
+  --sev-high-soft: #33201b;
+  --focus: var(--bone);
+  --stretch: 88%;
+  --bezel: linear-gradient(180deg, #3a3b3f 0%, #2b2c2f 52%, #232427 100%);
+  --edge-light: rgb(255 255 255 / 0.08);
+  --edge-dark: rgb(0 0 0 / 0.55);
+  --machined: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 0 rgb(0 0 0 / 0.35), 0 1px 0 rgb(0 0 0 / 0.45), 0 18px 32px -24px rgb(0 0 0 / 0.9);
+}
+
+/* A faint grain over the admin, like cast metal. Never on the candidate's pages. */
+.theme-admin::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  pointer-events: none;
+  background-image: url("../img/grain.svg");
+  background-size: 240px 240px;
+  opacity: 0.035;
 }
 
 /* ------------------------------------------------------------------ reset */
@@ -164,6 +279,16 @@ h3 {
   text-wrap: balance;
 }
 
+/* Page titles are stamped in the display face. */
+h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+}
+
 p {
   text-wrap: pretty;
 }
@@ -186,8 +311,13 @@ textarea {
 }
 
 a {
-  color: var(--accent);
-  text-underline-offset: 0.18em;
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
 }
 
 [hidden] {
@@ -213,6 +343,74 @@ a {
 
 .muted {
   color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ type roles */
+
+/* Titles and big numbers. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.9;
+}
+
+/* Index labels (02 / 03), IDs, timestamps and table heads. */
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  font-stretch: normal;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* The one remark a screen may have, in the signal colour. */
+.annotation {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-stretch: normal;
+  font-size: var(--step-2);
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--signal-ink);
+}
+
+/* A hairline under a title, with a short signal underline where the title is the active one. */
+.title-rule {
+  position: relative;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.title-rule::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 3.5rem;
+  height: 2px;
+  background: var(--signal);
+}
+
+/* A giant numeral behind a section, 4-6% opacity. Decorative: aria-hidden in the markup. */
+.ghost {
+  position: absolute;
+  z-index: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 0.8;
+  color: var(--text);
+  opacity: 0.05;
+  pointer-events: none;
+  user-select: none;
 }
 
 .visually-hidden {
@@ -244,25 +442,35 @@ a {
 
 /* ------------------------------------------------------------------ controls */
 
+/* Buttons are machined parts: the primary one is the signal colour with a lit top edge; the
+ * rest are brushed graphite (or brushed concrete). Labels on signal are dark, for contrast. */
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
   min-height: 44px;
   padding: 0 var(--space-5);
-  border: 1px solid transparent;
-  border-radius: var(--radius-s);
-  background: var(--accent);
+  border: 1px solid rgb(0 0 0 / 0.35);
+  border-radius: var(--radius-m);
+  background: var(--accent) linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.08));
   color: var(--accent-text);
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: 0.01em;
   text-decoration: none;
   cursor: pointer;
-  transition: background-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -2px 0 rgb(0 0 0 / 0.16), 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 20px -14px rgb(232 73 42 / 0.7);
+  transition: filter 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .button:hover {
-  box-shadow: inset 0 0 0 100px rgb(0 0 0 / 0.12);
+  filter: brightness(1.06);
+}
+
+.button:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25), 0 0 0 rgb(0 0 0 / 0);
 }
 
 .button:disabled,
@@ -271,24 +479,27 @@ a {
   color: var(--text-muted);
   border-color: var(--line);
   box-shadow: none;
+  filter: none;
+  transform: none;
   cursor: not-allowed;
 }
 
 .button--quiet {
-  background: transparent;
+  background: var(--bezel);
   color: var(--text);
-  border-color: var(--line-strong);
+  border-color: var(--edge-dark);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 0 rgb(0 0 0 / 0.25);
 }
 
 .button--quiet:hover {
-  box-shadow: none;
-  background: var(--surface-2);
+  filter: brightness(1.12);
 }
 
-/* Deleting or ending something: inverted, because red only ever means high severity. */
+/* Ending or deleting something that isn't on a hold-to-confirm control: bone, inverted. */
 .button--strong {
   background: var(--text);
   color: var(--bg);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 1px 0 rgb(0 0 0 / 0.3);
 }
 
 .button--small {
@@ -320,6 +531,7 @@ a {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
   background: var(--surface);
+  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.12);
 }
 
 .input:focus-visible {
@@ -359,7 +571,7 @@ a {
   width: 1.25rem;
   height: 1.25rem;
   margin: 0.15rem 0 0;
-  accent-color: var(--accent);
+  accent-color: var(--text);
 }
 
 .radio {
@@ -374,7 +586,7 @@ a {
   width: 1.15rem;
   height: 1.15rem;
   margin: 0.2rem 0 0;
-  accent-color: var(--accent);
+  accent-color: var(--text);
 }
 
 /* ------------------------------------------------------------------ question text with code
@@ -432,7 +644,7 @@ a {
 }
 
 .rich__code:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -522,17 +734,22 @@ a {
 }
 
 /* ------------------------------------------------------------------ verdicts
- * Verdicts are not severities, so they stay neutral: shape and weight carry the meaning. */
+ * A stamped tag: glyph + word. FLAGGED is the signal colour; REVIEW is outlined in bone;
+ * CLEAN is quiet graphite. */
 
 .verdict {
   display: inline-flex;
   align-items: center;
-  gap: 0.4em;
-  padding: 0.1em 0.55em 0.1em 0.45em;
-  border-radius: 999px;
-  border: 1px solid var(--line-strong);
-  font-size: var(--step--1);
+  gap: 0.45em;
+  padding: 0.2em 0.55em 0.2em 0.45em;
+  border-radius: var(--radius-s);
+  border: 1px solid var(--sev-medium);
+  font-family: var(--font-mono);
+  font-size: var(--label);
   font-weight: 600;
+  font-stretch: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   white-space: nowrap;
 }
 
@@ -554,10 +771,14 @@ a {
   content: "\25D0";
 }
 
+.verdict--REVIEW {
+  color: var(--sev-medium);
+}
+
 .verdict--FLAGGED {
-  background: var(--text);
-  border-color: var(--text);
-  color: var(--bg);
+  background: var(--signal);
+  border-color: var(--signal);
+  color: var(--on-signal);
 }
 
 .verdict--FLAGGED::before {
@@ -585,7 +806,7 @@ a {
   width: 1em;
   height: 1em;
   border: 2px solid var(--line);
-  border-top-color: var(--accent);
+  border-top-color: var(--text);
   border-radius: 50%;
   animation: spin 0.8s linear infinite;
 }
@@ -609,6 +830,6 @@ a {
   .spinner {
     animation: none;
     border-top-color: var(--line);
-    border-right-color: var(--accent);
+    border-right-color: var(--text);
   }
 }

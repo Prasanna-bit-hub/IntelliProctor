@@ -72,8 +72,8 @@
 }
 
 .idq__chip--review {
-  background: var(--accent-soft);
-  color: var(--accent-text);
+  background: var(--sev-medium-soft);
+  color: var(--sev-medium);
 }
 
 .idq__countdown {

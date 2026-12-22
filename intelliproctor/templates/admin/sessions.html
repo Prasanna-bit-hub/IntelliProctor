@@ -5,20 +5,26 @@
 <script type="module" src="{{ url_for('static', filename='js/admin/sessions.js') }}"></script>
 {% endblock %}
 {% block main %}
-<div class="page-head">
-  <div>
-    <h1>Sessions</h1>
+<header class="page-head sessions-head">
+  <span class="ghost sessions-head__ghost" aria-hidden="true" id="ghost-live">0</span>
+  <div class="sessions-head__title">
+    <p class="label">01 / 04</p>
+    <h1 class="title-rule">Sessions</h1>
     <p class="page-head__sub" id="summary">Loading sessions…</p>
   </div>
-  <div class="toolbar">
-    <div class="segmented" role="group" aria-label="Show sessions" id="filters">
-      <button type="button" data-filter="all" aria-pressed="true">All <span class="mono" data-count="all"></span></button>
-      <button type="button" data-filter="live" aria-pressed="false">Live <span class="mono" data-count="live"></span></button>
-      <button type="button" data-filter="FLAGGED" aria-pressed="false">Flagged <span class="mono" data-count="FLAGGED"></span></button>
-      <button type="button" data-filter="REVIEW" aria-pressed="false">Review <span class="mono" data-count="REVIEW"></span></button>
-      <button type="button" data-filter="CLEAN" aria-pressed="false">Clean <span class="mono" data-count="CLEAN"></span></button>
-    </div>
-    <label class="filter-select">
+</header>
+
+<div class="toolbar sessions-toolbar" id="toolbar">
+  <div class="pill-group" role="group" aria-label="Show sessions" id="filters">
+    <span class="pill-group__pill" aria-hidden="true"></span>
+    <button type="button" data-filter="all" aria-pressed="true">All <span class="count" data-count="all"></span></button>
+    <button type="button" data-filter="live" aria-pressed="false">Live <span class="count" data-count="live"></span></button>
+    <button type="button" data-filter="FLAGGED" aria-pressed="false">Flagged <span class="count" data-count="FLAGGED"></span></button>
+    <button type="button" data-filter="REVIEW" aria-pressed="false">Review <span class="count" data-count="REVIEW"></span></button>
+    <button type="button" data-filter="CLEAN" aria-pressed="false">Clean <span class="count" data-count="CLEAN"></span></button>
+  </div>
+  <div class="toolbar__end">
+    <label class="filter-select" data-slide>
       <span class="visually-hidden">Outcome</span>
       <select class="input input--small" id="outcome-filter">
         <option value="">Any outcome</option>
@@ -28,16 +34,17 @@
         <option value="none" data-label="Not decided yet">Not decided yet</option>
       </select>
     </label>
-    <label class="filter-select" id="track-filter-wrap" hidden>
+    <label class="filter-select" id="track-filter-wrap" data-slide hidden>
       <span class="visually-hidden">Track</span>
       <select class="input input--small" id="track-filter">
         <option value="">Any track</option>
       </select>
     </label>
-    <label class="search">
-      <span class="visually-hidden">Search by name, candidate ID, exam or track</span>
-      <input class="input input--small" type="search" id="search" placeholder="Search name, ID, exam or track" autocomplete="off" spellcheck="false">
-    </label>
+    <div class="search-x" data-open="false" id="search-wrap">
+      <button class="search-x__button" type="button" aria-label="Search sessions" aria-expanded="false" aria-controls="search"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+      <input class="input search-x__field" type="search" id="search" placeholder="Name, ID, exam or track" autocomplete="off" spellcheck="false" aria-label="Search by name, candidate ID, exam or track">
+      <kbd class="search-x__kbd" aria-hidden="true"></kbd>
+    </div>
   </div>
 </div>
 
@@ -50,49 +57,36 @@
   <ul class="requests__list" id="requests-list"></ul>
 </section>
 
-<div class="table-shell">
+<div class="table-shell handoff" id="table-shell">
   <table class="sessions" id="sessions-table" aria-describedby="summary">
     <caption class="visually-hidden">Exam sessions. Column headers with buttons sort the table.</caption>
     <thead>
       <tr>
         <th scope="col"><button class="sort" type="button" data-sort="name">Candidate</button></th>
         <th scope="col" class="col-opt">Exam</th>
-        <th scope="col" class="col-opt">Track</th>
         <th scope="col"><button class="sort" type="button" data-sort="started">Started</button></th>
-        <th scope="col" class="num col-opt">Length</th>
         <th scope="col">Status</th>
-        <th scope="col" class="col-opt">
-          Events
-          <span class="legend" aria-hidden="true"><span class="sev sev--high">high</span> <span class="sev sev--medium">med</span> <span class="sev sev--low">low</span></span>
-        </th>
-        <th scope="col"><button class="sort" type="button" data-sort="integrity">Integrity</button></th>
+        <th scope="col" class="col-opt">Events</th>
+        <th scope="col" class="num"><button class="sort" type="button" data-sort="integrity">Integrity</button></th>
         <th scope="col">Verdict</th>
-        <th scope="col">Identity</th>
-        <th scope="col"><button class="sort" type="button" data-sort="marks">Marks</button></th>
+        <th scope="col" class="col-opt">Identity</th>
+        <th scope="col" class="num"><button class="sort" type="button" data-sort="marks">Marks</button></th>
         <th scope="col"><button class="sort" type="button" data-sort="outcome">Outcome</button></th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
       </tr>
     </thead>
-    <tbody id="rows">
-      {% for _ in range(6) %}
-      <tr class="row--skeleton" aria-hidden="true">
-        <td><span class="skeleton sk-name"></span><span class="skeleton sk-id"></span></td>
-        <td class="col-opt"><span class="skeleton sk-mid"></span></td>
-        <td class="col-opt"><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td class="col-opt"><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td class="col-opt"><span class="skeleton sk-mid"></span></td>
-        <td><span class="skeleton sk-bar"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td><span class="skeleton sk-mid"></span></td>
-      </tr>
-      {% endfor %}
-    </tbody>
+    <tbody id="rows"></tbody>
   </table>
+  <div class="handoff__skeleton sessions-skeleton" id="skeleton" aria-hidden="true">
+    {% for _ in range(6) %}
+    <div class="sessions-skeleton__row">
+      <span class="sk sk--line"></span><span class="sk sk--short col-opt"></span><span class="sk sk--short"></span><span class="sk sk--short"></span><span class="sk sk--short col-opt"></span><span class="sk sk--num"></span><span class="sk sk--short"></span><span class="sk sk--short col-opt"></span><span class="sk sk--num"></span><span class="sk sk--short"></span>
+    </div>
+    {% endfor %}
+  </div>
 
   <div class="state" id="state-empty" hidden>
+    <p class="annotation">nothing to review — yet.</p>
     <h2>No sessions yet: share the exam link</h2>
     <p class="muted">Candidates start a session when they open the link and check in. They appear here the moment they do.</p>
     {% if exam_links %}
@@ -106,7 +100,7 @@
       {% endfor %}
     </ul>
     {% else %}
-    <p class="muted">No exam is open for check-in. <a class="link" href="{{ url_for('exam_admin.exams_page') }}">Open or create one on the Exams page.</a></p>
+    <p class="muted">No drive is open for check-in. <a class="link" href="{{ url_for('exam_admin.exams_page') }}">Open or create one under Drives.</a></p>
     {% endif %}
   </div>
 
@@ -123,10 +117,20 @@
   </div>
 </div>
 
+<div class="row-preview" id="row-preview" aria-hidden="true" hidden>
+  <div class="row-preview__shield" id="row-preview-shield"></div>
+  <div class="row-preview__facts">
+    <span class="label">Integrity</span>
+    <span class="row-preview__score display" id="row-preview-score"></span>
+    <span class="row-preview__line" id="row-preview-line"></span>
+  </div>
+</div>
+
 {% include "admin/_decision_dialog.html" %}
 
 <div class="retention">
   <p id="retention-text" role="status">Snapshots are deleted {{ retention_days }} days after the event.</p>
-  <button class="button button--quiet button--small" type="button" id="retention-run">Delete expired snapshots now</button>
+  <button class="button button--quiet button--small hold" type="button" id="retention-run" data-hold-ms="1000" aria-describedby="retention-hold"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to delete expired snapshots</span></button>
+  <span class="visually-hidden" id="retention-hold">Press and hold for 1 second.</span>
 </div>
 {% endblock %}

@@ -175,7 +175,7 @@
 .override {
   margin: var(--space-4) 0 0;
   padding-left: var(--space-4);
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--ink);
   overflow-wrap: anywhere;
 }
 
@@ -323,12 +323,12 @@
 .tl__note--resume_requested,
 .tl__note--resume_approved,
 .tl__note--resumed {
-  border-color: var(--accent);
+  border-color: var(--ink);
 }
 
 .tl__note--resume_approved,
 .tl__note--resumed {
-  background: var(--accent);
+  background: var(--ink);
 }
 
 /* The button is the full lane height (easy to hit); the visible bar is the ::before. */
@@ -581,7 +581,7 @@
   width: 1.1rem;
   height: 1.1rem;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
 }
 
 textarea.input {
@@ -746,13 +746,13 @@ a.idphoto__frame:hover img {
 
 .simchart__line {
   fill: none;
-  stroke: var(--accent);
+  stroke: var(--ink);
   stroke-width: 2;
   stroke-linejoin: round;
 }
 
 .simchart__dot {
-  fill: var(--accent);
+  fill: var(--ink);
   stroke: var(--surface);
   stroke-width: 2;
 }
@@ -808,7 +808,7 @@ a.idphoto__frame:hover img {
 
 .simchart__key--dot::before {
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--ink);
 }
 
 .simchart__key--miss::before {
@@ -922,7 +922,7 @@ a.idphoto__frame:hover img {
 .audit__note {
   margin: var(--space-2) 0 0;
   padding-left: var(--space-3);
-  border-left: 2px solid var(--accent);
+  border-left: 2px solid var(--ink);
 }
 
 /* One request on the session page: the reason and its facts, with the buttons beside them. */

@@ -191,6 +191,13 @@ def sessions_page():
                            retention_days=current_app.config["RETENTION_DAYS"])
 
 
+@bp.get("/components")
+@login_required
+def components_page():
+    """Every interaction of the design system on one bench, for checking and demos."""
+    return render_template("admin/components.html", logout_form=LogoutForm())
+
+
 @bp.get("/sessions/<session_id>")
 @login_required
 def session_page(session_id: str):

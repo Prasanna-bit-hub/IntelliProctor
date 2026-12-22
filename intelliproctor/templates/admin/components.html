@@ -1,0 +1,168 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'components' %}
+{% block title %}Components – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-components.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/components.js') }}"></script>
+{% endblock %}
+{% block main %}
+<header class="bench-head">
+  <h1 class="bench-head__title title-rule">Components</h1>
+  <p class="annotation">every part, on the bench.</p>
+  <p class="bench-head__sub">The ten controls the review and exam pages are built from. Try each with a mouse, a finger and the keyboard. With reduced motion on, each one jumps straight to where it ends.</p>
+</header>
+
+<ol class="bench">
+  <li class="part" aria-labelledby="part-01-title">
+    <span class="ghost part__ghost" aria-hidden="true">01</span>
+    <p class="label">01 / 10</p>
+    <h2 class="part__title display" id="part-01-title">Toggle squash</h2>
+    <p class="part__where">Drive settings. The knob stretches as it travels and the track fills when it’s on.</p>
+    <div class="part__stage part__stage--column">
+      <button class="toggle" type="button" role="switch" aria-checked="true" data-toggle><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Open for check-in</span></button>
+      <button class="toggle" type="button" role="switch" aria-checked="false" data-toggle><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle questions</span></button>
+      <button class="toggle" type="button" role="switch" aria-checked="true" data-toggle><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle options</span></button>
+      <button class="toggle" type="button" role="switch" aria-checked="false" data-toggle><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Roster only</span></button>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-02-title">
+    <span class="ghost part__ghost" aria-hidden="true">02</span>
+    <p class="label">02 / 10</p>
+    <h2 class="part__title display" id="part-02-title">Hold to confirm</h2>
+    <p class="part__where">Deleting a session, ending an exam, blocking a candidate, and the candidate’s Submit exam. Let go early and it drains back.</p>
+    <div class="part__stage">
+      <button class="button button--quiet hold" type="button" data-hold-ms="1000" aria-describedby="hold-1s" data-hold="Session deleted. (Only on this bench.)"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to delete session</span></button>
+      <button class="button hold" type="button" data-hold-ms="1200" aria-describedby="hold-12s" data-hold="Exam submitted. (Only on this bench.)"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to submit exam</span></button>
+      <span class="visually-hidden" id="hold-1s">Press and hold for 1 second.</span>
+      <span class="visually-hidden" id="hold-12s">Press and hold for 1.2 seconds.</span>
+    </div>
+    <p class="part__out" role="status" id="hold-out"></p>
+  </li>
+
+  <li class="part" aria-labelledby="part-03-title">
+    <span class="ghost part__ghost" aria-hidden="true">03</span>
+    <p class="label">03 / 10</p>
+    <h2 class="part__title display" id="part-03-title">Magnetic</h2>
+    <p class="part__where">Primary actions only. The button leans toward the pointer and its label leans further.</p>
+    <div class="part__stage">
+      <button class="button magnetic" type="button" data-magnetic><span class="magnetic__label">Continue to setup check</span></button>
+      <button class="button magnetic" type="button" data-magnetic><span class="magnetic__label">Sign in</span></button>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-04-title">
+    <span class="ghost part__ghost" aria-hidden="true">04</span>
+    <p class="label">04 / 10</p>
+    <h2 class="part__title display" id="part-04-title">Tab pill glide</h2>
+    <p class="part__where">The top bar, session filters and session tabs. The front edge moves first and the back catches up.</p>
+    <div class="part__stage">
+      <div class="pill-group" role="group" aria-label="Show sessions" id="pill-demo">
+        <button type="button" aria-pressed="true">All <span class="count">128</span></button>
+        <button type="button" aria-pressed="false">Live <span class="count">6</span></button>
+        <button type="button" aria-pressed="false">Flagged <span class="count">9</span></button>
+        <button type="button" aria-pressed="false">Review <span class="count">14</span></button>
+        <button type="button" aria-pressed="false">Clean <span class="count">97</span></button>
+        <button type="button" aria-pressed="false">Blocked <span class="count">2</span></button>
+      </div>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-05-title">
+    <span class="ghost part__ghost" aria-hidden="true">05</span>
+    <p class="label">05 / 10</p>
+    <h2 class="part__title display" id="part-05-title">Skeleton handoff</h2>
+    <p class="part__where">Tables, session pages, snapshots, and the candidate’s questions. A sheen sweeps the content in; nothing jumps.</p>
+    <div class="part__stage part__stage--column">
+      <div class="handoff sample" id="handoff-demo">
+        <div class="sample__who">
+          <span class="sample__name">Ananya Rao</span>
+          <span class="label">CS-2041</span>
+          <span class="sample__track">Frontend Developer</span>
+        </div>
+        <span class="sample__score display">92</span>
+        <span class="verdict verdict--CLEAN">Clean</span>
+        <div class="handoff__skeleton sample sample--skeleton" aria-hidden="true">
+          <div class="sample__who"><span class="sk sk--line"></span><span class="sk sk--short"></span></div>
+          <span class="sk sk--num"></span>
+          <span class="sk sk--short"></span>
+        </div>
+      </div>
+      <button class="button button--quiet button--small" type="button" id="handoff-again">Load again</button>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-06-title">
+    <span class="ghost part__ghost" aria-hidden="true">06</span>
+    <p class="label">06 / 10</p>
+    <h2 class="part__title display" id="part-06-title">Button to progress</h2>
+    <p class="part__where">Download PDF, Export CSV, roster ZIP uploads and the candidate’s model download. This one fetches the real 3.7 MB face model.</p>
+    <div class="part__stage">
+      <button class="button pbutton" type="button" id="pb-demo"><span class="pbutton__face">Load the face model</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-07-title">
+    <span class="ghost part__ghost" aria-hidden="true">07</span>
+    <p class="label">07 / 10</p>
+    <h2 class="part__title display" id="part-07-title">Origin-aware menu</h2>
+    <p class="part__where">The ⋯ on each session. It grows from the button, flips near an edge, and dangerous items are held to confirm.</p>
+    <div class="part__stage part__stage--spread">
+      <button class="more" type="button" data-menu aria-label="Actions for Ananya Rao"><span aria-hidden="true">⋯</span></button>
+      <button class="more" type="button" data-menu aria-label="Actions for Kabir Mehta"><span aria-hidden="true">⋯</span></button>
+    </div>
+    <p class="part__out" role="status" id="menu-out"></p>
+  </li>
+
+  <li class="part" aria-labelledby="part-08-title">
+    <span class="ghost part__ghost" aria-hidden="true">08</span>
+    <p class="label">08 / 10</p>
+    <h2 class="part__title display" id="part-08-title">Search expand</h2>
+    <p class="part__where">Admin search by name, ID or exam. It unrolls into a field and the buttons beside it slide aside. <kbd class="kbd" id="search-shortcut">Ctrl K</kbd> opens it.</p>
+    <div class="part__stage part__stage--column">
+      <div class="search-row" id="search-row">
+        <div class="search-x" data-open="false" id="search-demo">
+          <button class="search-x__button" type="button" aria-label="Search candidates" aria-expanded="false" aria-controls="search-demo-field"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+          <input class="input search-x__field" id="search-demo-field" type="search" placeholder="Name, ID or exam" autocomplete="off" spellcheck="false" aria-label="Search candidates">
+          <kbd class="search-x__kbd" aria-hidden="true"></kbd>
+        </div>
+        <button class="button button--quiet button--small" type="button">Any outcome</button>
+        <button class="button button--quiet button--small" type="button">Any track</button>
+      </div>
+      <ul class="search-list" id="search-list" aria-live="polite"></ul>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-09-title">
+    <span class="ghost part__ghost" aria-hidden="true">09</span>
+    <p class="label">09 / 10</p>
+    <h2 class="part__title display" id="part-09-title">Velocity tilt</h2>
+    <p class="part__where">The drive’s numbers. Drag fast and the value swings with you, then settles upright. A real slider underneath.</p>
+    <div class="part__stage part__stage--column tilts">
+      <div class="tilt-field"><label for="tilt-pass">Pass mark</label><div class="tilt"><input class="tilt__input" id="tilt-pass" type="range" min="0" max="100" value="50" data-unit="%"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="tilt-pass"></output></div></div>
+      <div class="tilt-field"><label for="tilt-eligible">Lowest integrity for Eligible</label><div class="tilt"><input class="tilt__input" id="tilt-eligible" type="range" min="0" max="100" value="70"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="tilt-eligible"></output></div></div>
+      <div class="tilt-field"><label for="tilt-end">End the exam below</label><div class="tilt"><input class="tilt__input" id="tilt-end" type="range" min="0" max="59" value="50"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="tilt-end"></output></div></div>
+      <div class="tilt-field"><label for="tilt-duration">Duration</label><div class="tilt"><input class="tilt__input" id="tilt-duration" type="range" min="5" max="180" step="5" value="60" data-unit=" min"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="tilt-duration"></output></div></div>
+      <div class="tilt-field"><label for="tilt-resumes">Emergency resumes</label><div class="tilt"><input class="tilt__input" id="tilt-resumes" type="range" min="0" max="5" value="1"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="tilt-resumes"></output></div></div>
+    </div>
+  </li>
+
+  <li class="part" aria-labelledby="part-10-title">
+    <span class="ghost part__ghost" aria-hidden="true">10</span>
+    <p class="label">10 / 10</p>
+    <h2 class="part__title display" id="part-10-title">Liquid shield</h2>
+    <p class="part__where">Integrity on the session page, the row preview and the PDF. It fills to the score and settles; below the drive’s line it turns signal.</p>
+    <div class="part__stage shields">
+      <figure class="shield-figure">
+        <div class="shield-slot" data-score="64" data-threshold="70"></div>
+        <figcaption><span class="display shield-figure__score">64</span><span class="label">Below the line of 70</span></figcaption>
+      </figure>
+      <figure class="shield-figure">
+        <div class="shield-slot" data-score="91" data-threshold="70"></div>
+        <figcaption><span class="display shield-figure__score">91</span><span class="label">Above the line of 70</span></figcaption>
+      </figure>
+      <button class="button button--quiet button--small" type="button" id="shield-again">Pour again</button>
+    </div>
+  </li>
+</ol>
+{% endblock %}

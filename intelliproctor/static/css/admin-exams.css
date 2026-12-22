@@ -8,7 +8,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--ink);
 }
 
 /* The row link covers the row; the copy button has to sit above it. */
@@ -140,13 +140,13 @@
 }
 
 .q__opt[data-correct] .q__letter {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-text);
 }
 
 .q__correct {
-  color: var(--accent);
+  color: var(--ink);
   font-size: var(--step--2);
   font-weight: 600;
   white-space: nowrap;
@@ -286,7 +286,7 @@
 }
 
 .track__summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -360,7 +360,7 @@
 .pool > summary {
   width: fit-content;
   padding: var(--space-1) 0;
-  color: var(--accent);
+  color: var(--ink);
   font-size: var(--step--1);
   font-weight: 600;
   cursor: pointer;
@@ -512,13 +512,13 @@
 }
 
 .segmented input:checked + span {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--accent-text);
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--ink-text);
 }
 
 .segmented input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -686,7 +686,7 @@
   width: 1.15rem;
   height: 1.15rem;
   margin: 0;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
 }
 
 .q-edit-opt__pick .mono {

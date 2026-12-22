@@ -2,7 +2,10 @@
 {% block body_class %}theme-admin{% endblock %}
 {% block head %}
 <meta name="csrf-token" content="{{ csrf_token() }}">
+<link rel="preload" href="{{ url_for('static', filename='vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/chrome.js') }}"></script>
 {% block admin_head %}{% endblock %}
 {% endblock %}
 {% block body %}
@@ -12,7 +15,8 @@
     <span>IntelliProctor</span>
     <span class="admin-brand__area">Review</span>
   </a>
-  <nav class="admin-nav" aria-label="Admin">
+  <nav class="admin-nav pill-group" aria-label="Admin">
+    <span class="pill-group__pill" aria-hidden="true"></span>
     <a href="{{ url_for('admin.sessions_page') }}" {% if active == 'sessions' %}aria-current="page"{% endif %}>Sessions<span class="nav-count" title="Emergency requests waiting"{% if not pending_emergencies %} hidden{% endif %} id="emergency-count">{{ pending_emergencies }}</span><span class="visually-hidden" id="emergency-count-label">{% if pending_emergencies %} ({{ pending_emergencies }} emergency {{ 'request' if pending_emergencies == 1 else 'requests' }} waiting){% endif %}</span></a>
     <a href="{{ url_for('id_admin.id_checks_page') }}" {% if active == 'id_checks' %}aria-current="page"{% endif %}>ID checks<span class="nav-count" title="IDs waiting for a reviewer"{% if not id_queue %} hidden{% endif %} id="id-count">{{ id_queue }}</span><span class="visually-hidden" id="id-count-label">{% if id_queue %} ({{ id_queue }} {{ 'ID needs' if id_queue == 1 else 'IDs need' }} a decision){% endif %}</span></a>
     <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Drives</a>

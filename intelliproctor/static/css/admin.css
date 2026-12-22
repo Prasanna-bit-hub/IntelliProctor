@@ -1,6 +1,6 @@
-/* Admin: a dark, dense, forensic control room. Condensed type (see --stretch in base.css),
- * tight rows, numbers in mono so columns line up. The one bold element is the integrity bar:
- * a 0-100 track with ticks at the verdict thresholds (70 review, 90 clean). */
+/* Admin: the dark instrument (see base.css). A machined top bar with the pill nav, stamped
+ * page titles over ghost numerals, mono table heads, and the numbers as the heroes: integrity
+ * and marks are set in the display face, and integrity below the drive's line is signal. */
 
 .theme-admin {
   font-size: 0.9375rem;
@@ -14,11 +14,12 @@
   z-index: 10;
   display: flex;
   align-items: center;
-  gap: var(--space-6);
-  height: 52px;
+  gap: var(--space-5);
+  height: 60px;
   padding: 0 var(--space-5);
-  border-bottom: 1px solid var(--line);
-  background: var(--bg);
+  border-bottom: 1px solid #000;
+  background: linear-gradient(180deg, #1d1e21 0%, #161719 100%);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.04), 0 10px 24px -20px rgb(0 0 0 / 0.9);
 }
 
 .admin-brand {
@@ -27,37 +28,33 @@
   gap: var(--space-2);
   margin: 0;
   color: var(--text);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  font-stretch: normal;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
   text-decoration: none;
-  letter-spacing: -0.01em;
 }
 
 .admin-brand__area {
   padding-left: var(--space-2);
   border-left: 1px solid var(--line-strong);
   color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--label);
   font-weight: 500;
+  letter-spacing: 0.14em;
 }
 
 .admin-nav {
-  display: flex;
-  gap: var(--space-4);
-  align-self: stretch;
+  flex: none;
 }
 
-.admin-nav a {
-  display: flex;
-  align-items: center;
-  color: var(--text-muted);
-  text-decoration: none;
-  font-weight: 500;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
-}
-
-.admin-nav a[aria-current="page"] {
-  color: var(--text);
-  border-bottom-color: var(--accent);
+.admin-nav > a {
+  min-height: 32px;
+  padding: 0 0.85rem;
+  font-size: var(--step--1);
 }
 
 .admin-bar__end {
@@ -77,12 +74,15 @@
   text-overflow: ellipsis;
 }
 
-/* Connection to the live feed. Accent dot = receiving updates; hollow = not (yet). */
+/* Connection to the live feed: a lit bone dot while updates are arriving. */
 .conn {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
-  font-size: var(--step--1);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -95,8 +95,9 @@
 }
 
 .conn[data-state="live"] .conn__dot {
-  border-color: var(--accent);
-  background: var(--accent);
+  border-color: var(--bone);
+  background: var(--bone);
+  box-shadow: 0 0 8px rgb(217 210 197 / 0.6);
 }
 
 .conn[data-state="live"] {
@@ -107,6 +108,45 @@
 
 .admin-main {
   padding: var(--space-6) var(--space-5) var(--space-7);
+}
+
+/* The sessions page: an index label and a stamped title, over a ghost of the live count. */
+.sessions-head {
+  position: relative;
+  margin-bottom: var(--space-5);
+}
+
+.sessions-head__title {
+  position: relative;
+  z-index: 1;
+}
+
+.sessions-head h1 {
+  margin-top: var(--space-1);
+  font-size: var(--display-l);
+}
+
+.sessions-head__ghost {
+  right: 0;
+  top: -0.18em;
+  font-size: clamp(9rem, 22vw, 17rem);
+}
+
+.sessions-toolbar {
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.toolbar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.toolbar__end .input--small {
+  width: auto;
 }
 
 .admin-main:focus {
@@ -123,8 +163,7 @@
 }
 
 .page-head h1 {
-  font-size: var(--step-3);
-  letter-spacing: -0.02em;
+  font-size: var(--display-m);
 }
 
 .page-head__sub {
@@ -186,9 +225,10 @@
 /* ------------------------------------------------------------------ table */
 
 .table-shell {
-  border: 1px solid var(--line);
+  border: 1px solid #000;
   border-radius: var(--radius-m);
   background: var(--surface);
+  box-shadow: var(--machined);
   overflow: clip; /* clips the corners without trapping the sticky header */
 }
 
@@ -198,21 +238,28 @@
   font-size: var(--step--1);
 }
 
+/* Table heads are mono index labels. */
 .sessions th {
   position: sticky;
-  top: 52px;
+  top: 60px;
   z-index: 1;
-  padding: var(--space-2) var(--space-3);
+  height: 40px;
+  padding: 0 var(--space-3);
   border-bottom: 1px solid var(--line);
   background: var(--surface);
   color: var(--text-muted);
-  font-weight: 600;
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  font-stretch: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
   text-align: left;
   white-space: nowrap;
 }
 
 .sessions td {
-  height: 52px;
+  height: 68px;
   padding: var(--space-2) var(--space-3);
   border-bottom: 1px solid var(--line);
   vertical-align: middle;
@@ -224,6 +271,102 @@
 
 .sessions .num {
   text-align: right;
+}
+
+.sessions th.num .sort {
+  flex-direction: row-reverse;
+}
+
+/* Buttons don't inherit text-transform or letter-spacing on their own. */
+.sessions th .sort {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* The big numbers: integrity and marks at 30px in the display face. */
+.bignum {
+  display: block;
+  font-size: var(--display-s);
+  line-height: 0.95;
+}
+
+.bignum--alert {
+  color: var(--signal);
+}
+
+.bignum--none {
+  color: var(--text-muted);
+}
+
+.bignum__unit {
+  margin-left: 1px;
+  font-size: 0.55em;
+  vertical-align: 0.5em;
+}
+
+.cell-actions {
+  width: 1%;
+  text-align: right;
+}
+
+.cell-actions .more {
+  position: relative;
+  z-index: 1; /* above the row's link */
+}
+
+/* While the first load runs, the skeleton holds the table's height. */
+.table-shell.is-loading {
+  min-height: calc(40px + 6 * 68px);
+}
+
+/* Below the table head (ui.css sets the layer to cover its whole box). */
+.table-shell > .sessions-skeleton {
+  top: 40px;
+  bottom: auto;
+  min-height: calc(6 * 68px);
+  height: 100%;
+}
+
+.sessions-skeleton__row {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 1fr 1fr 1fr 0.8fr 0.9fr 1fr 0.8fr 1.1fr;
+  align-items: center;
+  gap: var(--space-4);
+  height: 68px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+/* On a mouse, resting on a row's integrity shows its shield. */
+.row-preview {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 4.5rem auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid #000;
+  border-radius: var(--radius-l);
+  background: linear-gradient(180deg, #2b2c2f 0%, #202124 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 40px -18px rgb(0 0 0 / 0.9);
+  pointer-events: none;
+}
+
+.row-preview__facts {
+  display: grid;
+  gap: 2px;
+}
+
+.row-preview__score {
+  font-size: 3rem;
+  line-height: 0.9;
+}
+
+.row-preview__line {
+  color: var(--text-muted);
+  font-size: var(--step--1);
 }
 
 .sessions tbody tr {
@@ -315,7 +458,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--bone);
 }
 
 .status__pulse::after {
@@ -323,7 +466,7 @@
   position: absolute;
   inset: -3px;
   border-radius: 50%;
-  border: 1.5px solid var(--accent);
+  border: 1.5px solid var(--bone);
   opacity: 0;
   animation: pulse 1.8s var(--ease-out) infinite;
 }
@@ -438,8 +581,8 @@
 }
 
 /* ------------------------------------------------------------------ marks and outcome
- * Outcome is a decision, not a severity: glyph + word, no warning colours. Eligible takes the
- * accent; the glyphs differ from the verdict pills so the two never read as the same thing. */
+ * Outcome: glyph + word. Not eligible is signal ("look here"); Needs review is bone; Eligible
+ * is plain. The glyphs differ from the verdict tags so the two never read as the same thing. */
 
 .marks-cell {
   display: inline-flex;
@@ -485,7 +628,15 @@
 }
 
 .outcome--eligible {
-  color: var(--accent);
+  color: var(--text);
+}
+
+.outcome--needs_review {
+  color: var(--sev-medium);
+}
+
+.outcome--not_eligible {
+  color: var(--signal-ink);
 }
 
 .outcome--eligible::before {
@@ -551,7 +702,7 @@
 
 @keyframes row-flash {
   from {
-    background: var(--accent-soft);
+    background: var(--surface-3);
   }
 
   to {
@@ -638,7 +789,7 @@
 }
 
 .exam-links code {
-  color: var(--accent);
+  color: var(--text);
   font-size: var(--step--1);
   word-break: break-all;
 }
@@ -745,9 +896,9 @@
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--link);
   text-decoration: underline;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
@@ -796,11 +947,11 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--accent);
+  border: 1px solid #000;
+  border-left: 3px solid var(--bone);
   border-radius: var(--radius-m);
-  background: var(--surface);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+  background: var(--surface-2);
+  box-shadow: var(--machined), 0 8px 24px rgb(0 0 0 / 0.35);
 }
 
 .admin-toast p {

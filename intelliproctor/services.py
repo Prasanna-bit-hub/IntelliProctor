@@ -16,7 +16,7 @@ from .exams import grade_session, result_summary
 from .extensions import db, socketio
 from .identity import identity_keys, identity_state, purge_identity
 from .models import VERDICTS, Event, ExamSession, iso, utcnow
-from .outcome import session_outcome
+from .outcome import DEFAULT_MIN_INTEGRITY, session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, compute_score
 from .storage import StorageError
@@ -79,6 +79,9 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "ended_at": iso(session.ended_at),
         "last_seen_at": iso(session.last_seen_at),
         "integrity_score": result.score,
+        # The drive's line for Eligible, as the session started with it (pages colour below it).
+        "min_integrity": int((session.policy or {}).get("eligibility_min_integrity",
+                                                         DEFAULT_MIN_INTEGRITY)),
         "verdict": result.verdict,
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,

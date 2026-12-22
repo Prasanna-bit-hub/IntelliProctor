@@ -26,6 +26,21 @@ def test_admin_pages_require_login(client):
     assert client.get("/admin/snapshots/whatever").status_code == 401
 
 
+def test_the_components_bench_is_for_admins_and_has_every_part(client, admin_client):
+    resp = client.get("/admin/components")
+    assert resp.status_code == 302 and "/admin/login" in resp.headers["Location"]
+    page = admin_client.get("/admin/components").get_data(as_text=True)
+    for n in range(1, 11):
+        assert f"{n:02d} / 10" in page
+    for name in ("Toggle squash", "Hold to confirm", "Magnetic", "Tab pill glide",
+                 "Skeleton handoff", "Button to progress", "Origin-aware menu",
+                 "Search expand", "Velocity tilt", "Liquid shield"):
+        assert name in page
+    # Real controls underneath: a switch, a held button with its description, a slider.
+    assert 'role="switch" aria-checked="true"' in page
+    assert "Press and hold for 1 second." in page and 'type="range"' in page
+
+
 def test_admin_is_seeded_from_env_with_a_hashed_password(app):
     with app.app_context():
         admin = db.session.query(Admin).filter_by(email=ADMIN_EMAIL).one()
@@ -76,6 +91,8 @@ def test_sessions_list_shows_live_score_and_counts(admin_client, client, candida
     assert row["event_count"] == 1
     assert row["severity_counts"] == {"high": 1, "medium": 0, "low": 0}
     assert row["phase"] == "exam"
+    # The drive's line for Eligible, which the list colours integrity below.
+    assert row["min_integrity"] == 70
     assert data["counts"] == {"CLEAN": 0, "REVIEW": 1, "FLAGGED": 0, "live": 1, "all": 1}
     assert admin_client.get("/admin/api/sessions?verdict=CLEAN").get_json()["sessions"] == []
 
