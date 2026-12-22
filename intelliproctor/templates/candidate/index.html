@@ -1,4 +1,30 @@
 {% extends "base.html" %}
+{% macro notice_items() %}
+<ol class="ledger">
+  <li><span class="label ledger__n">01 / 07</span><h3 class="ledger__term">Watched on this device</h3>
+    <p class="ledger__text">Whether your face is in view and where you’re looking, other people or a phone in
+      the frame, talking, and leaving the exam tab or fullscreen.</p></li>
+  <li><span class="label ledger__n">02 / 07</span><h3 class="ledger__term">Your face</h3>
+    <p class="ledger__text">We compare your face to your check-in photo to confirm it’s you, at check-in and
+      now and then during the exam.</p></li>
+  <li><span class="label ledger__n">03 / 07</span><h3 class="ledger__term">Saved</h3>
+    <p class="ledger__text">The time and length of each of those moments, usually with one still photo from
+      your camera. Your check-in photo, a photo of your ID if you add one, and a
+      reference of your face: a list of numbers, not a picture, kept only on the
+      exam server.</p></li>
+  <li><span class="label ledger__n">04 / 07</span><h3 class="ledger__term">Your ID</h3>
+    <p class="ledger__text">If your exam asks for it, we’ll photograph your ID to confirm it’s you. Admins
+      see it. It’s deleted {{ id_retention_days }} days after results are released.
+      We never read or keep the number on it.</p></li>
+  <li><span class="label ledger__n">05 / 07</span><h3 class="ledger__term">Never saved</h3>
+    <p class="ledger__text">Video or sound. The microphone only measures whether someone is speaking.</p></li>
+  <li><span class="label ledger__n">06 / 07</span><h3 class="ledger__term">Why</h3>
+    <p class="ledger__text">So your exam’s reviewers can see what happened. The flags help them review;
+      they don’t decide the outcome on their own.</p></li>
+  <li><span class="label ledger__n">07 / 07</span><h3 class="ledger__term">How long</h3>
+    <p class="ledger__text">Photos and your face reference are deleted after {{ retention_days }} days.</p></li>
+</ol>
+{% endmacro %}
 {% block title %}Exam check-in – IntelliProctor{% endblock %}
 {% block body_class %}theme-candidate{% endblock %}
 {% block head %}
@@ -77,6 +103,12 @@
           </div>
           <p class="listed" id="listed" role="status" hidden></p>
 
+          <!-- On a phone the notice is here, right above the consent; beside the form otherwise. -->
+          <details class="notice-toggle">
+            <summary class="notice-toggle__summary">What’s monitored, and what’s kept</summary>
+            {{ notice_items() }}
+          </details>
+
           <label class="checkbox consent">
             <input type="checkbox" id="consent" name="consent" required aria-describedby="consent-error notice-title">
             <span>I’ve read what’s monitored and kept, and I agree to be proctored during this exam.</span>
@@ -89,45 +121,8 @@
       </div>
 
       <aside class="notice" aria-labelledby="notice-title">
-        <h2 id="notice-title">What’s monitored, and what’s kept</h2>
-        <dl class="ledger">
-          <div>
-            <dt>Watched on this device</dt>
-            <dd>Whether your face is in view and where you’re looking, other people or a phone in
-              the frame, talking, and leaving the exam tab or fullscreen.</dd>
-          </div>
-          <div>
-            <dt>Your face</dt>
-            <dd>We compare your face to your check-in photo to confirm it’s you, at check-in and
-              now and then during the exam.</dd>
-          </div>
-          <div>
-            <dt>Saved</dt>
-            <dd>The time and length of each of those moments, usually with one still photo from
-              your camera. Your check-in photo, a photo of your ID if you add one, and a
-              reference of your face: a list of numbers, not a picture, kept only on the
-              exam server.</dd>
-          </div>
-          <div>
-            <dt>Your ID</dt>
-            <dd>If your exam asks for it, we’ll photograph your ID to confirm it’s you. Admins
-              see it. It’s deleted {{ id_retention_days }} days after results are released.
-              We never read or keep the number on it.</dd>
-          </div>
-          <div>
-            <dt>Never saved</dt>
-            <dd>Video or sound. The microphone only measures whether someone is speaking.</dd>
-          </div>
-          <div>
-            <dt>Why</dt>
-            <dd>So your exam’s reviewers can see what happened. The flags help them review;
-              they don’t decide the outcome on their own.</dd>
-          </div>
-          <div>
-            <dt>How long</dt>
-            <dd>Photos and your face reference are deleted after {{ retention_days }} days.</dd>
-          </div>
-        </dl>
+        <h2 id="notice-title" class="notice__title">What’s monitored, and what’s kept</h2>
+        {{ notice_items() }}
       </aside>
     </div>
   </section>

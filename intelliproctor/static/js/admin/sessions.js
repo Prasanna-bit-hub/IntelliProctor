@@ -61,7 +61,7 @@ function statusCell(s) {
     return h("td", {},
       h("span", { class: "status status--live" }, h("span", { class: "status__pulse", "aria-hidden": "true" }), "Live"),
       h("span", { class: "sub" }, PHASE_LABEL[s.phase] || "In the exam"),
-      extra && h("span", { class: `sub${s.resume_pending ? " sub--alert" : ""}` }, extra));
+      extra && h("span", { class: `sub${s.resume_pending ? " sub--attention" : ""}` }, extra));
   }
   return h("td", {},
     h("span", { class: "status status--ended" }, endedLabel(s)),
@@ -120,7 +120,7 @@ function outcomeCell(s) {
     h("span", { class: "verdict-cell" },
       h("span", { class: `outcome outcome--${s.outcome}` }, OUTCOME_LABEL[s.outcome]),
       s.outcome_override && overrideMark("Outcome set by a reviewer")),
-    email ? h("span", { class: `sub${s.email.result_status === "failed" ? " sub--alert" : ""}` }, email) : null);
+    email ? h("span", { class: `sub${s.email.result_status === "failed" ? " sub--attention" : ""}` }, email) : null);
 }
 
 function verdictCell(s) {

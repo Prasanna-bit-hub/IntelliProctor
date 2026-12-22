@@ -3,9 +3,11 @@
  * A machined forensic instrument. Graphite surfaces with a 1px top highlight and inset
  * shadows, brushed bezels on raised controls, and one signal colour.
  *
- * Signal (#E8492A) means "look here": primary actions, high severity, FLAGGED, Not eligible,
- * dangerous actions, and integrity below the drive's line. Nothing else. Medium severity is
- * bone, low is graphite, and every severity also has a glyph and a word. On dark surfaces,
+ * Signal (#E8492A) is kept for five things: FLAGGED (and high severity), integrity below the
+ * drive's line, Not eligible, dangerous actions, and the one primary action on a screen.
+ * Everything else that is chosen, on or in progress (the active tab, a filter, a switch, a
+ * fill) is bone on graphite and ink on concrete (--pill). Medium severity is bone, low is
+ * graphite, and every severity also has a glyph and a word. On dark surfaces,
  * small signal text uses a lighter tint and on concrete a darker one, so it passes WCAG AA;
  * labels on a signal fill are dark for the same reason.
  *
@@ -173,6 +175,8 @@
   --link: var(--text);
   --ink: var(--text);        /* chosen, done, in progress: dark ink, not the signal */
   --ink-text: var(--bg);
+  --pill: var(--text);       /* the active tab, a switch that's on, a slider's fill */
+  --pill-text: var(--bg);
   --sev-low: #57554f;
   --sev-medium: #6b6458;
   --sev-high: var(--signal-ink);
@@ -206,6 +210,8 @@
   --link: var(--text);
   --ink: var(--text);
   --ink-text: var(--bg);
+  --pill: var(--bone);
+  --pill-text: #111213;
   --sev-low: #8e9196;
   --sev-medium: var(--bone);
   --sev-high: var(--signal-ink);
@@ -325,7 +331,7 @@ a:hover {
 }
 
 ::selection {
-  background: var(--accent-soft);
+  background: rgb(217 210 197 / 0.35);
 }
 
 :focus-visible {
@@ -369,7 +375,8 @@ a:hover {
   color: var(--text-muted);
 }
 
-/* The one remark a screen may have, in the signal colour. */
+/* The one remark a screen may have. In the signal colour only when it is about one of the
+ * signal's five things, such as integrity below the line (.annotation--alert). */
 .annotation {
   font-family: var(--font-serif);
   font-style: italic;
@@ -378,10 +385,14 @@ a:hover {
   font-size: var(--step-2);
   line-height: 1.1;
   letter-spacing: 0;
+  color: var(--text-muted);
+}
+
+.annotation--alert {
   color: var(--signal-ink);
 }
 
-/* A hairline under a title, with a short signal underline where the title is the active one. */
+/* A hairline under a title, with a short bone (or ink) underline where it is the active one. */
 .title-rule {
   position: relative;
   padding-bottom: var(--space-3);
@@ -395,7 +406,7 @@ a:hover {
   bottom: -1px;
   width: 3.5rem;
   height: 2px;
-  background: var(--signal);
+  background: var(--pill);
 }
 
 /* A giant numeral behind a section, 4-6% opacity. Decorative: aria-hidden in the markup. */

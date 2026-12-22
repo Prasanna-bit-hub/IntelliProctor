@@ -4,6 +4,11 @@
 {% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">{% endblock %}
 {% block body %}
 <main id="main" class="login" tabindex="-1">
+  <section class="login__statement">
+    <span class="ghost login__ghost" aria-hidden="true">Review</span>
+    <p class="label login__label">For exam reviewers</p>
+    <p class="login__claim display"><span>Review the evidence.</span> <span>You make the call.</span></p>
+  </section>
   <div class="login__panel">
     <p class="admin-brand">
       <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="24" height="24">

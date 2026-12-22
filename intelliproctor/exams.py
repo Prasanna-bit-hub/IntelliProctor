@@ -161,7 +161,8 @@ def attach_legacy_sessions() -> int:
     ).all()
     for session in sessions:
         session.exam_id = exam.id
-        session.policy = policy_of(exam)
+        # They started before the face check existed, so they never skipped it.
+        session.policy = {**policy_of(exam), "identity_check": False}
         session.paper = {"legacy": True, "questions": [
             {"id": q.id, "options": list(range(len(q.options)))} for q in exam.questions
         ]}

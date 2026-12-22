@@ -6,7 +6,10 @@
 {% endblock %}
 {% block main %}
 <header class="page-head sessions-head">
-  <span class="ghost sessions-head__ghost" aria-hidden="true" id="ghost-live">0</span>
+  <div class="sessions-head__live" aria-hidden="true">
+    <span class="ghost sessions-head__ghost" id="ghost-live">0</span>
+    <span class="label sessions-head__live-label">Live now</span>
+  </div>
   <div class="sessions-head__title">
     <p class="label">01 / 04</p>
     <h1 class="title-rule">Sessions</h1>

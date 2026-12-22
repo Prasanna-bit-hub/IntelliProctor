@@ -305,6 +305,15 @@ def test_version_2_sessions_are_attached_and_marked(app):
         assert done.paper["legacy"] and done.policy["pass_percent"] == 50
         assert (done.marks_awarded, done.passed) == (3, True)  # q1, q2, q5 right; q3 wrong
         assert live.graded_at is None and other.exam_id is None
+        # They started before the face check existed: "not checked", never "skipped it".
+        from intelliproctor.identity import identity_state
+        assert done.policy["identity_check"] is False
+        assert identity_state(done) == ("none", [])
+        done.policy = {**done.policy, "identity_check": True}  # as attached before this fix
+        assert identity_state(done) == ("none", [])
+        done.paper = {**done.paper, "legacy": False}
+        assert identity_state(done) == ("warn", ["not_checked"])
+        db.session.rollback()
         live_id = live.id
     # A candidate whose version 2 page was open during the upgrade submits letters.
     with app.test_request_context():

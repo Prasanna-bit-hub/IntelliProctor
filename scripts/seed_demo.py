@@ -80,6 +80,19 @@ def draw_snapshot(event_type: str) -> bytes:
     return buffer.getvalue()
 
 
+# Every demo candidate checked their face in; this one's liveness check didn't pass, so the
+# Identity column has one real problem to show.
+LIVENESS_FAILED = {"DEMO-1975"}
+
+
+def demo_liveness(cid: str) -> dict:
+    if cid in LIVENESS_FAILED:
+        return {"passed": False, "attempts": 3, "blinks": 0, "left_deg": 6.0, "right_deg": 4.5,
+                "ms": 21000}
+    return {"passed": True, "attempts": 1, "blinks": 2, "left_deg": 24.0, "right_deg": 22.5,
+            "ms": 6400}
+
+
 def demo_answers(exam, right: int | None) -> dict:
     """The first `right` questions answered correctly, the rest wrongly or left blank."""
     answers = {}
@@ -134,6 +147,8 @@ def seed(clear: bool, remove_only: bool = False) -> None:
                                         "engine": {"face": "GPU", "objects": "webgpu"}}},
                 calibration={"yaw": 1.2, "pitch": -3.4, "samples": 28},
                 answers=demo_answers(exam, right),
+                identity_enrolled_at=started - timedelta(seconds=30),
+                liveness=demo_liveness(cid),
             )
             for etype, at, secs in events:
                 event = Event(

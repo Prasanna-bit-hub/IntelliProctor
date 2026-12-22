@@ -260,59 +260,118 @@
   padding-top: var(--space-2);
 }
 
+/* The notice is printed, not boxed: a title over a hairline, then seven numbered entries
+ * between hairlines. */
 .notice {
   container-type: inline-size;
-  padding: var(--space-6);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-l);
-  background: var(--surface);
 }
 
-.notice h2 {
-  font-size: var(--step-1);
-  letter-spacing: -0.01em;
+.notice__title {
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--text);
+  font-family: var(--font-display);
+  font-size: var(--step-3);
+  font-weight: 800;
+  font-stretch: normal;
+  line-height: 1;
+  text-transform: uppercase;
+  letter-spacing: 0.01em;
 }
 
 .ledger {
-  margin-top: var(--space-4);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.ledger > div {
+.ledger > li {
   display: grid;
-  grid-template-columns: 8.5rem 1fr;
-  gap: var(--space-4);
+  grid-template-columns: 4.25rem 7.5rem 1fr;
+  gap: var(--space-3);
+  align-items: baseline;
   padding: var(--space-4) 0;
-  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
 }
 
-.ledger > div:last-child {
-  padding-bottom: 0;
+.ledger__n {
+  white-space: nowrap;
 }
 
-.ledger dt {
-  font-weight: 600;
+.ledger__term {
   font-size: var(--step--1);
-  padding-top: 0.1rem;
+  font-weight: 650;
+  line-height: 1.35;
 }
 
-.ledger dd {
+.ledger__text {
   color: var(--text-muted);
   font-size: var(--step--1);
   line-height: 1.55;
 }
 
-/* In a narrow notice, put each term above its description. */
+/* In a narrow notice, the number and the term sit above the text. */
 @container (max-width: 30rem) {
-  .ledger > div {
-    grid-template-columns: 1fr;
-    gap: var(--space-1);
+  .ledger > li {
+    grid-template-columns: 4.25rem 1fr;
+    row-gap: var(--space-1);
   }
+
+  .ledger__text {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The same notice, folded, right above the consent box. Only on narrow screens. */
+.notice-toggle {
+  display: none;
+  container-type: inline-size; /* so the entries stack as in a narrow notice */
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.notice-toggle__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  font-weight: 650;
+  cursor: pointer;
+  list-style: none;
+}
+
+.notice-toggle__summary::-webkit-details-marker {
+  display: none;
+}
+
+.notice-toggle__summary::after {
+  content: "+";
+  font-family: var(--font-mono);
+  font-size: var(--step-1);
+  line-height: 1;
+}
+
+.notice-toggle[open] > .notice-toggle__summary::after {
+  content: "\2212";
+}
+
+.notice-toggle .ledger > li:last-child {
+  border-bottom: 0;
 }
 
 @media (max-width: 900px) {
   .details {
     grid-template-columns: 1fr;
     gap: var(--space-7);
+  }
+
+  /* Stacked, the side notice would come after the button; the folded one stands in. */
+  .notice {
+    display: none;
+  }
+
+  .notice-toggle {
+    display: block;
   }
 }
 
@@ -323,10 +382,6 @@
 
   .field-row {
     grid-template-columns: 1fr;
-  }
-
-  .notice {
-    padding: var(--space-5) var(--space-4);
   }
 
   .button--wide {
@@ -848,7 +903,7 @@
 }
 
 .calibrate__ring {
-  stroke: var(--signal);
+  stroke: var(--ink);
   stroke-linecap: round;
   transform: rotate(-90deg);
   transform-origin: center;
@@ -856,7 +911,7 @@
 }
 
 .calibrate .calibrate__dot {
-  fill: var(--signal);
+  fill: var(--ink);
 }
 
 /* Detection reads this element; it must stay rendered, so it is tiny rather than hidden. */
