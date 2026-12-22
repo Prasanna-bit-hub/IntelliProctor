@@ -7,7 +7,7 @@
 //     <span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span>
 //     <span class="pbutton__status visually-hidden" role="status"></span>
 //   </button>
-import { reducedMotion } from "./motion.js";
+import { reducedMotion, settled } from "./motion.js";
 
 const FOLD = "inset(calc(50% - 3px) 0 calc(50% - 3px) 0 round 999px)";
 const OPEN = "inset(0 0 0 0 round 6px)";
@@ -22,8 +22,7 @@ export function progressButton(button) {
 
   const morph = (el, frames, ms = 260) => (reducedMotion() || !el.animate
     ? Promise.resolve()
-    : el.animate(frames, { duration: ms, easing: "cubic-bezier(0.3, 0.7, 0.2, 1)", fill: "forwards" })
-      .finished.catch(() => {}));
+    : settled(el.animate(frames, { duration: ms, easing: "cubic-bezier(0.3, 0.7, 0.2, 1)", fill: "forwards" }), ms));
 
   return {
     async start() {

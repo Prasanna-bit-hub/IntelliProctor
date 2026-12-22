@@ -5,6 +5,7 @@
 import { $, h, setText } from "../lib/dom.js";
 import { adminFetch } from "./http.js";
 import { connectLive, showIdCount } from "./live.js";
+import { initHold } from "../ui/hold.js";
 
 const root = $("#idq");
 const list = $("#list");
@@ -56,10 +57,31 @@ function timeLeft(c) {
   return deadline - (Date.now() + clockOffset);
 }
 
+function clockText(ms) {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+// The time left as a big clock, with what happens when it runs out.
+function countdown(id, ms) {
+  return h("div", { class: "idq__countdown", dataset: { countdown: id } },
+    h("span", { class: "idq__clock display" }, clockText(ms)),
+    h("span", { class: "idq__until" }, countdownText(ms)));
+}
+
 function countdownText(ms) {
   if (ms <= 0) return "Time’s up: they carry on, flagged.";
-  const s = Math.ceil(ms / 1000);
-  return `They carry on, flagged, in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")} if nobody decides.`;
+  return "left to decide. Then they carry on, flagged.";
+}
+
+// A hold-to-confirm button, for deleting the Aadhaar photos.
+function holdButton(label, onConfirm) {
+  const button = h("button", { type: "button", class: "button button--small button--danger hold", dataset: { holdMs: "1000" } },
+    h("span", { class: "hold__fill", "aria-hidden": "true" }),
+    h("span", { class: "hold__label" }, label));
+  button.title = "Press and hold for 1 second.";
+  initHold(button, { onConfirm });
+  return button;
 }
 
 function item(it) {
@@ -79,15 +101,14 @@ function item(it) {
   if (c.images_deleted_reason === "number_visible") facts.push(["Photos", "Deleted: the Aadhaar number could be read."]);
 
   const act = (label, action, extra = {}) => h("button", {
-    type: "button", class: `button button--small${extra.quiet ? " button--quiet" : ""}`,
+    type: "button", class: `button button--small ${extra.quiet ? "button--quiet" : "button--pill"}`,
     onclick: () => decide(it, action, label) }, label);
   const actions = [
     act("Approve", "approve"),
     h("button", { type: "button", class: "button button--small button--quiet", onclick: () => openReject(it) }, "Reject…"),
     c.can_retake ? act("Ask to retake", "retake", { quiet: true }) : null,
     c.document === "aadhaar" && (c.card_photo_url || c.together_photo_url)
-      ? h("button", { type: "button", class: "button button--small button--quiet idq__danger",
-                      onclick: () => deletePhotos(it) }, "Number visible: delete & ask retake")
+      ? holdButton("Number visible: hold to delete photos", () => decide(it, "delete-photos", "Photos deleted"))
       : null,
     h("a", { class: "button button--small button--quiet", href: `/admin/sessions/${encodeURIComponent(s.id)}` }, "Open session"),
   ];
@@ -95,10 +116,11 @@ function item(it) {
   return h("li", { class: `idq__item idq__item--${kind}`, dataset: { id: s.id } },
     h("div", { class: "idq__head" },
       h("div", null,
+        h("p", { class: "label" }, s.candidate_id),
         h("h2", null, s.candidate_name),
-        h("p", { class: "muted" }, [s.candidate_id, s.exam_name, s.track_name].filter(Boolean).join(" · "))),
+        h("p", { class: "idq__meta" }, [s.exam_name, s.track_name].filter(Boolean).map((t) => h("span", null, t)))),
+      left === null ? null : countdown(s.id, left),
       h("span", { class: `idq__chip idq__chip--${kind}` }, word)),
-    left === null ? null : h("p", { class: "idq__countdown", dataset: { countdown: s.id } }, countdownText(left)),
     h("div", { class: "identity__photos idq__photos" },
       photo("ID close up", c.card_photo_url, c.images_deleted_at ? "Deleted" : "None"),
       photo("ID beside the face", c.together_photo_url, c.images_deleted_at ? "Deleted" : "None"),
@@ -158,12 +180,6 @@ async function decide(it, action, label, body = {}) {
   }
 }
 
-function deletePhotos(it) {
-  const ok = window.confirm(`Delete ${it.session.candidate_name}’s Aadhaar photos now? This can’t be undone. `
-    + "If they’re still checking in, they’ll be asked to take them again with the number covered.");
-  if (ok) decide(it, "delete-photos", "Photos deleted");
-}
-
 // ---------------------------------------------------------------- reject
 
 const dialog = $("#reject-dialog");
@@ -207,7 +223,8 @@ setInterval(() => {
     const el = list.querySelector(`[data-countdown="${CSS.escape(it.session.id)}"]`);
     const left = timeLeft(it.id_check);
     if (!el || left === null) continue;
-    setText(el, countdownText(left));
+    setText(el.querySelector(".idq__clock"), clockText(left));
+    setText(el.querySelector(".idq__until"), countdownText(left));
     if (left <= 0) expired = true;
   }
   if (expired) refreshSoon(); // the server moves them on when asked

@@ -14,6 +14,18 @@ export const finePointer = () => fineQuery.matches;
 export const clamp = (value, lo, hi) => Math.min(hi, Math.max(lo, value));
 
 /**
+ * Resolves when ``animation`` finishes or is cancelled, or after ``ms`` plus a margin,
+ * whichever comes first. Browsers pause animations in hidden tabs, so work that waits on
+ * one (a download, a reveal) must never depend on it finishing.
+ */
+export function settled(animation, ms) {
+  return Promise.race([
+    animation.finished.catch(() => {}),
+    new Promise((resolve) => setTimeout(resolve, ms + 150)),
+  ]);
+}
+
+/**
  * A damped spring stepped by requestAnimationFrame. ``set(target)`` moves the goal;
  * ``onFrame(value)`` gets each value. Stops itself once it has settled.
  */

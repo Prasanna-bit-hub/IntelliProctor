@@ -52,5 +52,5 @@ export function initPill(group) {
   // Wait for fonts, which change the items' widths.
   document.fonts?.ready.then(() => place({ animate: false }));
   place({ animate: false });
-  return { update: () => place() };
+  return { update: (options) => place(options) };
 }

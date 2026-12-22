@@ -5,7 +5,7 @@
 //
 // openMenu(trigger, [{ label, onSelect, href, danger, hold, hint, disabled }])
 import { initHold } from "./hold.js";
-import { reducedMotion } from "./motion.js";
+import { reducedMotion, settled } from "./motion.js";
 
 let open = null; // the one open menu: { el, trigger, close }
 
@@ -79,8 +79,8 @@ export function openMenu(trigger, items, { label = "Actions" } = {}) {
     window.removeEventListener("resize", onResize);
     const done = () => el.remove();
     if (reducedMotion() || !el.animate) done();
-    else el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.92)" }],
-                    { duration: 120, easing: "ease-in" }).finished.then(done, done);
+    else settled(el.animate([{ opacity: 1, transform: "scale(1)" }, { opacity: 0, transform: "scale(0.92)" }],
+                    { duration: 120, easing: "ease-in" }), 120).then(done);
     if (focus) trigger.focus();
     if (open?.el === el) open = null;
   };

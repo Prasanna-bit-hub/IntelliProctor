@@ -1060,13 +1060,15 @@
   align-items: center;
 }
 
+/* Emergency requests: a machined panel with a bone edge, above everything else on the page. */
 .requests {
   margin-bottom: var(--space-5);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid var(--line);
-  border-left: 3px solid var(--bone);
-  border-radius: var(--radius-m);
+  border: 1px solid #000;
+  border-left: 4px solid var(--bone);
+  border-radius: var(--radius-l);
   background: var(--surface);
+  box-shadow: var(--machined);
 }
 
 .requests[hidden] {
@@ -1081,7 +1083,18 @@
 
 .requests__head h2 {
   margin: 0;
-  font-size: var(--step-1);
+  font-family: var(--font-display);
+  font-size: var(--display-s);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.requests__head .muted {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .requests__list {

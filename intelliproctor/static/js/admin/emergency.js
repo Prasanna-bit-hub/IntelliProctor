@@ -97,7 +97,7 @@ function requestItem(r, decide) {
             h("span", { class: "mono muted" }, formatClock(e.started_at)))))
       : h("p", { class: "muted request__events" }, "No events before the stop."),
     h("div", { class: "request__actions" },
-      h("button", { class: "button button--small", type: "button", onclick: () => decide("resume", who) }, "Resume"),
+      h("button", { class: "button button--small button--pill", type: "button", onclick: () => decide("resume", who) }, "Resume"),
       h("button", { class: "button button--quiet button--small", type: "button", onclick: () => decide("decline", who) }, "Decline")));
 }
 

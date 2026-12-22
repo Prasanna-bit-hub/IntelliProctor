@@ -1,5 +1,7 @@
-// Session detail: score and its explanation, timeline, evidence, verdict and deletion.
-// Everything shown comes from one endpoint, re-read whenever the live feed says it changed.
+// Session detail: the three numbers a reviewer decides on (integrity as a shield, marks,
+// outcome), then tabs for the score's explanation and timeline, the evidence, identity,
+// answers and emails. Everything shown comes from one endpoint, re-read whenever the live
+// feed says it changed. Ending and deleting are held to confirm, from the ⋯ menu.
 import { $, $$, h, setText } from "../lib/dom.js";
 import {
   endedLabel, formatClock, formatClockSeconds, formatDay, formatDuration, formatMarks, formatSeconds,
@@ -13,6 +15,11 @@ import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
 import { createTimeline } from "./timeline.js";
+import { initMenuButton } from "../ui/menu.js";
+import { fetchWithProgress, progressButton } from "../ui/progress.js";
+import { renderShield } from "../ui/shield.js";
+import { handoff } from "../ui/skeleton.js";
+import { initPill } from "../ui/tabs.js";
 
 const root = $("#detail");
 const id = root.dataset.sessionId;
@@ -44,7 +51,6 @@ function renderHeader(s) {
   const at = s.started_at || s.created_at;
   setText($("#fact-when"), `${s.started_at ? "Started" : "Checked in"} ${formatDay(at).replace(/^[TY]/, (c) => c.toLowerCase())} at ${formatClock(at)}`);
   setText($("#fact-length"), s.started_at ? formatDuration(lengthMs(s)) : "");
-  $("#end-session").hidden = !live;
   // A reviewer can resume any session ended early; a waiting request has its own buttons.
   $("#resume-session").hidden = !data.can_resume || s.resume_pending;
 }
@@ -148,9 +154,19 @@ function renderMarks({ session: s, breakdown: b }) {
   setText($("#marks-rule"), `The pass mark is ${b.pass_percent}%.`);
 }
 
+let shown = null; // the shield on screen, as "score/line": redrawn (and poured) only when it changes
+
 function renderScore({ session: s, score, override_note: note, overridden_at: at, overridden_by: by }) {
+  const line = s.min_integrity ?? 70;
+  const below = score.score < line;
   setText($("#score"), String(score.score));
-  $("#score-fill").style.width = `${score.score}%`;
+  $("#score").classList.toggle("hero__num--below", below);
+  $("#score-remark").hidden = !below;
+  if (shown !== `${score.score}/${line}`) {
+    shown = `${score.score}/${line}`;
+    renderShield($("#hero-shield"), { score: score.score, threshold: line,
+                                       label: `Integrity ${score.score} out of 100. This exam needs ${line}.` });
+  }
   const chip = $("#verdict");
   chip.className = `verdict verdict--${s.verdict}`;
   setText(chip, VERDICT_LABEL[s.verdict]);
@@ -206,6 +222,7 @@ function selectEvent(e) {
     lightbox.open(e, events);
     return;
   }
+  showTab("evidence");
   const row = $(`#log tr[data-id="${CSS.escape(e.id)}"]`);
   row?.scrollIntoView({ block: "center" });
   flash(row);
@@ -338,12 +355,16 @@ function render() {
   renderLog(s, fresh.map((e) => e.id));
   renderGallery();
   renderContext(data);
+  setText($("#count-evidence"), events.length ? String(events.length) : "");
+  syncTabs();
   if (fresh.length) setText($("#announce"), `New event: ${fresh.at(-1).label}. Score now ${data.score.score}.`);
   root.removeAttribute("aria-busy");
+  if (firstRender) handoff($("#hero-skeleton"));
 }
 
 function showProblem(title, detail, retry = true) {
   $("#content").hidden = true;
+  $("#session-menu").hidden = true;
   $("#state-error").hidden = false;
   setText($("#error-title"), title);
   setText($("#error-detail"), detail);
@@ -379,42 +400,24 @@ function refreshSoon() {
 
 // ---------------------------------------------------------------- dialogs
 
-const confirmDialog = $("#confirm");
-let onConfirm = null;
+const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-function ask({ title, text, yes, no, run }) {
-  setText($("#confirm-title"), title);
-  setText($("#confirm-text"), text);
-  setText($("#confirm-yes"), yes);
-  setText($("#confirm-no"), no);
-  setText($("#confirm-error"), "");
-  onConfirm = run;
-  confirmDialog.showModal();
-}
-
-$("#confirm-no").addEventListener("click", () => confirmDialog.close());
-$("#confirm-yes").addEventListener("click", async (event) => {
-  event.target.disabled = true;
-  try {
-    await onConfirm();
-    confirmDialog.close();
-  } catch (err) {
-    if (err.status !== 401) setText($("#confirm-error"), `${err.message} Try again.`);
-  } finally {
-    event.target.disabled = false;
+function menuItems() {
+  if (!data) return [];
+  const s = data.session;
+  const items = [];
+  if (s.status === "live") {
+    items.push({
+      label: "End exam now", danger: true, hold: true, hint: "Hold",
+      onSelect: () => act(async () => {
+        await adminFetch(`${api}/terminate`, { method: "POST" });
+        await load();
+      }, `${s.candidate_name}’s exam was ended. The answers they saved are marked.`),
+    }, { separator: true });
   }
-});
-
-$("#delete-session").addEventListener("click", () => {
-  const shots = events.filter((e) => e.snapshot_url).length;
-  const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  ask({
-    title: "Delete this session?",
-    text: `This permanently deletes the session, its ${count(events.length, "event")} and ${count(shots, "snapshot")}.${
-      data?.session.status === "live" ? " The candidate’s exam ends immediately." : ""} You can’t undo this.`,
-    yes: "Delete session",
-    no: "Keep session",
-    run: async () => {
+  items.push({
+    label: "Delete session", danger: true, hold: true, hint: "Hold",
+    onSelect: () => act(async () => {
       leaving = true;
       try {
         await adminFetch(api, { method: "DELETE" });
@@ -423,17 +426,21 @@ $("#delete-session").addEventListener("click", () => {
         throw err;
       }
       window.location.assign("/admin/sessions");
-    },
+    }),
   });
-});
+  return items;
+}
 
-$("#end-session").addEventListener("click", () => ask({
-  title: "End this session now?",
-  text: "The candidate’s exam stops straight away. The answers they’ve saved are marked.",
-  yes: "End session",
-  no: "Let it continue",
-  run: async () => { await adminFetch(`${api}/terminate`, { method: "POST" }); await load(); },
-}));
+async function act(run, done = "") {
+  try {
+    await run();
+    if (done) setText($("#announce"), done);
+  } catch (err) {
+    if (err.status !== 401) setText($("#announce"), `${err.message} Try again.`);
+  }
+}
+
+initMenuButton($("#session-menu"), menuItems, { label: "Session actions" });
 
 const verdictDialog = $("#verdict-dialog");
 
@@ -529,9 +536,85 @@ $("#pending-resume").addEventListener("click", () => decision.open("resume", who
 $("#pending-decline").addEventListener("click", () => decision.open("decline", who(data)));
 
 $("#retry").addEventListener("click", load);
-// The report prints times in the reviewer's time zone, like this page.
-const pdf = $("#download-pdf");
-pdf.href += `?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
+
+// ---------------------------------------------------------------- tabs
+
+const tabs = $$("#detail-tabs [role=tab]");
+const pill = initPill($("#detail-tabs"));
+const tabName = (tab) => tab.id.replace(/^tab-/, "");
+
+function showTab(name, { focus = false } = {}) {
+  const target = tabs.find((t) => tabName(t) === name && !t.hidden) || tabs[0];
+  for (const tab of tabs) {
+    const on = tab === target;
+    tab.setAttribute("aria-selected", String(on));
+    tab.tabIndex = on ? 0 : -1;
+    $(`#${tab.getAttribute("aria-controls")}`).hidden = !on;
+  }
+  pill.update();
+  if (focus) target.focus();
+  const hash = tabName(target) === "overview" ? "" : `#${tabName(target)}`;
+  if (window.location.hash !== hash) history.replaceState(null, "", hash || window.location.pathname);
+}
+
+// Identity and Emails have a tab only when the session has something to show there.
+function syncTabs() {
+  $("#tab-identity").hidden = $("#identity").hidden;
+  $("#tab-emails").hidden = $("#emails").hidden;
+  const current = tabs.find((t) => t.getAttribute("aria-selected") === "true");
+  if (current?.hidden) showTab("overview");
+  else pill.update({ animate: false });
+}
+new MutationObserver(syncTabs).observe($("#emails"), { attributes: true, attributeFilter: ["hidden"] });
+
+for (const tab of tabs) {
+  tab.addEventListener("click", () => showTab(tabName(tab)));
+  tab.addEventListener("keydown", (event) => {
+    const shown = tabs.filter((t) => !t.hidden);
+    const i = shown.indexOf(tab);
+    const next = { ArrowRight: shown[(i + 1) % shown.length], ArrowLeft: shown[(i - 1 + shown.length) % shown.length],
+                   Home: shown[0], End: shown.at(-1) }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    showTab(tabName(next), { focus: true });
+  });
+}
+showTab(window.location.hash.slice(1) || "overview");
+
+// ---------------------------------------------------------------- the PDF
+
+// The report prints times in the reviewer's time zone, like this page. The button shows the
+// download coming in, saves it, and can save it again without fetching it twice.
+const pdfButton = $("#download-pdf");
+const pdfUrl = `${pdfButton.dataset.href}?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
+const pdf = progressButton(pdfButton);
+let pdfBlobUrl = null;
+
+function savePdf(url) {
+  const name = `session-report-${(data?.session.candidate_id || id).replace(/[^\w.-]+/g, "_")}.pdf`;
+  const a = h("a", { href: url, download: name, hidden: true });
+  document.body.append(a);
+  a.click();
+  a.remove();
+}
+
+pdfButton.addEventListener("click", async () => {
+  if (pdfButton.dataset.state === "progress") return;
+  if (pdfButton.dataset.state === "done" && pdfBlobUrl) {
+    savePdf(pdfBlobUrl);
+    return;
+  }
+  await pdf.start();
+  try {
+    const blob = await fetchWithProgress(pdfUrl, (f) => pdf.report(f));
+    if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
+    pdfBlobUrl = URL.createObjectURL(blob);
+    savePdf(pdfBlobUrl);
+    await pdf.finish("Save PDF again");
+  } catch (err) {
+    await pdf.fail(err.message);
+  }
+});
 
 connectLive({
   onUpdate: (session) => { if (session.id === id) refreshSoon(); },

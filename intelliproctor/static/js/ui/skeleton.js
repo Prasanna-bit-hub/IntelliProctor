@@ -6,7 +6,7 @@
 //     ...content...
 //     <div class="handoff__skeleton" aria-hidden="true">...skeleton shapes...</div>
 //   </div>
-import { reducedMotion } from "./motion.js";
+import { reducedMotion, settled } from "./motion.js";
 
 const SWEEP_MS = 560;
 
@@ -37,7 +37,7 @@ export function handoff(layer) {
     { opacity: 1, offset: 0.8 },
     { transform: "translateX(250%)", opacity: 0 },
   ], { duration: SWEEP_MS, easing: "cubic-bezier(0.45, 0, 0.25, 1)", fill: "forwards" });
-  return sweep.finished.catch(() => {}).then(() => {
+  return settled(sweep, SWEEP_MS).then(() => {
     layer.hidden = true;
     sweep.cancel();
     band.remove();

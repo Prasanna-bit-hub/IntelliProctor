@@ -1,10 +1,25 @@
-/* Session detail. Sections are separated by hairlines, not boxed, so the timeline reads across
- * the full width. Severity colours mark events only; the score and verdict stay neutral. */
+/* Session detail. The head names the candidate in the display face; under it a machined panel
+ * holds the three numbers a reviewer decides on, integrity first as a shield. Tabs split the
+ * rest. Inside the tabs, sections are separated by hairlines, not boxed, so the timeline reads
+ * across the full width. The signal colour appears only for integrity below the exam's line,
+ * high-severity events, Not eligible and Flagged. */
 
 .back {
   display: inline-block;
   margin-bottom: var(--space-3);
   font-size: var(--step--1);
+}
+
+.detail-head {
+  align-items: end;
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--line);
+}
+
+.detail-head h1 {
+  margin-top: var(--space-1);
+  font-size: var(--display-l);
+  overflow-wrap: anywhere;
 }
 
 .facts {
@@ -49,16 +64,132 @@
 
 /* ------------------------------------------------------------------ score */
 
-/* Outcome first (the decision), then its two inputs: marks and integrity. Rules, not cards. */
-.band--decision {
+/* The hero: integrity (shield and number), marks, outcome. One machined panel, three cells
+ * divided by hairlines. */
+.hero {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-6);
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
+  margin-top: var(--space-5);
+  border: 1px solid #000;
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
 }
 
-.band--decision > section + section {
-  padding-left: var(--space-6);
+.hero__cell {
+  min-width: 0;
+  padding: var(--space-5) var(--space-5) var(--space-5);
+}
+
+.hero__cell + .hero__cell {
   border-left: 1px solid var(--line);
+}
+
+.hero__integrity {
+  display: grid;
+  grid-template-columns: clamp(120px, 11vw, 160px) minmax(0, 1fr);
+  gap: var(--space-5);
+  align-items: start;
+}
+
+.hero__shield .shield {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hero__figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.hero__num {
+  font-size: clamp(4.5rem, 8vw, 7.5rem);
+  line-height: 0.82;
+}
+
+.hero__num--marks {
+  font-size: clamp(3.25rem, 5vw, 4.75rem);
+}
+
+/* Below the line, the shield's liquid and the remark carry the signal; the numeral stays
+ * plain so the panel isn't all orange. */
+.hero__num--below {
+  color: var(--text);
+}
+
+.hero__of {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.hero .annotation {
+  margin-top: var(--space-2);
+  font-size: var(--step-1);
+}
+
+.hero .label {
+  display: block;
+}
+
+/* The skeleton for the hero, laid out like it. */
+.hero-skeleton {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
+  border-radius: inherit;
+  background: var(--surface);
+}
+
+.hero-skeleton__cell {
+  display: grid;
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-5);
+}
+
+.hero-skeleton__cell:first-child {
+  grid-template-columns: clamp(120px, 11vw, 160px) minmax(0, 1fr);
+  gap: var(--space-5);
+}
+
+.hero-skeleton__cell + .hero-skeleton__cell {
+  border-left: 1px solid var(--line);
+}
+
+.sk--shield {
+  height: clamp(144px, 13.2vw, 192px);
+  clip-path: polygon(50% 3%, 92% 15%, 86% 55%, 50% 97%, 14% 55%, 8% 15%);
+}
+
+.sk--hero {
+  width: 60%;
+  height: 6rem;
+}
+
+.sk--big {
+  width: 50%;
+  height: 4rem;
+}
+
+/* Tabs: a pill group under the hero, then the panels. */
+.detail-tabs-row {
+  margin: var(--space-6) 0 var(--space-2);
+}
+
+.pill-group .count:empty {
+  display: none;
+}
+
+.tabpanel:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
+}
+
+.tabpanel > .band:first-child,
+.tabpanel > section:first-child {
+  border-top: 0;
 }
 
 .decision__value {
@@ -66,8 +197,20 @@
 }
 
 .decision__value .outcome {
-  font-size: 2rem;
-  letter-spacing: -0.02em;
+  font-family: var(--font-display);
+  font-size: clamp(2.25rem, 3.6vw, 3.25rem);
+  font-weight: 900;
+  line-height: 0.95;
+  letter-spacing: 0.005em;
+  text-transform: uppercase;
+}
+
+/* Not decided yet: plain words, not a stamp. */
+.decision__value .outcome.muted {
+  font-family: var(--font-sans);
+  font-size: var(--step-1);
+  font-weight: 600;
+  text-transform: none;
 }
 
 .decision__reason {
@@ -114,21 +257,6 @@
   font-weight: 700;
 }
 
-.score__figure {
-  margin-top: var(--space-2);
-}
-
-.score__figure .muted {
-  margin-left: 0.25em;
-}
-
-.score__figure .mono {
-  font-size: 3.6rem;
-  font-weight: 600;
-  line-height: 1.1;
-  letter-spacing: -0.05em;
-}
-
 .gauge {
   position: relative;
   margin-top: var(--space-3);
@@ -146,14 +274,6 @@
   color: var(--text-muted);
   font-size: var(--step--2);
   transform: translateX(-50%);
-}
-
-.gauge__tick--70 {
-  left: 70%;
-}
-
-.gauge__tick--90 {
-  left: 90%;
 }
 
 .score__verdict {
@@ -849,13 +969,24 @@ a.idphoto__frame:hover img {
     grid-template-columns: 1fr;
   }
 
-  .band--decision {
+  /* Integrity across the top, marks and outcome side by side under it. */
+  .hero,
+  .hero-skeleton {
     grid-template-columns: 1fr 1fr;
   }
 
-  .band--decision > .score {
+  .hero__integrity,
+  .hero-skeleton__cell:first-child {
     grid-column: 1 / -1;
-    padding-left: 0;
+  }
+
+  .hero__cell + .hero__cell,
+  .hero-skeleton__cell + .hero-skeleton__cell {
+    border-top: 1px solid var(--line);
+  }
+
+  .hero__marks,
+  .hero-skeleton__cell:nth-child(2) {
     border-left: 0;
   }
 
@@ -871,18 +1002,44 @@ a.idphoto__frame:hover img {
 }
 
 @media (max-width: 760px) {
-  .band--decision,
-  .band--context {
+  .band--context,
+  .hero,
+  .hero-skeleton {
     grid-template-columns: 1fr;
+  }
+
+  .hero__cell + .hero__cell,
+  .hero-skeleton__cell + .hero-skeleton__cell {
+    border-left: 0;
+  }
+
+  .hero__integrity,
+  .hero-skeleton__cell:first-child {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .hero__cell {
+    padding: var(--space-4);
+  }
+
+  .detail-head h1 {
+    font-size: var(--display-m);
+  }
+
+  /* The tabs scroll sideways rather than wrap into a lumpy block. */
+  .detail-tabs-row {
+    overflow-x: auto;
+    margin-inline: calc(-1 * var(--space-2));
+    padding: 2px var(--space-2);
+  }
+
+  .detail-tabs {
+    flex-wrap: nowrap;
   }
 
   .identity__photos {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .band--decision > section + section {
-    padding-left: 0;
-    border-left: 0;
   }
 
   .tl {
