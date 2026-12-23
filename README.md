@@ -6,17 +6,21 @@ The detection models run on the candidate's own device. Video and sound never le
 
 > **What this is not.** Everything the browser reports can be bypassed by someone determined enough. IntelliProctor is a deterrent and an evidence tool, not a lockdown browser. See [Limitations](#limitations).
 
-![Session review page with the score, its explanation, a timeline of events and the snapshots](docs/screenshots/session-detail.png)
+![Session review page: integrity 48 as a shield filled in red below the line, a FLAGGED stamp, 60% marks, Not eligible, then what cost points and a timeline of events](docs/screenshots/session-detail.png)
 
 ## What it looks like
 
 | Candidate check-in | Exam, with a gentle reminder |
 | --- | --- |
-| ![Check-in form beside a notice of what is monitored and kept](docs/screenshots/check-in.png) | ![Exam question with a timer, a “Proctoring active” marker instead of a camera preview, the answer sheet and a reminder to look at the screen](docs/screenshots/exam.png) |
+| ![Check-in form beside a notice of what is monitored and kept](docs/screenshots/check-in.png) | ![Exam question with a timer, a “Proctoring active” marker instead of a camera preview, the answer sheet, and a highlighter-yellow reminder: Please keep your eyes on the screen](docs/screenshots/exam.png) |
 
-![Admin list of sessions with live status, event counts, scores and verdicts](docs/screenshots/sessions.png)
+![Admin list of sessions with an emergency request waiting, then each candidate’s status, attempt, events, integrity, verdict, marks and outcome](docs/screenshots/sessions.png)
 
-The names are invented and the camera pictures are drawings.
+The colours mean something. Ink is data, red pen is a problem, and highlighter means a person should look. Each also has a symbol and a word, so nothing depends on seeing colour.
+
+![The ten controls in use: switches, hold to confirm, buttons that lean toward the pointer, gliding tabs, a loading card, a button that becomes a progress bar, a menu, a search, a slider and the integrity shield](docs/screenshots/components.gif)
+
+Admins can try each control at `/admin/components`. If your device asks for reduced motion, they skip the movement. The names in these pictures are invented.
 
 ## How it works
 

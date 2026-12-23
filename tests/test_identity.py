@@ -351,7 +351,7 @@ def test_check_in_must_match_the_roster_photo(app, client, admin_client):
     bad = summary(admin_client, wrong)
     assert bad["identity"]["issues"] == ["roster"] and bad["identity"]["roster"]["matched"] is False
     [event] = [e for e in bad["events"] if e["type"] == "roster_mismatch"]
-    assert event["label"] == "Check-in face doesn't match roster photo"
+    assert event["label"] == "Check-in face doesn’t match roster photo"
     assert event["severity"] == "high" and bad["session"]["verdict"] == "FLAGGED"
 
 

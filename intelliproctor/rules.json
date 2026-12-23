@@ -80,7 +80,7 @@
       "min_seconds": 3,
       "max_points": 20,
       "snapshot": true,
-      "toast": "We can't see your face. Please move back into view."
+      "toast": "We can’t see your face. Please move back into view."
     },
     "multiple_faces": {
       "label": "More than one face",
@@ -90,7 +90,7 @@
       "min_seconds": 2,
       "max_points": 20,
       "snapshot": true,
-      "toast": "It looks like someone else is in view. Please make sure you're alone."
+      "toast": "It looks like someone else is in view. Please make sure you’re alone."
     },
     "multiple_people": {
       "label": "More than one person",
@@ -100,7 +100,7 @@
       "min_seconds": 2,
       "max_points": 20,
       "snapshot": true,
-      "toast": "It looks like someone else is in view. Please make sure you're alone."
+      "toast": "It looks like someone else is in view. Please make sure you’re alone."
     },
     "phone_detected": {
       "label": "Phone detected",
@@ -160,7 +160,7 @@
       "min_seconds": 2,
       "max_points": 5,
       "snapshot": false,
-      "toast": "We're picking up voices. Please make sure your room is quiet."
+      "toast": "We’re picking up voices. Please make sure your room is quiet."
     },
     "tab_hidden": {
       "label": "Left the exam tab",
@@ -225,7 +225,7 @@
       "flags_session": true
     },
     "roster_mismatch": {
-      "label": "Check-in face doesn't match roster photo",
+      "label": "Check-in face doesn’t match roster photo",
       "severity": "high",
       "persist_ms": 0,
       "cooldown_ms": 0,

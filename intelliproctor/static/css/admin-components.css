@@ -152,6 +152,7 @@
 
 .search-list {
   display: grid;
+  grid-template-rows: repeat(6, minmax(1.5em, auto)); /* room for everyone, so fewer matches don't move the field */
   gap: 2px;
   width: 100%;
   margin: 0;
