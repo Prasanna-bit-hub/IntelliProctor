@@ -41,6 +41,14 @@ TITLES = {
     "id_retake_requested": "ID photos asked for again",
     "id_photo_deleted": "ID photos deleted",
     "id_recheck": "ID to be checked again",
+    "unflagged": "Unflagged",
+    "retake_allowed": "Retake allowed",
+    "retake_withdrawn": "Fresh attempt taken back",
+    "retake_started": "Checked in for another attempt",
+    "access_blocked": "Candidate ID blocked",
+    "access_unblocked": "Candidate ID unblocked",
+    "checkin_refused": "Tried to check in again",
+    "name_differs": "Name differs from previous attempt",
 }
 
 ID_DOCUMENT_WORDS = {"college_id": "a college ID card", "aadhaar": "a masked Aadhaar",
@@ -139,7 +147,7 @@ def describe(entry: SessionLog) -> str:
             return "A reviewer confirmed the ID belongs to the candidate."
         case "id_rejected":
             return ("The session was ended and the outcome set to Not eligible. This candidate "
-                    "ID, and this card, can't check in to the drive again.")
+                    "ID can't check in to the drive again unless a reviewer unblocks it.")
         case "id_retake_requested":
             if data.get("ask") == "number_visible":
                 return ("The candidate was asked to retake the Aadhaar photo with the number "
@@ -150,6 +158,27 @@ def describe(entry: SessionLog) -> str:
                     "again against the new face.")
         case "id_photo_deleted":
             return "The Aadhaar number could be read, so the ID photos were deleted at once."
+        case "unflagged":
+            text = f"The verdict is now {VERDICT_WORDS.get(data.get('verdict'), 'not Flagged')}."
+            return text + (" The attempt had ended early, so they can check in for a fresh one."
+                           if data.get("attempts") else "")
+        case "retake_allowed":
+            return f"They can check in once more, for attempt {data.get('attempt', 2)}."
+        case "retake_withdrawn":
+            return ("The attempt that unflagging gave wasn't used, and this one was flagged "
+                    "again or resumed.")
+        case "retake_started":
+            return f"Attempt {data.get('attempt', 2)} began."
+        case "access_blocked":
+            return ("This ID can't check in to any exam." if data.get("all_exams")
+                    else "This ID can't check in to this exam.")
+        case "access_unblocked":
+            return ("The block for all exams was lifted." if data.get("all_exams")
+                    else "The block on this exam was lifted.")
+        case "checkin_refused":
+            return "They were asked to contact the exam admin, and weren't told why."
+        case "name_differs":
+            return f"Attempt {data.get('attempt', 1)} was under the name {data.get('previous')}."
     return ""
 
 

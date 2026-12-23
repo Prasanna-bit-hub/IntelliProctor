@@ -72,7 +72,8 @@ def test_a_listed_email_wins_and_the_page_only_sees_it_masked(app, client):
     list_candidate(app, exam_id, "S-1", email="asha.rao@college.edu")
     lookup = client.post("/api/checkin/lookup", json={"exam_code": "role-1", "candidate_id": "s-1"})
     assert lookup.get_json() == {"listed": True, "email": "a•••••@college.edu", "track": None,
-                                 "assigned": False}
+                                 "assigned": False, "roster_only": False,
+                                 "on_roster": True}
     assert client.post("/api/checkin/lookup", json={"exam_code": "ROLE-1", "candidate_id": "X"}
                        ).get_json()["listed"] is False
     # The typed address is ignored (even a bad one): the list's is used.
@@ -87,7 +88,7 @@ def test_a_listed_email_wins_and_the_page_only_sees_it_masked(app, client):
 # --------------------------------------------------------------------------- tracks
 
 def test_candidates_choose_a_track_and_keep_it(app, client):
-    _, tracks = make_drive(app)
+    exam_id, tracks = make_drive(app)
     resp = check_in(client)
     assert resp.get_json()["choose_track"] is True and resp.get_json()["track"] is None
     session_id, headers = auth(resp)
@@ -111,7 +112,11 @@ def test_candidates_choose_a_track_and_keep_it(app, client):
     resp = client.put(f"{url}/track", headers=headers, json={"track_id": tracks["Aptitude"]})
     assert resp.status_code == 409 and resp.get_json()["error"] == "track_locked"
 
-    # Checking in again to the same drive keeps the track; it can't be swapped.
+    # A second attempt at the same drive keeps the track; it can't be swapped.
+    with app.app_context():
+        db.session.get(Exam, exam_id).attempts_allowed = 2
+        db.session.commit()
+    assert client.post(f"{url}/finish", headers=headers, json={}).status_code == 200
     resp = check_in(client)
     assert resp.get_json()["track"]["name"] == "Frontend"
     assert resp.get_json()["choose_track"] is False
@@ -127,7 +132,8 @@ def test_in_an_assigned_drive_the_list_decides(app, client):
     list_candidate(app, exam_id, "S-2", track_id=None)
     lookup = client.post("/api/checkin/lookup", json={"exam_code": "ROLE-1", "candidate_id": "S-1"})
     assert lookup.get_json() == {"listed": True, "email": None, "track": "Frontend",
-                                 "assigned": True}
+                                 "assigned": True, "roster_only": True,
+                                 "on_roster": True}
     resp = check_in(client, candidate_id="S-9")
     assert resp.status_code == 403 and resp.get_json()["error"] == "not_listed"
     assert resp.get_json()["field"] == "candidate_id"

@@ -11,6 +11,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 
+from . import access as access_rules
 from .audit import log_entry
 from .exams import grade_session, result_summary
 from .extensions import db, socketio
@@ -61,9 +62,13 @@ def score_session(session: ExamSession) -> ScoreResult:
 
 # --------------------------------------------------------------------------- serialisers
 
-def session_summary(session: ExamSession, result: ScoreResult | None = None) -> dict:
-    from .results import email_summary  # results builds on this module
+def session_summary(session: ExamSession, result: ScoreResult | None = None,
+                    access: dict | None = None) -> dict:
+    """``access`` is the session's entry from access.summaries(), when a whole list is read."""
+    from .ladder import auto_end_threshold  # these two build on this module
+    from .results import email_summary
 
+    access = access or access_rules.summary(session)
     result = result or score_session(session)
     return {
         "id": session.id,
@@ -88,11 +93,13 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None) -> 
         "end_reason": session.end_reason,
         "warning_level": session.warning_level or 0,
         "resume_count": session.resume_count or 0,
+        "auto_end_below": auto_end_threshold(session),
         "resume_pending": any(r.status == "pending" for r in session.resume_requests),
         "result": result_summary(session),
         "identity": dict(zip(("state", "issues"), identity_state(session), strict=True)),
         **session_outcome(session).to_dict(),
-        "email": email_summary(session),
+        "email": email_summary(session, past=access["state"] == "past"),
+        "access": access,
         "event_count": len(session.events),
         "severity_counts": {
             level: sum(1 for e in session.events if e.severity == level)
@@ -151,6 +158,16 @@ def notify_admins(session: ExamSession, event: Event | None = None,
     try:
         socketio.emit("session:update", payload, namespace="/admin")
     except Exception:  # never let a socket hiccup fail the candidate's request
+        log.exception("socket emit failed")
+
+
+def announce_duplicate(session: ExamSession) -> None:
+    """Alert every reviewer's page: someone tried to check in as a candidate in the exam."""
+    try:
+        socketio.emit("access", {"kind": "duplicate", "session_id": session.id,
+                                 "candidate_name": session.candidate_name,
+                                 "candidate_id": session.candidate_id}, namespace="/admin")
+    except Exception:
         log.exception("socket emit failed")
 
 
@@ -221,6 +238,7 @@ def sweep_stale_sessions() -> list[ExamSession]:
 def delete_session(session: ExamSession) -> int:
     keys = [e.snapshot_url for e in session.events if e.snapshot_url] + identity_keys(session)
     removed = current_app.extensions["snapshot_storage"].delete_many(keys) if keys else 0
+    access_rules.forget_session(session)
     db.session.delete(session)
     db.session.commit()
     return removed

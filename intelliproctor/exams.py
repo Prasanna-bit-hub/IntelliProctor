@@ -66,8 +66,10 @@ SETTING_LIMITS = {
     "max_resumes": (0, 5),
     # How long a candidate waits for a reviewer to approve their ID before carrying on.
     "id_approval_timeout_min": (1, 60),
+    # How often each candidate ID may take the exam (access.py). A reviewer can grant more.
+    "attempts_allowed": (1, 5),
 }
-FLAGS = ("shuffle_questions", "shuffle_options", "active", "id_check")
+FLAGS = ("shuffle_questions", "shuffle_options", "active", "id_check", "roster_only")
 CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES,
            "id_policy": ID_POLICIES}
 # A new drive starts closed, with these settings, until the admin changes them.
@@ -76,7 +78,7 @@ EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integr
                  "shuffle_options": False, "show_result_to_candidate": False, "active": False,
                  "selection_mode": "candidate_picks", "release_policy": "manual",
                  "id_check": True, "id_policy": "hold_for_approval",
-                 "id_approval_timeout_min": 10}
+                 "id_approval_timeout_min": 10, "attempts_allowed": 1, "roster_only": False}
 POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes",
                "id_check", "id_policy", "id_approval_timeout_min")
 MAX_TAGS, MAX_TAG_LEN = 10, 40

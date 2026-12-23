@@ -112,20 +112,13 @@ def settled(session: ExamSession) -> bool:
     return v is not None and v.state in SETTLED
 
 
-def blocked(exam_id: int, key: str) -> bool:
-    """Whether a reviewer rejected this candidate ID's ID on this drive."""
-    return db.session.scalar(
-        select(IdVerification.id).join(ExamSession)
-        .where(ExamSession.exam_id == exam_id, ExamSession.candidate_key == key,
-               IdVerification.state == "rejected").limit(1)
-    ) is not None
-
-
 def _blocked_card(session: ExamSession, card: list[float]) -> bool:
     """Whether this card's face is the face of a card rejected earlier on the same drive."""
     rejected = db.session.scalars(
         select(IdVerification.card_embedding).join(ExamSession)
         .where(ExamSession.exam_id == session.exam_id, ExamSession.id != session.id,
+               # Their own rejected card: they're only here because a reviewer unblocked them.
+               ExamSession.candidate_key != session.candidate_key,
                IdVerification.state == "rejected", IdVerification.card_embedding.is_not(None))
     ).all()
     limit = threshold()

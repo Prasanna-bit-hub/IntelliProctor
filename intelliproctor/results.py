@@ -21,6 +21,7 @@ from flask import current_app
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from . import access
 from .audit import log_entry
 from .email_content import NotReady, correction_data, result_data
 from .extensions import db
@@ -41,6 +42,7 @@ STATE_TEXT = {
     "no_email": "No email address: this candidate checked in before results went by email.",
     "not_marked": "Not marked, so there’s no result to send.",
     "needs_review": "Needs review: decide the outcome first.",
+    "newer_attempt": "A newer attempt counts instead, so this result isn’t sent.",
 }
 
 
@@ -50,14 +52,17 @@ class ReleaseError(Exception):
         self.state = state
 
 
-def release_state(session: ExamSession) -> str:
-    """Whether this session's result can be released now: one of STATE_TEXT's keys."""
+def release_state(session: ExamSession, past: bool | None = None) -> str:
+    """Whether this session's result can be released now: one of STATE_TEXT's keys. ``past``:
+    whether the candidate has a newer attempt, when the caller knows already."""
     if session.status == "live":
         return "live"
     if session.results_released_at is not None:
         return "released"
     if not session.email:
         return "no_email"
+    if access.newer_attempt(session) if past is None else past:
+        return "newer_attempt"
     outcome = session_outcome(session).value
     if outcome == NEEDS_REVIEW:
         return "needs_review"
@@ -169,11 +174,11 @@ def email_dict(entry: EmailLog) -> dict:
     }
 
 
-def email_summary(session: ExamSession) -> dict:
+def email_summary(session: ExamSession, past: bool | None = None) -> dict:
     """For the sessions list and the session page: where this session's result email is."""
     emails = result_emails(session)
     last = emails[-1] if emails else None
-    state = release_state(session)
+    state = release_state(session, past)
     return {
         "address": session.email,
         "release": state,
@@ -223,7 +228,8 @@ def register(app) -> None:
 
 def track_stats(exam: Exam) -> list[dict]:
     """For each of the drive's tracks: candidates, how many were marked, their average
-    percentage and how many are shortlisted (outcome Eligible), of those marked."""
+    percentage and how many are shortlisted (outcome Eligible), of those marked. A candidate
+    counts once, by their latest attempt."""
     from decimal import ROUND_HALF_UP, Decimal
 
     from .grading import format_marks
@@ -232,9 +238,10 @@ def track_stats(exam: Exam) -> list[dict]:
         select(ExamSession).where(ExamSession.exam_id == exam.id)
         .options(selectinload(ExamSession.events))
     ).all()
+    latest = {sid for sid, a in access.summaries(sessions).items() if a["latest"]}
     rows = []
     for track in exam.tracks:
-        mine = [s for s in sessions if s.track_id == track.id]
+        mine = [s for s in sessions if s.track_id == track.id and s.id in latest]
         for s in mine:
             score_session(s)
         marked = [s for s in mine if s.percent is not None and s.status != "live"]

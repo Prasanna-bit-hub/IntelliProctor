@@ -557,6 +557,17 @@
     <p><button class="question__clear" type="button" id="stopped-new">Not you? Check in as someone else</button></p>
   </section>
 
+  <!-- Turned away at check-in. It never says why: the reviewers see that. -->
+  <section class="step step--done step--refused" id="step-refused" data-step="refused" aria-labelledby="refused-title" hidden>
+    <h1 id="refused-title" class="display" tabindex="-1">You can’t take this exam right now.</h1>
+    <p class="lede" id="refused-text"></p>
+    <div class="reference" id="refused-reference" hidden>
+      <p class="label" id="refused-label">Quote this to the exam admin</p>
+      <p class="reference__code display" id="refused-code" aria-describedby="refused-label"></p>
+    </div>
+    <button class="button button--quiet" type="button" id="refused-back">Back to check-in</button>
+  </section>
+
   <!-- Finished. Candidates never see marks here: results go by email, after review. -->
   <section class="step step--done" id="step-done" data-step="done" aria-labelledby="done-title" hidden>
     <h1 id="done-title" class="display" tabindex="-1">Submitted.</h1>

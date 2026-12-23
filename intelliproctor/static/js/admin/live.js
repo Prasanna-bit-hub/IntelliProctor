@@ -92,5 +92,10 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
     }
     onIdCheck(payload);
   });
+  socket.on("access", (payload) => {
+    if (payload?.kind !== "duplicate") return;
+    adminToast(`Someone tried to check in as ${payload.candidate_name} (${payload.candidate_id}), who is in the exam now.`,
+               { href: `/admin/sessions/${encodeURIComponent(payload.session_id)}#evidence`, linkText: "Open session" });
+  });
   return socket;
 }

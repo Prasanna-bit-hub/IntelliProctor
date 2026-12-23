@@ -143,6 +143,18 @@
       </fieldset>
 
       <fieldset>
+        <legend>Who can check in</legend>
+        <div class="field">
+          <label for="s-attempts_allowed">Attempts for each candidate ID</label>
+          <div class="tilt"><input class="tilt__input" id="s-attempts_allowed" name="attempts_allowed" type="range" min="1" max="5" aria-describedby="s-attempts_allowed-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-attempts_allowed"></output></div>
+          <p class="hint" id="s-attempts_allowed-hint">After a flagged or stopped attempt, they wait for you to unflag it or allow a retake, whatever this says.</p>
+          <p class="field-error" id="s-attempts_allowed-error"></p>
+        </div>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="roster_only" id="s-roster_only" aria-describedby="s-roster_only-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Roster only</span></label>
+        <p class="hint" id="s-roster_only-hint">Only IDs on the candidate list, or with a roster photo, can check in. Without it, someone who’s blocked or out of attempts can get in by typing a different ID.</p>
+      </fieldset>
+
+      <fieldset>
         <legend>Who sits which track</legend>
         <label class="radio"><input type="radio" name="selection_mode" value="candidate_picks"><span>Candidates choose their track at check-in. It’s fixed once they start.</span></label>
         <label class="radio"><input type="radio" name="selection_mode" value="assigned"><span>Each candidate sits the track the candidate list gives them. Only listed candidates can check in.</span></label>

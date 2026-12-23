@@ -353,7 +353,7 @@
 
 .sessions-skeleton__row {
   display: grid;
-  grid-template-columns: 2fr 1.4fr 1fr 1fr 1fr 0.8fr 0.9fr 1fr 0.8fr 1.1fr;
+  grid-template-columns: 2fr 1.4fr 1fr 1fr 0.8fr 1fr 0.8fr 0.9fr 1fr 0.8fr 1.1fr;
   align-items: center;
   gap: var(--space-4);
   height: 68px;
@@ -932,6 +932,24 @@
 
 /* ------------------------------------------------------------------ narrow screens */
 
+@media (max-width: 1300px) {
+  .sessions--main .col-events {
+    display: none;
+  }
+}
+
+@media (max-width: 1160px) {
+  .sessions--main .col-opt {
+    display: none;
+  }
+}
+
+@media (max-width: 960px) {
+  #table-shell {
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 1080px) {
   .col-opt {
     display: none;
@@ -1058,6 +1076,121 @@
   display: flex;
   gap: var(--space-3);
   align-items: center;
+}
+
+/* ------------------------------------------------------------------ check-in access */
+
+/* The sessions list has twelve columns. Its cells sit closer than other tables', the events go
+ * first when it's tight, then the other optional columns; below that it scrolls sideways, so
+ * the ⋯ menu can always be reached. */
+.sessions--main :is(th, td) {
+  padding-inline: var(--space-2);
+}
+
+.sessions--main :is(th, td):first-child {
+  padding-left: var(--space-3);
+}
+
+.sessions--main .cell-candidate {
+  min-width: 9rem;
+}
+
+.cell-exam {
+  min-width: 7rem;
+}
+
+.cell-attempt .mono {
+  white-space: nowrap;
+}
+
+.cell-identity .sev {
+  white-space: normal;
+}
+
+/* Short facts that read badly broken over two lines; names and words around them wrap. */
+.cell-tight .sub,
+.cell-tight .mono {
+  white-space: nowrap;
+}
+
+.access-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.access-choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.access-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.access-choices input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* What the decision does beyond its name, said before it's confirmed. */
+.dialog .access-effect {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 3px solid var(--bone);
+  background: var(--sev-medium-soft);
+  color: var(--text);
+}
+
+.access-all,
+.access-note {
+  margin-top: var(--space-4);
+}
+
+.blocked-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 16rem) minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-5);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--line);
+}
+
+.blocked__id,
+.blocked__scope {
+  font-weight: 600;
+}
+
+.blocked__reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .blocked {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .blocked__reason {
+    grid-column: 1 / -1;
+  }
 }
 
 /* Emergency requests: a machined panel with a bone edge, above everything else on the page. */

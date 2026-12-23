@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
+from . import access
 from .extensions import db
 from .grading import format_marks
 from .identity import identity_state
@@ -78,8 +79,9 @@ def results_csv(exam: Exam, tz: ZoneInfo | None, track_id: int | None = None) ->
     sections = _section_columns(sessions)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["Name", "Candidate ID", "Email", "Track", "Marks", "Out of", "Percent",
-                     "Result", *[f"{name} (marks)" for name in map(safe_cell, sections)],
+    attempts = access.summaries(sessions)
+    writer.writerow(["Name", "Candidate ID", "Attempt", "Email", "Track", "Marks", "Out of",
+                     "Percent", "Result", *[f"{name} (marks)" for name in map(safe_cell, sections)],
                      "Integrity", "Verdict", "Identity", "Outcome", "Outcome set by",
                      "Result email", "Status", "Resumes",
                      f"Started ({zone})", f"Ended ({zone})"])
@@ -95,6 +97,8 @@ def results_csv(exam: Exam, tz: ZoneInfo | None, track_id: int | None = None) ->
         writer.writerow([
             safe_cell(s.candidate_name),
             safe_cell(s.candidate_id),
+            # Words, because a spreadsheet reads "1/2" as a date.
+            f"{attempts[s.id]['attempt']} of {attempts[s.id]['attempts']}",
             safe_cell(s.email or ""),
             safe_cell(s.track_name or ""),
             format_marks(s.marks_awarded) if graded else "",

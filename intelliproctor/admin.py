@@ -28,7 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
-from . import mail, results
+from . import access, mail, results
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -37,6 +37,7 @@ from .ladder import auto_end_threshold
 from .models import (
     VERDICTS,
     Admin,
+    CandidateAccess,
     Event,
     Exam,
     ExamSession,
@@ -45,15 +46,15 @@ from .models import (
     iso,
     utcnow,
 )
-from .outcome import OUTCOMES
+from .outcome import OUTCOMES, session_outcome
 from .report import build_report
 from .resume import (
     NOTE_MAX,
-    RESUMABLE_STATUSES,
     ResumeError,
     announce,
     decline_request,
     request_dict,
+    resume_problem,
     resume_session,
     resumes_left,
 )
@@ -66,6 +67,7 @@ from .services import (
     score_session,
     session_counts,
     session_summary,
+    status_label,
     sweep_stale_sessions,
 )
 from .storage import StorageError
@@ -234,8 +236,9 @@ def api_sessions():
         query = query.where(ExamSession.status == status)
     query = query.order_by(ExamSession.created_at.desc()).limit(500)
     sessions = db.session.scalars(query).all()
+    attempts = access.summaries(sessions)
     return jsonify({
-        "sessions": [session_summary(s) for s in sessions],
+        "sessions": [session_summary(s, access=attempts[s.id]) for s in sessions],
         "counts": session_counts(),
     })
 
@@ -260,13 +263,39 @@ def api_session(session_id: str):
         "auto_end_below": auto_end_threshold(session),
         "resume_requests": [request_dict(r) for r in session.resume_requests],
         "resumes_left": resumes_left(session),
-        "can_resume": (session.status in RESUMABLE_STATUSES
-                       and session.end_reason != "id_rejected"),
+        "can_resume": resume_problem(session) is None,
+        "access": _access_detail(session),
         "identity": identity_detail(session),
         "calibration": session.calibration,
         "client_info": session.client_info,
         "answers": session.answers,
     })
+
+
+def _access_detail(session: ExamSession) -> dict:
+    """The candidate ID's attempts in this drive, what blocks it, the decisions made about it
+    and the ones a reviewer can make now."""
+    facts = access.session_facts(session)
+    sessions = access.chain(session)
+    return {
+        **facts.summary(session),
+        "block": facts.block,
+        "extra": facts.extra,
+        "chain": [_attempt_dict(s, session) for s in sessions],
+        "history": access.history(sessions),
+        "actions": access.actions(session, facts),
+    }
+
+
+def _attempt_dict(session: ExamSession, shown: ExamSession) -> dict:
+    result = score_session(session)
+    outcome = session_outcome(session)
+    return {"id": session.id, "attempt": session.attempt_no or 1,
+            "candidate_name": session.candidate_name, "current": session.id == shown.id,
+            "counts": access.is_attempt(session), "status": session.status,
+            "status_label": status_label(session), "created_at": iso(session.created_at),
+            "started_at": iso(session.started_at), "score": result.score,
+            "verdict": result.verdict, "outcome": outcome.value, "outcome_label": outcome.label}
 
 
 def _override_note(data: dict, setting: bool) -> str | None:
@@ -293,18 +322,91 @@ def api_override_verdict(session_id: str):
     verdict = data.get("verdict")
     if verdict is not None and verdict not in VERDICTS:
         return jsonify({"error": "invalid_verdict"}), 400
-    session.verdict_override = verdict
-    session.override_note = _override_note(data, bool(verdict))
-    session.overridden_at = utcnow() if verdict else None
-    session.overridden_by = current_user.email if verdict else None
-    log_entry(session, "verdict_changed", actor=current_user.email,
-              note=session.override_note, verdict=verdict)
-    result = score_session(session)
-    results.after_outcome_change(session, current_user.email)
-    db.session.commit()
+    return _set_verdict(session, verdict, _override_note(data, bool(verdict)))
+
+
+def _set_verdict(session: ExamSession, verdict: str | None, note: str | None):
+    """The one way a reviewer's verdict is set, from Change verdict or from Unflag: the
+    outcome, the result email and the candidate's attempts all follow it."""
+    actor = current_user.email
+    with access.candidate_lock(session.exam_code, access.key_of(session)):
+        was = score_session(session).verdict
+        session.verdict_override = verdict
+        session.override_note = note
+        session.overridden_at = utcnow() if verdict else None
+        session.overridden_by = actor if verdict else None
+        log_entry(session, "verdict_changed", actor=actor, note=note, verdict=verdict)
+        result = score_session(session)
+        db.session.flush()
+        granted = access.after_verdict_change(session, was, actor, note)
+        results.after_outcome_change(session, actor)
+        db.session.commit()
     mail.wake()
     notify_admins(session, result=result)
-    return jsonify({"session": session_summary(session, result), "score": result.to_dict()})
+    return jsonify({"session": session_summary(session, result), "score": result.to_dict(),
+                    "granted": granted})
+
+
+# --------------------------------------------------------------------------- access decisions
+
+@bp.post("/api/sessions/<session_id>/access/<action>")
+@login_required
+def api_access(session_id: str, action: str):
+    """unflag {verdict: CLEAN|REVIEW, note} | retake {note} | block {note, all_exams?} |
+    unblock {note}. Every one needs a note; access.py decides what each may do."""
+    if action not in ("unflag", "retake", "block", "unblock"):
+        abort(404)
+    session = _get_session(session_id)
+    data = request.get_json(silent=True)
+    data = data if isinstance(data, dict) else {}
+    actor = current_user.email
+    try:
+        if action == "unflag":
+            verdict = data.get("verdict", "CLEAN")
+            if verdict not in ("CLEAN", "REVIEW"):
+                raise access.AccessError("invalid_verdict", "Choose Clean or Review.", 400)
+            if score_session(session).verdict != "FLAGGED":
+                raise access.AccessError("not_flagged", "This session isn’t flagged any more.")
+            return _set_verdict(session, verdict, access.clean_note(data.get("note")))
+        with access.candidate_lock(session.exam_code, access.key_of(session)):
+            if action == "retake":
+                access.allow_retake(session, actor, data.get("note"))
+            elif action == "block":
+                access.block(session, actor, data.get("note"), data.get("all_exams") is True)
+            else:
+                access.unblock(session, actor, data.get("note"))
+            db.session.commit()
+    except access.AccessError as exc:
+        db.session.rollback()
+        return _json_error(exc.status, exc.code, exc.message)
+    notify_admins(session)
+    return jsonify({"session": session_summary(session)})
+
+
+@bp.get("/api/access/blocked")
+@login_required
+def api_blocked():
+    """Every candidate ID a reviewer has blocked, those without a session here included."""
+    return jsonify({"blocked": access.blocked_rows()})
+
+
+@bp.post("/api/access/blocked/<int:row_id>/unblock")
+@login_required
+def api_unblock_row(row_id: int):
+    row = db.session.get(CandidateAccess, row_id)
+    if row is None:
+        abort(404)
+    data = request.get_json(silent=True)
+    try:
+        session = access.unblock_row(row, current_user.email,
+                                     data.get("note") if isinstance(data, dict) else None)
+    except access.AccessError as exc:
+        db.session.rollback()
+        return _json_error(exc.status, exc.code, exc.message)
+    db.session.commit()
+    if session is not None:
+        notify_admins(session)
+    return jsonify({"blocked": access.blocked_rows()})
 
 
 @bp.post("/api/sessions/<session_id>/outcome")

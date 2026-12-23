@@ -269,7 +269,7 @@ def test_rejecting_ends_the_session_and_blocks_the_id_and_the_card(app, client, 
     blocked = client.post("/api/sessions", json={
         "candidate_name": "Ada Lovelace", "candidate_id": " s-1001 ", "exam_code": DEMO_CODE,
         "consent": True, "email": "ada@example.com", "email_confirm": "ada@example.com"})
-    assert blocked.status_code == 403 and blocked.get_json()["error"] == "id_blocked"
+    assert blocked.status_code == 403 and blocked.get_json()["error"] == "attempt_blocked"
     # Nor can the same card under another candidate ID.
     other, other_headers = checked_in(client, candidate_id="S-2002")
     photos(client, other, other_headers)

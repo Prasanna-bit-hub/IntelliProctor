@@ -1,0 +1,27 @@
+{# Unflag, Allow retake, Block and Unblock share one dialog (static/js/admin/access.js). Each
+   needs a note. Blocking is held to confirm; the others are a plain button. #}
+<dialog class="dialog" id="access-dialog" aria-labelledby="access-title" aria-describedby="access-text">
+  <form id="access-form" novalidate>
+    <h2 id="access-title"></h2>
+    <p id="access-text"></p>
+    <fieldset class="access-choices" id="access-verdicts" hidden>
+      <legend>New verdict</legend>
+      <label><input type="radio" name="access-verdict" value="CLEAN" checked> <span class="verdict verdict--CLEAN">Clean</span></label>
+      <label><input type="radio" name="access-verdict" value="REVIEW"> <span class="verdict verdict--REVIEW">Review</span></label>
+    </fieldset>
+    <p class="access-effect" id="access-effect" hidden></p>
+    <label class="checkbox access-all" id="access-all-row" hidden><input type="checkbox" id="access-all"><span>For all exams, not only this one</span></label>
+    <div class="field access-note">
+      <label for="access-note">Why?</label>
+      <textarea class="input" id="access-note" rows="3" maxlength="500" required aria-describedby="access-hint access-error"></textarea>
+      <p class="hint" id="access-hint">Kept in the access history with your email and the time. The candidate never sees it.</p>
+      <p class="field-error" id="access-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="access-cancel">Cancel</button>
+      <button class="button" type="submit" id="access-save"></button>
+      <button class="button hold" type="button" id="access-hold" data-hold-ms="1000" aria-describedby="access-hold-hint" hidden><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to block</span></button>
+      <span class="visually-hidden" id="access-hold-hint">Press and hold for 1 second.</span>
+    </div>
+  </form>
+</dialog>

@@ -56,6 +56,7 @@ def create_app(test_config: dict | None = None) -> Flask:
     app.extensions["snapshot_storage"] = build_storage(app.config)
 
     from . import admin, api, email_admin, exam_admin, id_admin, pages, results
+    from .access import number_old_sessions
     from .cli import register_cli, seed_admin
     from .exams import attach_legacy_sessions, seed_exams
     from .tracks import ensure_structure
@@ -80,6 +81,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         seed_admin(app.config["ADMIN_EMAIL"], app.config["ADMIN_PASSWORD"])
         seed_exams(app.config["EXAMS"])
         attach_legacy_sessions()
+        number_old_sessions()
         ensure_structure()
 
     return app

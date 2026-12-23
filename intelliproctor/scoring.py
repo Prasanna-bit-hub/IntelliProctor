@@ -38,7 +38,9 @@ class TypeBreakdown:
 
     @property
     def explanation(self) -> str:
-        lead = f"−{format_points(self.penalty)}: {self.label}, "
+        # Some events cost nothing (a stranger trying the candidate's ID), so no minus sign.
+        minus = "−" if self.penalty else ""
+        lead = f"{minus}{format_points(self.penalty)}: {self.label}, "
         if not self.total_ms:  # instant events, such as a paste attempt
             return lead + ("once" if self.count == 1 else f"{self.count} times")
         times = "" if self.count == 1 else f" ({self.count} times)"

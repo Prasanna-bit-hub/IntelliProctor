@@ -18,6 +18,7 @@
         <span id="fact-status">Loading…</span>
         <span id="fact-when"></span>
         <span id="fact-length" class="mono"></span>
+        <span id="fact-attempt"></span>
       </p>
     </div>
     <div class="toolbar">
@@ -100,6 +101,37 @@
       </div>
     </section>
 
+    <!-- The candidate ID across its attempts: whether they can check in again, what a reviewer
+         can do about it, and what was decided. Hidden while there's nothing to say. -->
+    <section class="access" id="access" aria-labelledby="access-h" hidden>
+      <div class="access__head">
+        <h2 id="access-h">Check-in access</h2>
+        <span class="label">Reference <span id="access-ref"></span></span>
+      </div>
+      <p class="access__state" id="access-state"></p>
+      <p class="muted" id="access-refused" hidden></p>
+      <blockquote class="override" id="access-reason" hidden></blockquote>
+      <div class="access__choice" id="access-choice" hidden>
+        <div class="access__option">
+          <h3>Resume this attempt</h3>
+          <p>They redo the camera check, then carry on with the answers they saved. The time they were stopped is given back.</p>
+          <button class="button button--pill button--small" type="button" id="access-resume">Resume attempt</button>
+        </div>
+        <span class="access__or label" aria-hidden="true">or</span>
+        <div class="access__option">
+          <h3>Allow a fresh attempt</h3>
+          <p>They check in again from the start, with a new paper. This attempt stays as it is.</p>
+          <button class="button button--pill button--small" type="button" id="access-fresh">Allow fresh attempt</button>
+        </div>
+      </div>
+      <div class="toolbar access__actions" id="access-actions"></div>
+      <ol class="attempts" id="access-chain" hidden></ol>
+      <details class="access__history" id="access-history" hidden>
+        <summary>Access history <span class="count" id="access-history-count"></span></summary>
+        <ol class="audit" id="access-history-list"></ol>
+      </details>
+    </section>
+
     <div class="detail-tabs-row">
       <div class="pill-group detail-tabs" role="tablist" aria-label="Session details" id="detail-tabs">
         <span class="pill-group__pill" aria-hidden="true"></span>
@@ -173,7 +205,7 @@
       <p class="muted" id="why-summary">Loading the events…</p>
       <div class="why__body" id="why-body" hidden>
         <ul class="why__list" id="why-list"></ul>
-        <figure class="breakdown">
+        <figure class="breakdown" id="why-chart">
           <figcaption>Points lost by event type</figcaption>
           <div class="breakdown__canvas" id="breakdown-box"><canvas id="breakdown" role="img" aria-label="Bar chart of points lost by event type. The list next to it has the same figures."></canvas></div>
           <p class="legend" aria-hidden="true"><span class="sev sev--high">High</span> <span class="sev sev--medium">Medium</span> <span class="sev sev--low">Low</span></p>
@@ -265,6 +297,7 @@
   <form id="verdict-form" novalidate>
     <h2 id="verdict-title">Change verdict</h2>
     <p class="muted" id="verdict-calculated"></p>
+    <p class="access-effect" id="verdict-effect" hidden>This attempt ended early, so changing Flagged to another verdict also lets them check in for a fresh attempt.</p>
     <fieldset class="choices">
       <legend>Your verdict</legend>
       <label><input type="radio" name="verdict" value="CLEAN"> <span class="verdict verdict--CLEAN">Clean</span></label>
@@ -320,5 +353,6 @@
 </dialog>
 
 {% include "admin/_decision_dialog.html" %}
+{% include "admin/_access_dialog.html" %}
 
 {% endblock %}

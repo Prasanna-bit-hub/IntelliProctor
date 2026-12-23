@@ -289,7 +289,8 @@ def test_session_creation_is_rate_limited(tmp_path):
     client = app.test_client()
     body = {"candidate_name": "A", "candidate_id": "1", "exam_code": "DEMO-101", "consent": True,
             "email": "a@example.com", "email_confirm": "a@example.com"}
-    codes = [client.post("/api/sessions", json=body).status_code for _ in range(61)]
+    codes = [client.post("/api/sessions", json={**body, "candidate_id": str(i)}).status_code
+             for i in range(61)]
     assert codes[:60] == [201] * 60
     assert codes[60] == 429
     assert client.post("/api/sessions", json=body).get_json()["error"] == "too_many_requests"

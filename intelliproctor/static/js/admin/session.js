@@ -7,6 +7,7 @@ import {
   endedLabel, formatClock, formatClockSeconds, formatDay, formatDuration, formatMarks, formatSeconds,
   OUTCOME_LABEL, PHASE_LABEL, SEVERITY_LABEL, VERDICT_LABEL,
 } from "../lib/format.js";
+import { accessItems, atTime, createAccessDialog, doneText, isAccessEntry } from "./access.js";
 import { createBreakdown } from "./breakdown.js";
 import { initDownload } from "./download.js";
 import { createDecisionDialog } from "./emergency.js";
@@ -33,6 +34,9 @@ const lightbox = createLightbox();
 const breakdown = createBreakdown($("#breakdown"), $("#breakdown-box"));
 const timeline = createTimeline($("#timeline"), { onSelect: selectEvent });
 const decision = createDecisionDialog({ onDone: () => load() });
+const access = createAccessDialog({
+  onDone: (reply, kind) => { setText($("#announce"), doneText(reply, kind)); load(); },
+});
 const emails = createEmails(id, { announce: (text) => setText($("#announce"), text), onChange: () => load() });
 
 // ---------------------------------------------------------------- header and score
@@ -51,8 +55,10 @@ function renderHeader(s) {
   const at = s.started_at || s.created_at;
   setText($("#fact-when"), `${s.started_at ? "Started" : "Checked in"} ${formatDay(at).replace(/^[TY]/, (c) => c.toLowerCase())} at ${formatClock(at)}`);
   setText($("#fact-length"), s.started_at ? formatDuration(lengthMs(s)) : "");
-  // A reviewer can resume any session ended early; a waiting request has its own buttons.
-  $("#resume-session").hidden = !data.can_resume || s.resume_pending;
+  setText($("#fact-attempt"), s.access.attempts > 1 ? `Attempt ${s.access.attempt} of ${s.access.attempts}` : "");
+  // A reviewer can resume any session ended early; a waiting request, and the check-in access
+  // panel when it offers the choice, have their own buttons.
+  $("#resume-session").hidden = !data.can_resume || s.resume_pending || data.access.state === "review";
 }
 
 // ---------------------------------------------------------------- emergency and the log
@@ -71,10 +77,91 @@ function renderPending(d) {
     d.resumes_left === 1 ? "resume" : "resumes"} left for this candidate. The exam ends below ${d.auto_end_below} now.`);
 }
 
+// ---------------------------------------------------------------- check-in access
+
+/** Whether the candidate can check in again, in a sentence. */
+function accessState(s, a) {
+  const name = s.candidate_name;
+  if (a.block) {
+    const where = a.block.all_exams ? "all exams" : "this exam";
+    const by = a.block.by ? ` by ${a.block.by}` : "";
+    return `${s.candidate_id} is blocked for ${where}${by}, ${atTime(a.block.at)}.${
+      s.status === "live" ? " Their exam keeps running until it ends or you end it." : ""}`;
+  }
+  switch (a.state) {
+    case "live": return `${name} is in this attempt now. Nobody else can check in with their ID.`;
+    case "past": return "There’s a newer attempt, and that one decides whether they can check in again.";
+    case "open": return `${name} can check in again${a.counts ? `, for attempt ${a.attempt + 1}` : ""}.`;
+    case "used": return a.attempts === 1 ? `${name} has used their one attempt.` : `${name} has used all ${a.attempts} attempts.`;
+    default: return s.verdict === "FLAGGED" && s.status === "completed"
+      ? `${name} can’t check in again: this attempt is Flagged and waiting for your review.`
+      : `This attempt ended early, so ${name} can’t check in again until you decide.`;
+  }
+}
+
+function attemptItem(c) {
+  const status = [c.status_label, c.counts ? `integrity ${c.score}` : null, c.counts ? VERDICT_LABEL[c.verdict] : null,
+                  c.outcome ? c.outcome_label : null].filter(Boolean).join(", ");
+  const title = c.counts ? `Attempt ${c.attempt}` : "Never began";
+  return h("li", { class: "attempts__item", "aria-current": c.current ? "true" : null },
+    h("span", { class: "attempts__n display", "aria-hidden": "true" }, c.counts ? String(c.attempt) : "–"),
+    h("div", {},
+      c.current ? h("span", { class: "attempts__title" }, `${title}, this page`)
+        : h("a", { class: "attempts__title", href: `/admin/sessions/${encodeURIComponent(c.id)}` }, title),
+      h("span", { class: "sub" }, `${atTime(c.started_at || c.created_at)}. ${status}`),
+      c.candidate_name !== data.session.candidate_name
+        ? h("span", { class: "sub sub--attention" }, `As ${c.candidate_name}`) : null));
+}
+
+function auditItem(e, attempt = null) {
+  return h("li", {},
+    h("span", { class: "mono muted" }, attempt === null ? formatClockSeconds(e.at) : formatClock(e.at)),
+    h("div", {},
+      h("span", { class: "audit__title" }, e.title),
+      h("span", { class: "audit__who" }, attempt === null ? ` ${ACTOR[e.actor] || `by ${e.actor}`}`
+        : ` ${[e.actor === "system" ? null : `by ${e.actor}`, formatDay(e.at).toLowerCase(), `attempt ${attempt}`].filter(Boolean).join(", ")}`),
+      e.text && h("p", { class: "audit__text" }, e.text),
+      e.note && h("blockquote", { class: "audit__note" }, e.note)));
+}
+
+function renderAccess(d) {
+  const s = d.session;
+  const a = d.access;
+  // A first attempt that's going well, or done with nothing decided, needs no panel.
+  $("#access").hidden = !(a.block || a.history.length || a.chain.length > 1 || a.state === "review" || a.state === "used");
+  setText($("#access-ref"), a.reference);
+  setText($("#access-state"), accessState(s, a));
+  $("#access-refused").hidden = !(a.latest && a.refused_at);
+  setText($("#access-refused"), a.refused_at
+    ? `Tried to check in again ${atTime(a.refused_at)}. They were given the reference above.` : "");
+  $("#access-reason").hidden = !a.block?.reason;
+  setText($("#access-reason"), a.block?.reason || "");
+
+  // An attempt that was cut short: carry on with it, or start over.
+  const choose = a.state === "review" && d.can_resume;
+  $("#access-choice").hidden = !choose;
+  const act = (label, kind) => h("button", { class: "button button--quiet button--small", type: "button",
+                                             onclick: () => access.open(kind, s) }, label);
+  $("#access-actions").replaceChildren(...[
+    a.actions.unflag ? act("Unflag…", "unflag") : null,
+    a.actions.retake && !choose ? act("Allow retake…", "retake") : null,
+    a.actions.unblock ? act("Unblock…", "unblock") : null,
+  ].filter(Boolean));
+
+  $("#access-chain").hidden = a.chain.length < 2;
+  $("#access-chain").replaceChildren(...a.chain.map(attemptItem));
+  $("#access-history").hidden = a.history.length === 0;
+  setText($("#access-history-count"), String(a.history.length));
+  $("#access-history-list").replaceChildren(...a.history.map((e) => auditItem(e, e.attempt)));
+}
+
+$("#access-resume").addEventListener("click", () => decision.open("resume", who(data)));
+$("#access-fresh").addEventListener("click", () => access.open("retake", data.session));
+
 const ACTOR = { system: "by the proctoring system", candidate: "by the candidate" };
 
 function renderAudit(d) {
-  const entries = d.log;
+  const entries = d.log.filter((e) => !isAccessEntry(e));
   $("#audit").hidden = entries.length === 0;
   if (!entries.length) return;
   const warnings = entries.filter((e) => e.kind === "warning" || e.kind === "final_warning").length;
@@ -84,13 +171,7 @@ function renderAudit(d) {
     resumes ? `Resumed ${resumes === 1 ? "once" : `${resumes} times`}; the exam now ends below ${d.auto_end_below}.`
       : `The exam ends below ${d.auto_end_below} integrity.`,
   ].join(" "));
-  $("#audit-list").replaceChildren(...entries.map((e) => h("li", {},
-    h("span", { class: "mono muted" }, formatClockSeconds(e.at)),
-    h("div", {},
-      h("span", { class: "audit__title" }, e.title),
-      h("span", { class: "audit__who" }, ` ${ACTOR[e.actor] || `by ${e.actor}`}`),
-      e.text && h("p", { class: "audit__text" }, e.text),
-      e.note && h("blockquote", { class: "audit__note" }, e.note)))));
+  $("#audit-list").replaceChildren(...entries.map((e) => auditItem(e)));
 }
 
 function verdictRule(s) {
@@ -196,7 +277,10 @@ function renderWhy(score) {
       h("span", {}, rest.join(": ")),
       h("span", { class: `sev sev--${r.severity}` }, SEVERITY_LABEL[r.severity]));
   }));
-  breakdown.update(rows);
+  // The chart is of points lost, so events that cost none are only in the list.
+  const costly = rows.filter((r) => r.penalty > 0);
+  $("#why-chart").hidden = costly.length === 0;
+  if (costly.length) breakdown.update(costly);
 }
 
 // ---------------------------------------------------------------- timeline, log, gallery
@@ -211,7 +295,7 @@ function renderTimeline(s) {
   }
   const start = Date.parse(s.started_at || s.created_at);
   // Reviewers' later changes (verdict, outcome) aren't part of the exam's time line.
-  const notes = data.log.filter((e) => !e.kind.endsWith("_changed"))
+  const notes = data.log.filter((e) => !e.kind.endsWith("_changed") && !isAccessEntry(e))
     .map((e) => ({ ...e, at: Math.max(0, Date.parse(e.at) - start) }));
   const last = Math.max(...events.map((e) => e.at + e.duration_ms));
   timeline.render(events, Math.max(lengthMs(s), last, 30000), notes);
@@ -250,7 +334,8 @@ function renderLog(s, fresh) {
   const active = document.activeElement?.closest?.("#log tr")?.dataset.id;
   $("#log").replaceChildren(...events.map((e) => h("tr", { dataset: { id: e.id } },
     h("td", { class: "mono", title: formatClockSeconds(e.started_at) }, formatDuration(e.at)),
-    h("td", { class: "log__event" }, e.label),
+    h("td", { class: "log__event" }, e.label,
+      e.meta.typed_name ? h("span", { class: "sub" }, `As “${e.meta.typed_name}”${e.meta.tries > 1 ? `, ${e.meta.tries} times` : ""}`) : null),
     h("td", {}, h("span", { class: `sev sev--${e.severity}` }, SEVERITY_LABEL[e.severity])),
     h("td", { class: "num mono" }, e.ongoing ? `${formatSeconds(e.duration_ms)}…` : e.duration_ms ? formatSeconds(e.duration_ms) : "–"),
     h("td", {}, snapshotCell(e)))));
@@ -351,6 +436,7 @@ function render() {
   renderWhy(data.score);
   renderTimeline(s);
   renderPending(data);
+  renderAccess(data);
   renderAudit(data);
   renderLog(s, fresh.map((e) => e.id));
   renderGallery();
@@ -405,7 +491,7 @@ const count = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 function menuItems() {
   if (!data) return [];
   const s = data.session;
-  const items = [];
+  const items = [...accessItems(s, access.open, () => decision.open("resume", who(data))), { separator: true }];
   if (s.status === "live") {
     items.push({
       label: "End exam now", danger: true, hold: true, hint: "Hold",
@@ -452,8 +538,15 @@ $("#change-verdict").addEventListener("click", () => {
   setText($("#verdict-error"), "");
   $("#verdict-note").removeAttribute("aria-invalid");
   $("#verdict-reset").hidden = !s.verdict_override;
+  showVerdictEffect();
   verdictDialog.showModal();
 });
+// Changing Flagged on an attempt that ended early is the same decision as Unflag.
+function showVerdictEffect() {
+  const picked = $("input[name=verdict]:checked")?.value;
+  $("#verdict-effect").hidden = !(data.session.access.unflag_grants && picked && picked !== "FLAGGED");
+}
+for (const radio of $$("input[name=verdict]")) radio.addEventListener("change", showVerdictEffect);
 $("#verdict-cancel").addEventListener("click", () => verdictDialog.close());
 
 async function saveVerdict(verdict, note) {

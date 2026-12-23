@@ -258,6 +258,17 @@
       "snapshot": false,
       "toast": "",
       "server_only": true
+    },
+    "duplicate_checkin": {
+      "label": "Duplicate check-in attempt",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
     }
   }
 }

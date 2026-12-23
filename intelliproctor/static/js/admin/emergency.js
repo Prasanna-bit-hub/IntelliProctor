@@ -13,11 +13,20 @@ function minutesAgo(iso) {
   return `at ${formatClock(iso)}`;
 }
 
+let shared = null; // one dialog in the page, however many places open it
+const listeners = new Set();
+
 /**
  * open("resume" | "decline", { id, candidate_name, auto_end_below }) shows the dialog;
  * onDone(session) runs after the server accepted the decision.
  */
 export function createDecisionDialog({ onDone = () => {} } = {}) {
+  listeners.add(onDone);
+  shared ||= buildDecisionDialog((session) => { for (const done of listeners) done(session); });
+  return shared;
+}
+
+function buildDecisionDialog(onDone) {
   const dialog = $("#decision-dialog");
   const note = $("#decision-note");
   let target = null;

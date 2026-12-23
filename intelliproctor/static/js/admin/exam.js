@@ -24,8 +24,8 @@ for (const slider of $$(".tilt")) {
 for (const input of $$(".toggle__input")) initSwitch(input);
 const api = `/admin/api/exams/${root.dataset.examId}`;
 const SETTINGS = ["name", "code", "duration_min", "pass_percent", "eligibility_min_integrity",
-                  "auto_end_below", "max_resumes", "id_approval_timeout_min"];
-const FLAGS = ["shuffle_questions", "shuffle_options", "id_check"];
+                  "auto_end_below", "max_resumes", "id_approval_timeout_min", "attempts_allowed"];
+const FLAGS = ["shuffle_questions", "shuffle_options", "id_check", "roster_only"];
 const CHOICES = ["selection_mode", "release_policy", "id_policy"];
 const idDocumentBoxes = () => $$('#settings-form input[name="id_documents"]');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;

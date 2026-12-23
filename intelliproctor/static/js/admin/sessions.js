@@ -14,7 +14,8 @@ import { markMatch, initSearchExpand } from "../ui/search.js";
 import { renderShield } from "../ui/shield.js";
 import { handoff } from "../ui/skeleton.js";
 import { initPill } from "../ui/tabs.js";
-import { createRequestsPanel } from "./emergency.js";
+import { accessItems, accessNotes, createAccessDialog, createBlockedPanel, doneText, needsReviewer } from "./access.js";
+import { createDecisionDialog, createRequestsPanel } from "./emergency.js";
 import { resultEmailLine } from "./emails-ui.js";
 import { adminFetch } from "./http.js";
 import { adminToast, connectLive } from "./live.js";
@@ -48,9 +49,9 @@ const mark = (text) => markMatch(text, state.query);
 
 function startedCell(s) {
   const at = s.started_at || s.created_at;
-  return h("td", {},
+  return h("td", { class: "cell-tight" },
     h("span", { class: "mono" }, formatClock(at)),
-    h("span", { class: "sub" }, s.started_at ? formatDay(at) : `${formatDay(at)}, not started`,
+    h("span", { class: "sub" }, s.started_at || s.status === "live" ? formatDay(at) : "Never began",
       s.started_at ? h("span", { class: "mono", dataset: { length: s.id } }, `, ${formatDuration(lengthMs(s))}`) : null));
 }
 
@@ -68,14 +69,22 @@ function statusCell(s) {
     extra && h("span", { class: "sub" }, extra));
 }
 
+// "2 / 2": which attempt of how many, and where the candidate ID stands on its latest one.
+function attemptCell(s) {
+  const a = s.access;
+  return h("td", { class: "cell-attempt" },
+    h("span", { class: "mono" }, `${a.attempt} / ${a.attempts}`),
+    accessNotes(a).map((text, i) => h("span", { class: `sub${i === 0 && needsReviewer(s) ? " sub--attention" : ""}` }, text)));
+}
+
 function eventsCell(s) {
-  if (!s.event_count) return h("td", { class: "col-opt" }, h("span", { class: "events__none" }, "None"));
+  if (!s.event_count) return h("td", { class: "col-opt col-events" }, h("span", { class: "events__none" }, "None"));
   const counts = s.severity_counts || {};
   const parts = ["high", "medium", "low"]
     .filter((level) => counts[level])
     .map((level) => h("span", { class: `sev sev--${level}`, title: `${counts[level]} ${SEVERITY_LABEL[level].toLowerCase()}` },
       String(counts[level]), h("span", { class: "visually-hidden" }, ` ${SEVERITY_LABEL[level].toLowerCase()}`)));
-  return h("td", { class: "col-opt" },
+  return h("td", { class: "col-opt col-events" },
     h("span", { class: "events" },
       h("span", { class: "events__total mono" }, String(s.event_count),
         h("span", { class: "visually-hidden" }, s.event_count === 1 ? " event:" : " events:")),
@@ -102,10 +111,10 @@ function marksCell(s) {
   if (!r.graded) {
     const note = s.status === "live" && r.questions ? `${r.answered} of ${r.questions} answered`
       : r.questions ? "Not marked yet" : "No answer key";
-    return h("td", { class: "num" }, h("span", { class: "bignum bignum--none display", "aria-hidden": "true" }, "–"),
+    return h("td", { class: "num cell-tight" }, h("span", { class: "bignum bignum--none display", "aria-hidden": "true" }, "–"),
       h("span", { class: "sub" }, note));
   }
-  return h("td", { class: "num" },
+  return h("td", { class: "num cell-tight" },
     h("span", { class: "bignum display" }, `${formatMarks(r.percent)}`, h("span", { class: "bignum__unit" }, "%")),
     h("span", { class: "sub" }, h("span", { class: `pass pass--${r.passed ? "yes" : "no"}` }, r.passed ? "Pass" : "Fail"),
       ` ${formatMarks(r.awarded)} of ${formatMarks(r.total)}`));
@@ -145,17 +154,17 @@ const ID_ISSUE = {
 function identityCell(s) {
   const id = s.identity || { state: "none", issues: [] };
   if (id.state === "ok") {
-    return h("td", { class: "col-opt" }, h("span", { class: "idmark idmark--ok", title: "Same person throughout" }, "✓",
+    return h("td", { class: "col-opt cell-identity" }, h("span", { class: "idmark idmark--ok", title: "Same person throughout" }, "✓",
       h("span", { class: "visually-hidden" }, "Same person throughout")));
   }
   if (id.state !== "warn") {
-    return h("td", { class: "col-opt" }, h("span", { class: "idmark idmark--none", title: "Not checked" }, "–",
+    return h("td", { class: "col-opt cell-identity" }, h("span", { class: "idmark idmark--none", title: "Not checked" }, "–",
       h("span", { class: "visually-hidden" }, "Not checked")));
   }
   const issues = id.issues.map((i) => ID_ISSUE[i] ?? ["medium", i]);
   const level = issues.some(([sev]) => sev === "high") ? "high" : "medium";
   const words = issues.map(([, word]) => word);
-  return h("td", { class: "col-opt" },
+  return h("td", { class: "col-opt cell-identity" },
     h("span", { class: `sev sev--${level}`, title: words.join(", ") }, words[0],
       words.length > 1 ? h("span", { class: "muted" }, ` +${words.length - 1}`) : null));
 }
@@ -173,6 +182,7 @@ function rowActions(s) {
     { label: "Open", href: `/admin/sessions/${id}` },
     { label: "Download PDF", hint: "PDF", href: `/admin/sessions/${id}/report.pdf`, download: true },
   ];
+  items.push({ separator: true }, ...accessItems(s, access.open, (x) => decision.open("resume", x)));
   if (s.status === "live") {
     items.push({ separator: true }, {
       label: "End exam now", danger: true, hold: true, hint: "Hold",
@@ -210,10 +220,11 @@ function row(s) {
     h("td", { class: "cell-candidate" },
       h("a", { href }, mark(s.candidate_name)),
       h("span", { class: "sub mono" }, mark(s.candidate_id))),
-    h("td", { class: "col-opt" }, mark(s.exam_name),
+    h("td", { class: "col-opt cell-exam" }, mark(s.exam_name),
       h("span", { class: "sub" }, s.track_name ? mark(s.track_name) : h("span", { class: "mono" }, mark(s.exam_code)))),
     startedCell(s),
     statusCell(s),
+    attemptCell(s),
     eventsCell(s),
     integrityCell(s),
     verdictCell(s),
@@ -227,18 +238,20 @@ function row(s) {
 
 function matches(s) {
   if (state.filter === "live" && s.status !== "live") return false;
+  if (state.filter === "blocked" && !needsReviewer(s)) return false;
   if (["CLEAN", "REVIEW", "FLAGGED"].includes(state.filter) && s.verdict !== state.filter) return false;
   if (state.outcome && (s.outcome || "none") !== state.outcome) return false;
   if (state.track && s.track_name !== state.track) return false;
   if (!state.query) return true;
-  const hay = `${s.candidate_name} ${s.candidate_id} ${s.exam_name} ${s.exam_code} ${s.track_name || ""}`.toLowerCase();
+  const hay = `${s.candidate_name} ${s.candidate_id} ${s.exam_name} ${s.exam_code} ${s.track_name || ""} ${s.access.reference}`.toLowerCase();
   return hay.includes(state.query.toLowerCase());
 }
 
 function counts(all) {
-  const c = { all: all.length, live: 0, CLEAN: 0, REVIEW: 0, FLAGGED: 0, eligible: 0, needs_review: 0, not_eligible: 0, none: 0 };
+  const c = { all: all.length, live: 0, CLEAN: 0, REVIEW: 0, FLAGGED: 0, eligible: 0, needs_review: 0, not_eligible: 0, none: 0, blocked: 0 };
   for (const s of all) {
     if (s.status === "live") c.live += 1;
+    if (needsReviewer(s)) c.blocked += 1;
     c[s.verdict] = (c[s.verdict] || 0) + 1;
     c[s.outcome || "none"] += 1;
   }
@@ -371,6 +384,19 @@ if (finePointer()) {
   window.addEventListener("scroll", hidePreview, { passive: true });
 }
 
+// ---------------------------------------------------------------- access decisions
+
+const access = createAccessDialog({
+  onDone: (reply, kind) => {
+    adminToast(doneText(reply, kind));
+    if (reply.blocked) blocked.render(reply.blocked);
+    else if (state.filter === "blocked") blocked.show(true);
+    load(); // the candidate's other attempts change with this one
+  },
+});
+const blocked = createBlockedPanel($("#blocked-panel"), { open: access.open });
+const decision = createDecisionDialog({ onDone: () => load() });
+
 // ---------------------------------------------------------------- data
 
 let firstLoad = true;
@@ -406,6 +432,7 @@ const pill = initPill($("#filters"));
 for (const button of $$("#filters button")) {
   button.addEventListener("click", () => {
     state.filter = button.dataset.filter;
+    blocked.show(state.filter === "blocked");
     for (const b of $$("#filters button")) b.setAttribute("aria-pressed", String(b === button));
     render();
   });

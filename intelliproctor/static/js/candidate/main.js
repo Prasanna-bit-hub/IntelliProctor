@@ -15,9 +15,9 @@ import { chooseTrack } from "./track.js";
 const ALL_STEPS = ["details", "check", "identity", "idcheck", "calibrate", "exam"];
 const LABELS = { details: "Your details", track: "Choose your track", check: "Setup check",
                  identity: "Identity", idcheck: "ID check", calibrate: "Calibrate", exam: "Exam",
-                 stopped: "Exam stopped", done: "Finished" };
+                 stopped: "Exam stopped", refused: "Check-in", done: "Finished" };
 // Steps shown as part of another in the progress list.
-const PART_OF = { track: "details" };
+const PART_OF = { track: "details", refused: "details" };
 // Ended without a submit. A reviewer can resume it, so the page keeps the session and waits.
 const STOPPED = ["auto_ended", "terminated"];
 
@@ -224,26 +224,53 @@ async function resume(restored) {
   }
 }
 
-async function init() {
-  const restored = CandidateApi.restore();
-  const state = restored && (await resume(restored));
+/** Back into a session this browser already had. False when there's nothing to go back to. */
+async function comeBack(api) {
+  const state = await resume(api);
   if (state === "live") {
-    ctx.api = restored;
+    ctx.api = api;
     pickTrackThenCheck().catch(reportFailure);
-    return;
+    return true;
   }
   if (state === "ended") {
     // Stopped by the server: back to the stopped screen, still waiting if a request is out.
-    const view = await stoppedView(restored);
+    const view = await stoppedView(api);
     if (view) {
-      ctx.api = restored;
+      ctx.api = api;
       stopped(view);
-      return;
+      return true;
     }
   }
   CandidateApi.clear();
+  return false;
+}
+
+/** Turned away at check-in: held for review or blocked (with a reference), or already done. */
+function refused(err) {
+  const { reference } = err.body || {};
+  if (reference) {
+    setText($("#refused-title"), "You can’t take this exam right now.");
+    setText($("#refused-text"), "Your previous attempt is being reviewed. Contact the exam admin.");
+  } else {
+    setText($("#refused-title"), "You’ve already completed this exam.");
+    setText($("#refused-text"), "If you think that’s a mistake, contact whoever runs your exam.");
+  }
+  $("#refused-reference").hidden = !reference;
+  setText($("#refused-code"), reference || "");
+  go("refused");
+}
+
+async function init() {
+  const restored = CandidateApi.restore();
+  if (restored && await comeBack(restored)) return;
+  $("#refused-back").addEventListener("click", () => go("details"));
   initDetails({
-    onCreated: (api) => {
+    onRefused: refused,
+    onCreated: async (api) => {
+      if (api.resumed) { // they closed the tab and checked in again
+        await comeBack(api);
+        return;
+      }
       ctx.api = api;
       ctx.idCheck = api.saved.idCheck ? "capture" : null;
       pickTrackThenCheck().catch(reportFailure);

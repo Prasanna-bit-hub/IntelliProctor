@@ -16,7 +16,7 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
-from . import id_verification, section_clock
+from . import access, id_verification, section_clock
 from .audit import CANDIDATE, log_entry
 from .candidate_list import listed
 from .exams import (
@@ -45,6 +45,7 @@ from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_r
 from .rules import load_rules
 from .services import (
     SnapshotError,
+    announce_duplicate,
     answers_open,
     clean_snapshot,
     end_session,
@@ -54,6 +55,7 @@ from .services import (
     score_session,
     session_deadline,
     store_snapshot,
+    sweep_stale_sessions,
 )
 from .storage import StorageError
 from .tracks import active_questions, offered_tracks
@@ -181,12 +183,16 @@ def _open_exam(code: str):
     return exam
 
 
+def _not_listed():
+    fail(403, "not_listed", "Your candidate ID isn't on this exam's list. Check it, or ask "
+         "whoever runs your exam.", field="candidate_id")
+
+
 def _listed_track(exam, entry):
     """The track an ``assigned`` drive's list gives this candidate, if it's offered."""
     offered = {t.id: t for t in offered_tracks(exam)}
     if entry is None:
-        fail(403, "not_listed", "Your candidate ID isn't on this exam's list. Check it, or ask "
-             "whoever runs your exam.", field="candidate_id")
+        _not_listed()
     if entry.track_id not in offered:
         fail(409, "no_track", "There's no track for you in this exam yet. Ask whoever runs "
              "your exam.", field="candidate_id")
@@ -209,6 +215,9 @@ def checkin_lookup():
         "email": mask_email(entry.email) if entry and entry.email else None,
         "track": entry.track.name if assigned and entry and entry.track else None,
         "assigned": assigned,
+        # Said while they type, so a wrong ID is caught before the whole form is filled in.
+        "roster_only": assigned or exam.roster_only,
+        "on_roster": access.on_roster(exam, candidate_key(candidate_id)),
     })
 
 
@@ -225,10 +234,9 @@ def create_session():
     exam = _open_exam(code)
     tracks = offered_tracks(exam)
     key = candidate_key(candidate_id)
-    if id_verification.blocked(exam.id, key):
-        fail(403, "id_blocked", "You can’t check in to this exam again. Contact the drive’s "
-             "organisers if you think this is a mistake.", field="candidate_id")
     entry = listed(exam, key)
+    if exam.roster_only and not access.on_roster(exam, key):
+        _not_listed()
     assigned = _listed_track(exam, entry) if exam.selection_mode == "assigned" else None
 
     # Results go by email. A listed address wins and can't be changed here.
@@ -244,33 +252,105 @@ def create_session():
             fail(400, "invalid_field", "The two email addresses don't match.",
                  field="email_confirm")
 
+    sweep_stale_sessions()  # a page that went away long ago doesn't hold the ID
+    with access.candidate_lock(exam.code, key):
+        facts = access.facts_for(exam.code, key)
+        decision = facts.decision
+        if decision.state != "open":
+            returning = _own_live_session(facts) if decision.state == "live" else None
+            if returning is not None:
+                return _checked_in(returning, resumed=True)
+            _refuse(facts, decision.state, name)
+        session = _new_session(exam, facts, decision, name=name, candidate_id=candidate_id,
+                               email=email, assigned=assigned, tracks=tracks,
+                               client_info=small_dict(data.get("client_info"), "client_info"))
+    notify_admins(session)
+    _notify_previous(session)
+    return _checked_in(session), 201
+
+
+def _new_session(exam, facts, decision, *, name, candidate_id, email, assigned, tracks,
+                 client_info) -> ExamSession:
     session = ExamSession(
         id=new_uuid(),
         candidate_name=name,
         candidate_id=candidate_id,
-        candidate_key=key,
+        candidate_key=facts.key,
         exam_id=exam.id,
         exam_code=exam.code,
         exam_name=exam.name,
         duration_min=exam.duration_min,
         policy=policy_of(exam),
         email=email,
-        client_info=small_dict(data.get("client_info"), "client_info"),
+        client_info=client_info,
     )
+    access.number_attempt(session, facts)
     # One track per candidate per drive; with a single track there is nothing to choose.
-    track = (previous_track(exam, key) or assigned
+    track = (previous_track(exam, facts.key) or assigned
              or (tracks[0] if len(tracks) == 1 else None))
     if track is not None:
         assign_track(session, exam, track)
     db.session.add(session)
+    if decision.uses_grant:
+        access.use_grant(facts)
     db.session.flush()
     score_session(session)
     db.session.commit()
-    notify_admins(session)
+    return session
+
+
+def _own_live_session(facts) -> ExamSession | None:
+    """The candidate's running session, when this browser still holds its token: they closed
+    the tab, say, and are checking in again on the same computer."""
+    header = request.headers.get("Authorization", "")
+    held = read_session_token(header[7:].strip()) if header.startswith("Bearer ") else None
+    if held is None or not any(s.id == held and s.status == "live" for s in facts.sessions):
+        return None
+    session = db.session.get(ExamSession, held)
+    session.last_seen_at = utcnow()
+    db.session.commit()
+    return session
+
+
+def _refuse(facts, state: str, typed_name: str):
+    """Turn a check-in away. The reviewers see why; the candidate doesn't."""
+    event = None
+    if state == "live":
+        live = next(s for s in reversed(facts.sessions) if s.status == "live")
+        session = db.session.get(ExamSession, live.id)
+        event = access.log_duplicate(session, typed_name)
+        score_session(session)
+    else:
+        session = access.log_refused(facts)
+    db.session.commit()
+    if session is not None:
+        notify_admins(session, event)
+    if event is not None:
+        announce_duplicate(session)
+    status, code, message = access.REFUSALS[state]
+    extra = {}
+    if code == "attempt_blocked":
+        extra["reference"] = access.reference(facts.code, facts.key)
+    elif state == "live":
+        extra["field"] = "candidate_id"
+    fail(status, code, message, **extra)
+
+
+def _notify_previous(session: ExamSession) -> None:
+    """The attempt before this one is no longer the latest, so its row changes too."""
+    previous = (db.session.get(ExamSession, session.previous_session_id)
+                if session.previous_session_id else None)
+    if previous is not None:
+        notify_admins(previous)
+
+
+def _checked_in(session: ExamSession, resumed: bool = False):
     return jsonify({
+        "resumed": resumed,
         "session_id": session.id,
         "token": make_session_token(session.id),
-        "exam": {"code": exam.code, "name": exam.name, "duration_min": exam.duration_min,
+        "exam": {"code": session.exam_code, "name": session.exam_name,
+                 "duration_min": session.duration_min,
                  "question_count": len((session.paper or {}).get("questions", []))},
         "track": {"id": session.track_id, "name": session.track_name} if session.track_id
         else None,
@@ -278,7 +358,7 @@ def create_session():
         "id_check": id_verification.required(session),
         "email": mask_email(session.email),
         "rules_version": load_rules()["version"],
-    }), 201
+    })
 
 
 def _track_card(track) -> dict:

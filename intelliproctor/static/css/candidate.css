@@ -99,6 +99,8 @@
   display: none;
   font-size: var(--step--1);
   color: var(--text-muted);
+  margin-left: var(--space-4);
+  text-align: right;
 }
 
 @media (max-width: 760px) {
@@ -1528,6 +1530,25 @@
 .step--done {
   max-width: 40rem;
   padding-top: var(--space-7);
+}
+
+/* The reference a refused candidate quotes: the one thing on the screen to copy down. */
+.reference {
+  margin: var(--space-6) 0;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--text);
+  border-bottom: 1px solid var(--line);
+}
+
+.reference[hidden] {
+  display: none;
+}
+
+.reference__code {
+  margin-top: var(--space-2);
+  font-size: var(--display-l);
+  letter-spacing: 0.02em;
+  user-select: all;
 }
 
 .done__note {

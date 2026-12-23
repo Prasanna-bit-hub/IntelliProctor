@@ -24,7 +24,7 @@ from sqlalchemy.exc import IntegrityError
 
 from .draws import max_draw, topic_plan, topic_sizes
 from .extensions import db
-from .models import DIFFICULTIES, Exam, ExamSession, Question, Section, Track
+from .models import DIFFICULTIES, Exam, ExamSession, Question, RosterPhoto, Section, Track
 from .validation import ExamError, bool_field, int_field, optional_int, text_field
 
 log = logging.getLogger(__name__)
@@ -140,6 +140,9 @@ def readiness(exam: Exam) -> list[str]:
     problems = []
     if exam.selection_mode == "assigned":
         problems += list_problems(exam, {t.id for t in tracks})
+    elif exam.roster_only and not exam.roster_entries and not _has_roster_photos(exam):
+        problems.append("Roster only is on, so upload the candidate list, or add roster photos. "
+                        "Nobody can check in without one.")
     left = placeholder_count(exam)
     if left:
         problems.append(f"{left} placeholder{'s' if left != 1 else ''} left. Replace or delete "
@@ -169,6 +172,11 @@ def readiness(exam: Exam) -> list[str]:
                 continue
             problems += spread_problems(section, questions, where)
     return problems
+
+
+def _has_roster_photos(exam: Exam) -> bool:
+    return exam.id is not None and db.session.scalar(
+        select(RosterPhoto.id).where(RosterPhoto.exam_id == exam.id).limit(1)) is not None
 
 
 def spread_problems(section: Section, questions: list[Question], where: str) -> list[str]:

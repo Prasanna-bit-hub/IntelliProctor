@@ -112,6 +112,10 @@ class Exam(db.Model):
     id_approval_timeout_min: Mapped[int] = mapped_column(
         Integer, default=10, server_default=text("10")
     )
+    # Who may check in (access.py): how many times each candidate ID may take the exam, and
+    # whether only the IDs on the drive's candidate list or with a roster photo may.
+    attempts_allowed: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
+    roster_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     # Every question of the drive, whichever section holds it. Deleting a drive deletes its
     # children through the ORM (not passive_deletes): SQLite here doesn't enforce foreign
@@ -127,6 +131,7 @@ class Exam(db.Model):
         order_by="Track.position",
     )
     roster_entries: Mapped[list[RosterEntry]] = relationship(cascade="all, delete-orphan")
+    access_rows: Mapped[list[CandidateAccess]] = relationship(cascade="all, delete-orphan")
 
 
 class Track(db.Model):
@@ -331,6 +336,12 @@ class ExamSession(db.Model):
     section_clock: Mapped[dict | None] = mapped_column(JSON)
     results_released_at: Mapped[datetime | None] = mapped_column(DateTime)
     results_released_by: Mapped[str | None] = mapped_column(String(255))  # email or "system"
+    # Which attempt of this candidate ID in the drive this is, and the one before it
+    # (access.py). NULL on sessions from before attempts were counted, until the next start.
+    attempt_no: Mapped[int | None] = mapped_column(Integer)
+    previous_session_id: Mapped[str | None] = mapped_column(
+        String(36), ForeignKey("sessions.id", ondelete="SET NULL")
+    )
 
     exam: Mapped[Exam | None] = relationship()
     track: Mapped[Track | None] = relationship()
@@ -451,6 +462,27 @@ class RosterPhoto(db.Model):
     embedding: Mapped[list] = mapped_column(JSON)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     uploaded_by: Mapped[str | None] = mapped_column(String(255))
+
+
+class CandidateAccess(db.Model):
+    """What reviewers decided about a candidate ID's check-ins: a block, and extra attempts
+    not used yet. ``exam_id`` NULL is a block for every exam. The history of decisions is in
+    the session log (access.HISTORY); reason, by and at are about the current status."""
+
+    __tablename__ = "candidate_access"
+    __table_args__ = (UniqueConstraint("exam_id", "candidate_key"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    exam_id: Mapped[int | None] = mapped_column(
+        Integer, ForeignKey("exams.id", ondelete="CASCADE"), index=True
+    )
+    candidate_key: Mapped[str] = mapped_column(String(64), index=True)
+    candidate_id: Mapped[str] = mapped_column(String(64))  # as typed at check-in
+    status: Mapped[str] = mapped_column(String(16), default="allowed")  # or blocked
+    extra_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    reason: Mapped[str | None] = mapped_column(Text)
+    by: Mapped[str | None] = mapped_column(String(255))
+    at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class RosterEntry(db.Model):

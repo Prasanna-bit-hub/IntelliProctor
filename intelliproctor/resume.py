@@ -16,6 +16,7 @@ import logging
 
 from sqlalchemy import func, select
 
+from . import access
 from .audit import CANDIDATE, log_entry
 from .extensions import db, socketio
 from .ladder import auto_end_threshold
@@ -83,15 +84,31 @@ def request_resume(session: ExamSession, reason: str) -> ResumeRequest:
     return request
 
 
+def resume_problem(session: ExamSession) -> ResumeError | None:
+    """Why a reviewer can't resume this session, or None if they can."""
+    if session.status not in RESUMABLE_STATUSES:
+        return ResumeError("not_resumable", "Only a session that was ended early can be resumed."
+                           if session.status == "completed" else "This session is still live.")
+    if session.end_reason == "id_rejected":
+        return ResumeError("id_rejected", "This candidate’s ID was rejected, so the exam can’t "
+                           "be resumed.")
+    facts = access.session_facts(session)
+    if facts.block is not None:
+        return ResumeError("id_blocked", "This candidate ID is blocked. Unblock it first.")
+    if access.newer_attempt(session, facts):
+        return ResumeError("superseded", "This candidate has a newer attempt, so this one can’t "
+                           "be resumed.")
+    return None
+
+
 def resume_session(session: ExamSession, admin_email: str,
                    note: str | None) -> ResumeRequest | None:
     """Put a stopped session back to live, paused until the candidate is checked again."""
-    if session.status not in RESUMABLE_STATUSES:
-        raise ResumeError("not_resumable", "Only a session that was ended early can be resumed."
-                          if session.status == "completed" else "This session is still live.")
-    if session.end_reason == "id_rejected":
-        raise ResumeError("id_rejected", "This candidate’s ID was rejected, so the exam can’t "
-                          "be resumed.")
+    problem = resume_problem(session)
+    if problem:
+        raise problem
+    # They carry on with this attempt instead of the fresh one that unflagging gave.
+    access.withdraw_grant(session, access.session_facts(session), admin_email)
     now = utcnow()
     request = pending_request(session)
     if request is not None:

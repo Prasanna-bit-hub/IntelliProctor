@@ -22,7 +22,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import select
 from sqlalchemy.orm import selectinload
 
-from . import email_content, mail, results
+from . import access, email_content, mail, results
 from .admin import LogoutForm
 from .extensions import db
 from .grading import format_marks
@@ -177,13 +177,14 @@ def _release_rows(exam: Exam, track_id: int | None) -> list[dict]:
         .options(selectinload(ExamSession.events), selectinload(ExamSession.emails))
         .order_by(ExamSession.candidate_name, ExamSession.created_at)
     ).all()
+    attempts = access.summaries(sessions)
     rows = []
     for s in sessions:
         if track_id is not None and s.track_id != track_id:
             continue
         score_session(s)
         outcome = session_outcome(s)
-        summary = results.email_summary(s)
+        summary = results.email_summary(s, past=attempts[s.id]["state"] == "past")
         rows.append({
             "id": s.id, "name": s.candidate_name, "candidate_id": s.candidate_id,
             "track": s.track_name, "status": s.status,

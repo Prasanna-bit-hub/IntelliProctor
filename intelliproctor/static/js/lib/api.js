@@ -3,6 +3,21 @@
 import { clock } from "./net.js";
 
 const STORE_KEY = "intelliproctor.session";
+// The same token, kept after the tab is closed, with the ID it belongs to. Only one use: when
+// that ID checks in again on this browser while its exam is still going, the server lets it
+// back in. Forgotten once the exam is over.
+const RETURN_KEY = "intelliproctor.return";
+
+const sameCandidate = (a, b) => a?.candidateId === b.candidateId && a?.examCode === b.examCode;
+
+function heldToken(who) {
+  try {
+    const held = JSON.parse(localStorage.getItem(RETURN_KEY) || "null");
+    return sameCandidate(held, who) ? held.token : null;
+  } catch {
+    return null; // storage is off: they just can't return after closing the tab
+  }
+}
 
 export class ApiError extends Error {
   constructor(status, body) {
@@ -47,7 +62,9 @@ export class CandidateApi {
   }
 
   static async create({ candidateName, candidateId, examCode, email, emailConfirm, consent, clientInfo }) {
+    const who = { candidateId: candidateId.trim().toUpperCase(), examCode };
     const data = await request("POST", "/api/sessions", {
+      token: heldToken(who),
       json: { candidate_name: candidateName, candidate_id: candidateId, exam_code: examCode,
               email, email_confirm: emailConfirm, consent, client_info: clientInfo },
     });
@@ -55,6 +72,10 @@ export class CandidateApi {
     // email is masked by the server (p•••••@gmail.com): the end screen shows it.
     api.save({ candidateName, email: data.email, track: data.track, chooseTrack: data.choose_track,
                idCheck: Boolean(data.id_check) });
+    api.resumed = Boolean(data.resumed); // their own session, still going
+    try {
+      localStorage.setItem(RETURN_KEY, JSON.stringify({ ...who, token: data.token }));
+    } catch { /* storage is off */ }
     return api;
   }
 
@@ -88,8 +109,12 @@ export class CandidateApi {
     }
   }
 
+  /** The exam is over, or the server no longer knows it: nothing to come back to. */
   static clear() {
     sessionStorage.removeItem(STORE_KEY);
+    try {
+      localStorage.removeItem(RETURN_KEY);
+    } catch { /* storage is off */ }
   }
 
   #url(path) {

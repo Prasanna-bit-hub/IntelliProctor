@@ -61,8 +61,8 @@ def keys_in(value) -> set:
     return set()
 
 
-def started(client, app, code=DEMO_CODE):
-    session_id, headers = new_candidate(client, exam_code=code)
+def started(client, app, code=DEMO_CODE, candidate_id="S-1001"):
+    session_id, headers = new_candidate(client, exam_code=code, candidate_id=candidate_id)
     start_exam(client, session_id, headers)
     return session_id, headers
 
@@ -168,8 +168,8 @@ def test_shuffled_papers_differ_between_candidates_but_not_between_reloads(admin
                 questions=[question(f"Question {i}", ("A", "B", "C", "D"), i % 4)
                            for i in range(6)])
     orders = set()
-    for _ in range(4):
-        session_id, headers = started(client, None, "SHUF-1")
+    for i in range(4):
+        session_id, headers = started(client, None, "SHUF-1", f"S-{i}")
         first = get_paper(client, session_id, headers)
         again = get_paper(client, session_id, headers)
         assert first.pop("server_now") and again.pop("server_now")

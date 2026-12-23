@@ -46,6 +46,10 @@ function showListed() {
   const parts = [];
   if (emailFromList()) parts.push(`Your result will be emailed to ${listed.email}, the address on your exam’s candidate list.`);
   if (listed?.track) parts.push(`Your track: ${listed.track}.`);
+  // Caught while they type, before the whole form is filled in.
+  if (listed?.roster_only && !listed.on_roster) {
+    fieldError("candidate-id", "This candidate ID isn’t on this exam’s list. Check it, or ask whoever runs your exam.");
+  }
   $("#listed").hidden = parts.length === 0;
   setText($("#listed"), parts.join(" "));
 }
@@ -77,7 +81,7 @@ function emailProblems() {
   return [];
 }
 
-export function initDetails({ onCreated }) {
+export function initDetails({ onCreated, onRefused }) {
   const form = $("#details-form");
   const submit = $("#details-submit");
   const formError = $("#details-error");
@@ -132,6 +136,10 @@ export function initDetails({ onCreated }) {
       });
       onCreated(api);
     } catch (err) {
+      if (err.code === "attempt_blocked" || err.code === "attempts_used") {
+        onRefused(err);
+        return;
+      }
       const field = SERVER_FIELDS[err.body?.field] || (err.code === "unknown_exam_code" ? "exam-code" : null);
       if (field && !$(`#${field}`).closest("[hidden]")) {
         fieldError(field, err.message);

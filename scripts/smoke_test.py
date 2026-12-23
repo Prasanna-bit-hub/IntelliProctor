@@ -130,8 +130,9 @@ def run(base: str, exam_code: str, email: str, password: str) -> None:
         check("admin socket connects", next_message(ws).startswith("40/admin"))
 
     resp = requests.post(f"{base}/api/sessions", timeout=TIMEOUT, json={
-        "candidate_name": "Smoke test", "candidate_id": "SMOKE-TEST", "exam_code": exam_code,
-        "consent": True,
+        "candidate_name": "Smoke test", "exam_code": exam_code, "consent": True,
+        # A new ID each run: an ID may only take the exam as often as the drive allows.
+        "candidate_id": f"SMOKE-{uuid.uuid4().hex[:8].upper()}",
         # A reserved test domain: the server never hands these to a real email provider.
         "email": "smoke-test@example.invalid", "email_confirm": "smoke-test@example.invalid"})
     check("candidate can check in", resp.status_code == 201, resp.text[:200])

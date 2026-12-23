@@ -16,7 +16,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from flask import current_app
+from flask import current_app, has_request_context, url_for
 from reportlab.lib.colors import HexColor, white
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
@@ -38,6 +38,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
+from . import access
 from .audit import log_dict
 from .exams import result_breakdown
 from .grading import format_marks
@@ -592,6 +593,7 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
                                "Match it by candidate ID.", SMALL))
     story += [Spacer(1, 8), _facts(session, when, length_ms)]
     story += _outcome_section(session, when)
+    story += _attempts_section(session, when, local)
     breakdown = result_breakdown(session)
     story.append(Paragraph("Marks", HEADING))
     if breakdown:
@@ -632,13 +634,15 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     else:
         story.append(Paragraph("Nothing was recorded, so no points were lost.", BODY))
 
-    log = [log_dict(entry) for entry in session.log]
+    # Decisions about the candidate ID are with the attempts, above.
+    log = [log_dict(entry) for entry in session.log if entry.kind not in access.HISTORY]
     if events:
         last = max((e.started_at - start).total_seconds() * 1000 + e.duration_ms for e in events)
         total = max(length_ms or 0, last, 30000)
         # Only what happened within the exam; requests and decisions while stopped are listed.
         offsets = [(max((entry.at - start).total_seconds() * 1000, 0), entry.kind)
-                   for entry in session.log if not entry.kind.endswith("_changed")]
+                   for entry in session.log
+                   if not entry.kind.endswith("_changed") and entry.kind not in access.HISTORY]
         notes = [(ms, kind) for ms, kind in offsets if ms <= total + 1000]
         story.append(KeepTogether([Paragraph("Timeline", HEADING),
                                    Timeline(events, start, total, notes)]))
@@ -867,6 +871,52 @@ def _outcome_section(session: ExamSession, when) -> list:
     return section
 
 
+def _session_url(session: ExamSession) -> str | None:
+    """Where the attempt is on the dashboard, for a link; None outside a request."""
+    if not has_request_context():
+        return None
+    return url_for("admin.session_page", session_id=session.id, _external=True)
+
+
+def _attempts_section(session: ExamSession, when, local) -> list:
+    """The candidate ID's attempts at this exam, each linked to its page, and the decisions
+    about their check-ins. Left out for a single attempt nobody had to decide anything on."""
+    facts = access.session_facts(session)
+    chain = access.chain(session)
+    history = access.history(chain)
+    summary = facts.summary(session)
+    if summary["attempts"] < 2 and len(chain) < 2 and not history and not facts.block:
+        return []
+    lead = f"Attempt {summary['attempt']} of {summary['attempts']}."
+    if facts.block:
+        lead += (" This candidate ID is blocked for all exams." if facts.block["all_exams"]
+                 else " This candidate ID is blocked for this exam.")
+    rows = [["Attempt", "Checked in", "How it ended", "Integrity", "Verdict", "Outcome"]]
+    for s in chain:
+        number = f"{s.attempt_no or 1}" if access.is_attempt(s) else "Never began"
+        url = _session_url(s) if s.id != session.id else None
+        cell = (f'<link href="{escape(url)}"><u>{number}</u></link>' if url
+                else f"{number}, this report" if s.id == session.id else number)
+        rows.append([Paragraph(cell, CELL), when(s.created_at), status_label(s),
+                     str(s.integrity_score), s.final_verdict.capitalize(),
+                     session_outcome(s).label])
+    section = [CondPageBreak(110), Paragraph("Attempts", HEADING), Paragraph(lead, BODY),
+               Spacer(1, 4), _table(rows, [82, 98, WIDTH - 82 - 98 - 52 - 58 - 82, 52, 58, 82],
+                                    numeric=(3,))]
+    if history:
+        entries = [["When", "What happened", "By"]]
+        for entry in history:
+            text = f"<font name='{BOLD}'>{escape(printable(entry['title'], BOLD))}</font>"
+            text += f"<br/>{escape(printable(entry['text']))}" if entry["text"] else ""
+            text += f"<br/>“{escape(printable(entry['note']))}”" if entry["note"] else ""
+            at = datetime.fromisoformat(entry["at"].replace("Z", "+00:00")).replace(tzinfo=None)
+            entries.append([f"{local(at):%d %b, %H:%M}", Paragraph(text, CELL),
+                            Paragraph(escape(printable(ACTORS.get(entry["actor"],
+                                                                  entry["actor"]))), CELL)])
+        section += [Spacer(1, 6), _table(entries, [72, WIDTH - 72 - 150, 150], numeric=(0,))]
+    return section
+
+
 ACTORS = {"system": "Proctoring system", "candidate": "Candidate"}
 
 
@@ -881,7 +931,8 @@ def _log_section(session: ExamSession, log: list[dict], local) -> list:
                 if resumes else
                 f"The exam ends below {auto_end_threshold(session)} integrity.")
     rows = [["Clock", "What happened", "By"]]
-    for entry, raw in zip(log, session.log, strict=True):
+    kept = [raw for raw in session.log if raw.kind not in access.HISTORY]
+    for entry, raw in zip(log, kept, strict=True):
         text = f"<font name='{BOLD}'>{escape(entry['title'])}</font>"
         if entry["text"]:
             text += f"<br/>{escape(entry['text'])}"
