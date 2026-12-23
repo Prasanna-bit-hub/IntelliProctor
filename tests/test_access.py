@@ -1,6 +1,6 @@
 """Who may check in: attempts, blocks, unflagging and retakes (access.py)."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -376,6 +376,22 @@ def test_resuming_an_unflagged_attempt_replaces_the_fresh_one(app, client, admin
     shown = detail(admin_client, session_id)["access"]
     assert shown["extra"] == 0 and shown["state"] == "live"
     assert [e["kind"] for e in shown["history"]] == ["unflagged", "retake_withdrawn"]
+
+
+def test_the_history_keeps_its_order_on_a_whole_second(app, client, admin_client):
+    """A time with no fraction used to be written shorter, and sorted after later ones."""
+    session_id = flagged(app, client, "auto_ended")
+    act(admin_client, session_id, "unflag")
+    admin_json(admin_client, "POST", f"/admin/api/sessions/{session_id}/resume", {})
+    second = datetime(2026, 12, 23, 7, 17)
+    with app.app_context():
+        log = {e.kind: e for e in db.session.get(ExamSession, session_id).log}
+        log["unflagged"].at = second
+        log["retake_withdrawn"].at = second + timedelta(milliseconds=5)
+        db.session.commit()
+    shown = detail(admin_client, session_id)["access"]["history"]
+    assert [e["kind"] for e in shown] == ["unflagged", "retake_withdrawn"]
+    assert [e["at"] for e in shown] == ["2026-12-23T07:17:00.000Z", "2026-12-23T07:17:00.005Z"]
 
 
 def test_an_older_attempt_cannot_be_resumed_or_emailed(app, client, admin_client):

@@ -14,7 +14,7 @@ def test_every_table_has_row_level_security(app):
     with app.app_context():
         rows = db.session.execute(text(
             "SELECT tablename, rowsecurity FROM pg_tables WHERE schemaname = 'public'")).all()
-        assert {name for name, _ in rows} == {"sessions", "events", "admins"}
+        assert {name for name, _ in rows} == {*db.metadata.tables, "alembic_version"}
         assert all(enabled for _, enabled in rows)
         prepare_database()  # a second boot changes nothing and doesn't fail
 

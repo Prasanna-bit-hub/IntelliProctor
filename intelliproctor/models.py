@@ -66,9 +66,10 @@ def new_uuid() -> str:
 
 
 def iso(dt: datetime | None) -> str | None:
+    """UTC text, always with three decimals: a fixed width, so it sorts as the times do."""
     if dt is None:
         return None
-    return dt.replace(microsecond=(dt.microsecond // 1000) * 1000).isoformat() + "Z"
+    return dt.isoformat(timespec="milliseconds") + "Z"
 
 
 class Exam(db.Model):
