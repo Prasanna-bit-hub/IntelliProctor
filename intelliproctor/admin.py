@@ -28,7 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
-from . import access, exam_lock, mail, results
+from . import access, exam_lock, mail, results, text_version
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -72,6 +72,7 @@ from .services import (
     sweep_stale_sessions,
 )
 from .storage import StorageError
+from .validation import ExamError
 
 bp = Blueprint("admin", __name__, url_prefix="/admin")
 
@@ -263,6 +264,7 @@ def api_session(session_id: str):
         "log": [log_dict(entry) for entry in session.log],
         "auto_end_below": auto_end_threshold(session),
         "locks": exam_lock.lock_dicts(session),
+        "text_version": text_version.allowed(session),
         "resume_requests": [request_dict(r) for r in session.resume_requests],
         "resumes_left": resumes_left(session),
         "can_resume": resume_problem(session) is None,
@@ -381,6 +383,28 @@ def api_access(session_id: str, action: str):
     except access.AccessError as exc:
         db.session.rollback()
         return _json_error(exc.status, exc.code, exc.message)
+    notify_admins(session)
+    return jsonify({"session": session_summary(session)})
+
+
+@bp.post("/api/sessions/<session_id>/text-version")
+@login_required
+def api_text_version(session_id: str):
+    """{"on": true | false}: this candidate gets the questions as normal text, or as pictures
+    again, from the next question they open."""
+    session = _get_session(session_id)
+    data = request.get_json(silent=True)
+    on = data.get("on") if isinstance(data, dict) else None
+    if not isinstance(on, bool):
+        return _json_error(400, "invalid_field", "on must be true or false.")
+    if session.exam is None:
+        return _json_error(409, "no_exam", "This session’s exam was deleted.")
+    try:
+        text_version.set_for(session.exam, session.candidate_id, on, current_user.email)
+    except ExamError as exc:
+        db.session.rollback()
+        return _json_error(exc.status, exc.code, exc.message)
+    db.session.commit()
     notify_admins(session)
     return jsonify({"session": session_summary(session)})
 

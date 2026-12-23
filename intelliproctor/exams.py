@@ -74,8 +74,8 @@ CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES
            "id_policy": ID_POLICIES}
 # A new drive starts closed, with these settings, until the admin changes them.
 EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integrity": 70,
-                 "auto_end_below": 50, "max_resumes": 1, "shuffle_questions": False,
-                 "shuffle_options": False, "show_result_to_candidate": False, "active": False,
+                 "auto_end_below": 50, "max_resumes": 1, "shuffle_questions": True,
+                 "shuffle_options": True, "show_result_to_candidate": False, "active": False,
                  "selection_mode": "candidate_picks", "release_policy": "manual",
                  "id_check": True, "id_policy": "hold_for_approval",
                  "id_approval_timeout_min": 10, "attempts_allowed": 1, "roster_only": False}
@@ -220,6 +220,7 @@ def build_paper(exam: Exam, session_id: str, track: Track) -> dict:
             items.append(item)
         sections.append({"id": section.id, "name": section.name,
                          "time_limit_min": section.time_limit_min,
+                         "question_limit_s": section.question_limit_s,
                          "cutoff_percent": section.cutoff_percent, "questions": len(drawn)})
     return {"track": track.id, "sections": sections, "questions": items}
 
@@ -270,8 +271,9 @@ def paper_questions(session: ExamSession) -> list[Question]:
 
 
 def candidate_paper(session: ExamSession, hidden_sections: frozenset = frozenset()) -> dict:
-    """Questions as the candidate sees them. Never includes the answer key. Questions of
-    ``hidden_sections`` (timed sections not opened yet) are left out."""
+    """The outline of this candidate's paper, with the answers saved so far: which questions,
+    in which order, never what they say (see :func:`question_content`). Questions of
+    ``hidden_sections`` (sections not opened yet) are left out."""
     questions = {q.id: q for q in paper_questions(session)}
     out = []
     for item in session.paper.get("questions", []):
@@ -283,18 +285,22 @@ def candidate_paper(session: ExamSession, hidden_sections: frozenset = frozenset
             "number": len(out) + 1,
             "section": item.get("section"),
             "multi": bool(item.get("multi")),
-            "text": q.text,
-            "image": bool(q.image),
             "marks": float(q.marks),
             "negative_marks": float(q.negative_marks),
             # An option's id is its place in the exam as written, which says nothing
             # about whether it is right.
-            "options": [{"id": i, "text": q.options[i]} for i in item["options"]
-                        if 0 <= i < len(q.options)],
+            "options": [{"id": i} for i in item["options"] if 0 <= i < len(q.options)],
         })
     visible = {q["id"] for q in out}
     answers = {k: v for k, v in (session.answers or {}).items() if k in visible}
     return {"questions": out, "answers": answers}
+
+
+def question_content(question: Question, item: dict) -> dict:
+    """One question as the candidate reads it. Never includes the answer key."""
+    return {"id": question.id, "text": question.text, "image": bool(question.image),
+            "options": [{"id": i, "text": question.options[i]} for i in item["options"]
+                        if 0 <= i < len(question.options)]}
 
 
 def paper_item(session: ExamSession, question_id: str) -> dict | None:

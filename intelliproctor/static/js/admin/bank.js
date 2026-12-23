@@ -6,7 +6,7 @@
 // bank sends none: each pool's questions are fetched a page at a time when it is opened.
 // Either way a pool lists 50 at a time, and can be filtered by topic, status and text.
 import { $, $$, h, setText } from "../lib/dom.js";
-import { formatMarks, marksLabel } from "../lib/format.js";
+import { formatLimit, formatMarks, marksLabel } from "../lib/format.js";
 import { plainText, renderInline, renderRich } from "../lib/richtext.js";
 import { adminFetch } from "./http.js";
 
@@ -121,6 +121,7 @@ function sectionItem(exam, track, section, index, sections) {
       ? `${section.draw_count} of ${section.pool_size} questions per candidate`
       : `All ${plural(section.pool_size, "question")}`,
     section.time_limit_min ? `${section.time_limit_min} min` : null,
+    section.question_limit_s ? `${formatLimit(section.question_limit_s)} per question` : null,
     section.cutoff_percent !== null ? `Cut-off ${section.cutoff_percent}%` : null,
     section.inactive ? `${section.inactive} inactive` : null,
   ].filter(Boolean);
@@ -436,7 +437,7 @@ function wireTrackDialog() {
 const sectionDialog = $("#section-dialog");
 let sectionTrack = null;
 let editingSection = null;
-const SECTION_FIELDS = ["name", "draw_count", "time_limit_min", "cutoff_percent", "shares_section_id",
+const SECTION_FIELDS = ["name", "draw_count", "time_limit_min", "question_limit_s", "cutoff_percent", "shares_section_id",
                         "topic_quotas", "topic_cap", "difficulty_mix"];
 
 /** The pool a section in the dialog would draw from: its own, or the shared one chosen. */
@@ -474,7 +475,7 @@ function openSection(track, section = null) {
   setText($("#section-title"), section ? `Edit ${section.name}` : "Add a section");
   setText($("#sec-where"), track.name);
   $("#sec-name").value = section?.name ?? "";
-  for (const key of ["draw_count", "time_limit_min", "cutoff_percent", "topic_cap"]) {
+  for (const key of ["draw_count", "time_limit_min", "question_limit_s", "cutoff_percent", "topic_cap"]) {
     $(`#sec-${key}`).value = section?.[key] ?? "";
   }
   for (const level of DIFFICULTIES) $(`#sec-mix-${level}`).value = section?.difficulty_mix?.[level] ?? "";
@@ -514,6 +515,7 @@ function wireSectionDialog() {
       name: $("#sec-name").value.trim(),
       draw_count: numberOrNull($("#sec-draw_count")),
       time_limit_min: numberOrNull($("#sec-time_limit_min")),
+      question_limit_s: numberOrNull($("#sec-question_limit_s")),
       cutoff_percent: numberOrNull($("#sec-cutoff_percent")),
       shares_section_id: shares ? Number(shares) : null,
       topic_cap: numberOrNull($("#sec-topic_cap")),
@@ -522,6 +524,7 @@ function wireSectionDialog() {
     // Topic counts belong to the pool shown; after switching pools they are set afresh.
     if (!$("#sec-spread").hidden) json.topic_quotas = Object.keys(quotas).length ? quotas : null;
     const inputs = { name: "#sec-name", draw_count: "#sec-draw_count", time_limit_min: "#sec-time_limit_min",
+                     question_limit_s: "#sec-question_limit_s",
                      cutoff_percent: "#sec-cutoff_percent", shares_section_id: "#sec-shares",
                      topic_cap: "#sec-topic_cap", difficulty_mix: "#sec-mix-medium",
                      topic_quotas: "#sec-topics input" };

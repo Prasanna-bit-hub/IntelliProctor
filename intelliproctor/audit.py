@@ -29,6 +29,8 @@ TITLES = {
     "resumed": "Back in the exam",
     "locked": "Exam locked",
     "unlocked": "Exam unlocked",
+    "text_version_on": "Questions shown as normal text",
+    "text_version_off": "Questions shown as pictures again",
     "verdict_changed": "Verdict changed",
     "outcome_changed": "Outcome changed",
     "result_released": "Result emailed",

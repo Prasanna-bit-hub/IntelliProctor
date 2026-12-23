@@ -1,7 +1,8 @@
 """Timed sections. A section with a time limit stays closed until the candidate opens it,
 then runs on its own clock: its questions are hidden before, and its answers are fixed
 after. The exam's own deadline still applies, and time the exam was stopped (an emergency
-resume) is added back, as it is for the exam.
+resume) is added back, as it is for the exam. A section that limits the time for each question
+(question_clock.py) is opened the same way, so the first question's clock is no surprise.
 
 ``session.section_clock`` holds, per opened section id (as a string):
 ``{"opened_at": <iso>, "paused_seconds": <the exam's stopped seconds when it opened>}``.
@@ -11,7 +12,6 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 
-from .exams import paper_item
 from .models import ExamSession, iso
 from .services import ANSWER_GRACE, answers_open, paused_time, session_deadline
 
@@ -31,6 +31,10 @@ def is_timed(section: dict | None) -> bool:
     return bool(section and section.get("time_limit_min"))
 
 
+def needs_opening(section: dict | None) -> bool:
+    return is_timed(section) or bool(section and section.get("question_limit_s"))
+
+
 def opened_at(session: ExamSession, section_id) -> datetime | None:
     entry = (session.section_clock or {}).get(str(section_id))
     return _parse(entry["opened_at"]) if entry else None
@@ -48,33 +52,27 @@ def section_deadline(session: ExamSession, section: dict, at: datetime | None = 
     return min(own, exam) if exam else own
 
 
-def hidden_sections(session: ExamSession) -> frozenset:
-    """Timed sections the candidate hasn't opened: their questions aren't sent."""
+def unopened(session: ExamSession) -> frozenset:
+    """Sections the candidate has to open first and hasn't: nothing about their questions is
+    sent."""
     return frozenset(s["id"] for s in (session.paper or {}).get("sections") or []
-                     if is_timed(s) and opened_at(session, s["id"]) is None)
+                     if needs_opening(s) and opened_at(session, s["id"]) is None)
 
 
 def section_open_for_answers(session: ExamSession, section_id, at: datetime) -> str | None:
     """None if answers in this section can change now, else why not: "not_open" or
     "section_closed"."""
-    section = paper_section(session, section_id)
-    if not is_timed(section):
-        return None
-    deadline = section_deadline(session, section, at)
-    if deadline is None:
+    if section_id in unopened(session):
         return "not_open"
-    return None if at <= deadline + ANSWER_GRACE else "section_closed"
-
-
-def answerable(session: ExamSession, question_id: str, at: datetime) -> bool:
-    item = paper_item(session, question_id)
-    return item is not None and section_open_for_answers(session, item.get("section"), at) is None
+    section = paper_section(session, section_id)
+    deadline = section_deadline(session, section, at) if section else None
+    return None if deadline is None or at <= deadline + ANSWER_GRACE else "section_closed"
 
 
 def open_section(session: ExamSession, section_id, at: datetime) -> None:
-    """Start a timed section's clock (once; opening it again changes nothing)."""
+    """Open a section, which starts its clock (once; opening it again changes nothing)."""
     section = paper_section(session, section_id)
-    if section is None or not is_timed(section):
+    if section is None or not needs_opening(section):
         raise LookupError(section_id)
     if opened_at(session, section_id) is not None:
         return
@@ -90,15 +88,16 @@ def open_section(session: ExamSession, section_id, at: datetime) -> None:
 def sections_view(session: ExamSession, at: datetime) -> list[dict]:
     """The paper's sections as the candidate's page shows them."""
     out = []
+    closed = unopened(session)
     for section in (session.paper or {}).get("sections") or []:
-        timed = is_timed(section)
-        deadline = section_deadline(session, section, at) if timed else None
+        deadline = section_deadline(session, section, at)
         out.append({
             "id": section["id"],
             "name": section["name"],
             "questions": section["questions"],
             "time_limit_min": section.get("time_limit_min"),
-            "opened": not timed or deadline is not None,
+            "question_limit_s": section.get("question_limit_s"),
+            "opened": section["id"] not in closed,
             "ends_at": iso(deadline) if deadline else None,
             "closed": bool(deadline and at > deadline),
         })

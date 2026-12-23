@@ -15,8 +15,16 @@ from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
-from . import access, exam_lock, heartbeats, id_verification, section_clock
-from .audit import CANDIDATE, log_entry
+from . import (
+    access,
+    exam_lock,
+    heartbeats,
+    id_verification,
+    question_clock,
+    section_clock,
+    text_version,
+)
+from .audit import CANDIDATE, SYSTEM, log_entry
 from .candidate_list import listed
 from .exams import (
     ExamError,
@@ -27,6 +35,7 @@ from .exams import (
     paper_item,
     policy_of,
     previous_track,
+    question_content,
 )
 from .extensions import client_ip, csrf, db, limiter
 from .identity import (
@@ -365,7 +374,8 @@ def _track_card(track) -> dict:
         pool = len(active_questions(section))
         sections.append({"name": section.name,
                          "questions": min(section.draw_count or pool, pool),
-                         "time_limit_min": section.time_limit_min})
+                         "time_limit_min": section.time_limit_min,
+                         "question_limit_s": section.question_limit_s})
     return {"id": track.id, "name": track.name, "sections": sections,
             "questions": sum(s["questions"] for s in sections)}
 
@@ -437,6 +447,9 @@ def start_exam(session_id: str):
         checks = small_dict(data.get("checks"), "checks", 2000)
         if checks:
             session.client_info = {**(session.client_info or {}), "checks": checks}
+        as_text = text_version.allowed(session)
+        if as_text:
+            log_entry(session, "text_version_on", actor=as_text["by"] or SYSTEM, at=now)
     elif session.paused_since is not None:
         # Back after an emergency resume: the clock restarts now, with the stopped time added.
         stopped = int((now - session.paused_since).total_seconds())
@@ -613,11 +626,11 @@ def finish(session_id: str):
     submitted = small_dict(data.get("answers"), "answers", 20000)
     if answers_open(session):
         # Saved answers stand; what the page sends at the end fills any gap the autosave
-        # missed (it was offline, or the page predates an upgrade). Not in a timed section
-        # that's closed or was never opened.
+        # missed (it was offline, or the page predates an upgrade). Not where the section or
+        # the question itself has closed, or was never opened.
         now = utcnow()
         late = {qid: v for qid, v in normalize_answers(session, submitted).items()
-                if section_clock.answerable(session, qid, now)}
+                if _answer_refusal(session, paper_item(session, qid), now) is None}
         session.answers = {**(session.answers or {}), **late}
     result = end_session(session, "completed", reason="submitted")
     queue_receipt(session)
@@ -637,8 +650,8 @@ def _finished(session) -> dict:
 @bp.get("/sessions/<session_id>/paper")
 @limiter.limit("30 per minute", key_func=_session_key)
 def paper(session_id: str):
-    """This candidate's questions, in their order, with the answers saved so far. Only
-    once the exam has started, so nobody reads the questions during the setup check."""
+    """The outline of this candidate's paper: their questions' order, sections, marks and the
+    answers saved so far. What a question says is sent when they open it."""
     session = authed_session(session_id)
     _in_the_exam(session)
     if not session.paper:
@@ -658,9 +671,15 @@ def _in_the_exam(session: ExamSession) -> None:
 
 def _paper_response(session: ExamSession):
     now = utcnow()
-    data = candidate_paper(session, section_clock.hidden_sections(session))
+    data = candidate_paper(session, section_clock.unopened(session))
+    for question in data["questions"]:
+        question.update(question_clock.item_view(session, paper_item(session, question["id"]), now))
     data["sections"] = section_clock.sections_view(session, now)
-    data["server_now"] = iso(now)
+    data["watermark"] = [session.candidate_id, session.id]
+    return _private({**data, "server_now": iso(now)})
+
+
+def _private(data: dict):
     resp = jsonify(data)
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -670,7 +689,8 @@ def _paper_response(session: ExamSession):
 @limiter.limit("30 per minute", key_func=_session_key)
 @one_at_a_time
 def open_section(session_id: str, section_id: int):
-    """Start a timed section's clock and send the paper with its questions."""
+    """Open a section with a time limit, which starts its clock, and send the paper with its
+    questions."""
     session = authed_session(session_id)
     _in_the_exam(session)
     try:
@@ -684,15 +704,56 @@ def open_section(session_id: str, section_id: int):
     return _paper_response(session)
 
 
-@bp.get("/sessions/<session_id>/questions/<question_id>/image")
+# Why a question can't be shown, or its answer can't change.
+CLOSED = {
+    "section_not_open": "Open this section before answering its questions.",
+    "section_closed": "Time is up for this section, so its answers can't change any more.",
+    "question_not_open": "Open this question before answering it.",
+    "question_closed": "Time is up for this question, so its answer can't change any more.",
+    "time_up": "Time is up, so answers can't change any more.",
+}
+
+
+def _answer_refusal(session: ExamSession, item: dict, at) -> str | None:
+    """Why this question's answer can't change now, besides the exam's own end, or None."""
+    section = section_clock.section_open_for_answers(session, item.get("section"), at)
+    if section is not None:
+        return "section_not_open" if section == "not_open" else section
+    return question_clock.answer_refusal(session, item, at)
+
+
+@bp.post("/sessions/<session_id>/questions/<question_id>/open")
 @limiter.limit("120 per minute", key_func=_session_key)
-def question_image(session_id: str, question_id: str):
-    """A question's image, only for a question on this candidate's paper that they can see."""
+@one_at_a_time
+def open_question(session_id: str, question_id: str):
+    """What one question says, sent when the candidate goes to it and only while its answer can
+    still change. Starts its clock if its section limits the time for each question."""
     session = authed_session(session_id)
     _in_the_exam(session)
     item = paper_item(session, question_id)
-    if item is None \
-            or item.get("section") in section_clock.hidden_sections(session):
+    question = db.session.get(Question, question_id) if item else None
+    if question is None:
+        fail(404, "question_not_found")
+    now = utcnow()
+    refused = question_clock.refusal(session, item, now)
+    if refused:
+        fail(409, refused, CLOSED[refused])
+    question_clock.open_question(session, item, now)
+    as_text = text_version.allowed(session) is not None
+    db.session.commit()
+    return _private({"question": question_content(question, item), "as_text": as_text,
+                     **question_clock.item_view(session, item, now), "server_now": iso(now)})
+
+
+@bp.get("/sessions/<session_id>/questions/<question_id>/image")
+@limiter.limit("120 per minute", key_func=_session_key)
+def question_image(session_id: str, question_id: str):
+    """A question's image, only while the candidate can see the question."""
+    session = authed_session(session_id)
+    _in_the_exam(session)
+    item = paper_item(session, question_id)
+    if item is None or question_clock.entry_of(session, question_id) is None \
+            or question_clock.refusal(session, item, utcnow()):
         fail(404, "image_not_found")
     question = db.session.get(Question, question_id)
     db.session.commit()
@@ -706,7 +767,7 @@ def question_image(session_id: str, question_id: str):
         fail(404, "image_not_found")
     resp = make_response(data)
     resp.headers["Content-Type"] = "image/jpeg"
-    resp.headers["Cache-Control"] = "private, max-age=3600"
+    resp.headers["Cache-Control"] = "no-store"
     return resp
 
 
@@ -736,19 +797,18 @@ def save_answer(session_id: str, question_id: str):
              field="option")
     if session.paused_since is not None:
         fail(409, "exam_paused", "Answers are saved again once you're back in the exam.")
-    if not answers_open(session):
-        fail(409, "time_up", "Time is up, so answers can't change any more.")
-    closed = section_clock.section_open_for_answers(session, item.get("section"), utcnow())
-    if closed == "not_open":
-        fail(409, "section_not_open", "Open this section before answering its questions.")
-    if closed == "section_closed":
-        fail(409, "section_closed", "Time is up for this section, so its answers can't "
-             "change any more.", section=item.get("section"))
+    now = utcnow()
+    if not answers_open(session, now):
+        fail(409, "time_up", CLOSED["time_up"])
+    closed = _answer_refusal(session, item, now)
+    if closed:
+        fail(409, closed, CLOSED[closed], section=item.get("section"))
     # Lock the row: two quick answers must not overwrite each other's update.
     db.session.refresh(session, with_for_update=True)
     if session.lock_id is not None:  # locked in the meantime
         fail(409, "exam_locked", LOCKED)
     session.answers = {**(session.answers or {}), question_id: option}
+    question_clock.note_answer(session, question_id, now)
     db.session.commit()
     return jsonify({"saved": True, "question_id": question_id, "option": option})
 

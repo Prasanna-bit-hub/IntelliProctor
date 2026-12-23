@@ -1,6 +1,6 @@
 // Admin drive page: the drive's head, readiness, settings, check-in, duplicate and delete.
 // Tracks and questions are in bank.js, import in bank-import.js, the candidate list in
-// candidates.js and roster photos in roster.js.
+// candidates.js, who gets the text version in text-version.js and roster photos in roster.js.
 import { $, $$, h, setText } from "../lib/dom.js";
 import { initImport } from "./bank-import.js";
 import { initBank, openFirstUnfinished, renderBank } from "./bank.js";
@@ -8,6 +8,7 @@ import { initCandidates } from "./candidates.js";
 import { adminFetch } from "./http.js";
 import { initDownload } from "./download.js";
 import { initRoster } from "./roster.js";
+import { initTextVersion } from "./text-version.js";
 import { initMenuButton } from "../ui/menu.js";
 import { initTilt } from "../ui/tilt.js";
 import { initSwitch, initToggle, setToggle } from "../ui/toggle.js";
@@ -179,6 +180,7 @@ const ctx = { api, ask, announce, apply, change, exam: () => exam };
 initBank(ctx);
 initImport(ctx);
 initCandidates(ctx);
+initTextVersion({ api, announce });
 initRoster({ api, ask, announce });
 
 // Duplicate, and Delete drive (held to confirm) while no candidate has checked in.

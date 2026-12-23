@@ -1,16 +1,17 @@
-// Step 4: the exam. Timer, the candidate's questions from the server in their sections,
-// timed sections that open on request, answer sheet, autosave and gentle notices. The answer
-// key never reaches the browser.
+// Step 4: the exam. Timers, the candidate's questions in their sections, timed sections that open
+// on request, answer sheet, autosave and gentle notices. The server first sends only the paper's
+// outline; what a question says comes when it's opened, and goes from this page when the
+// candidate moves on. The answer key never reaches the browser.
 import { $, h, setText } from "../lib/dom.js";
-import { formatMarks, marksLabel } from "../lib/format.js";
+import { formatLimit, formatMarks, marksLabel } from "../lib/format.js";
 import { clock, sleep } from "../lib/net.js";
-import { renderInline, renderRich } from "../lib/richtext.js";
 import { initHold } from "../ui/hold.js";
 import { handoff, showSkeleton } from "../ui/skeleton.js";
 import { createAnswerSaver } from "./answers.js";
+import { createQuestionView, LETTERS } from "./question-view.js";
 import { createToasts } from "./toasts.js";
 
-const LETTERS = "ABCDEF";
+const SKELETON_AFTER = 250; // ms: most questions arrive sooner
 const SUBMIT_ATTEMPTS = 3;
 const ANNOUNCE_AT = { 300: "5 minutes left.", 60: "1 minute left." };
 const SAVE_TEXT = {
@@ -82,12 +83,20 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   let current = 0;
   let over = false;
   let timer = 0;
-  const images = new Map(); // question id -> object URL
+  let loaded = null;  // what the server sent for the question on screen: { id, text, …, asText }
+  let turn = 0;       // counts the moves between questions, so a late reply is dropped
+  let arriving = Promise.resolve();
+  const page = createQuestionView({
+    signal,
+    loadImage: (id) => api.questionImage(id),
+  });
 
   const total = () => (sections.length ? sections.reduce((n, s) => n + s.questions, 0) : questions.length);
   const answered = () => questions.filter((q) => isAnswered(answers[q.id])).length;
   const sectionOf = (id) => sections.find((s) => s.id === id) || null;
-  const sectionShut = (s) => Boolean(s && (s.closed || (s.ends_at && Date.parse(s.ends_at) <= now())));
+  const timeIsUp = (x) => Boolean(x && (x.closed || (x.ends_at && Date.parse(x.ends_at) <= now())));
+  /** Whose time is up, so that the question can't be seen or changed: "section", "question", "". */
+  const shutBy = (q) => (timeIsUp(sectionOf(q.section)) ? "section" : timeIsUp(q) ? "question" : "");
 
   const saver = createAnswerSaver(api, {
     onState: (state) => {
@@ -98,13 +107,15 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     onLocked: () => leave(null, null),
     onTimeUp: () => finish("time_up"),
     onRejected: (questionId, err) => {
-      if (err.code !== "section_closed") return;
+      const what = { section_closed: "section", question_closed: "question" }[err.code];
       const q = questions.find((x) => x.id === questionId);
-      const section = q && sectionOf(q.section);
-      if (section) section.closed = true;
-      toasts.show("section", "Time is up for that section, so its last change wasn’t saved.", { ttl: 8000 });
+      if (!what || !q) return;
+      const section = sectionOf(q.section);
+      if (what === "section" && section) section.closed = true;
+      else q.closed = true;
+      toasts.show("section", `Time is up for that ${what}, so its last change wasn’t saved.`, { ttl: 8000 });
       renderSlot();
-      if (section) showKeptAnswers(section);
+      showKeptAnswers(what === "section" ? questions.filter((x) => x.section === q.section) : [q]);
     },
   });
 
@@ -147,10 +158,16 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
       else picked.add(optionId);
       value = picked.size ? [...picked].sort((a, b) => a - b) : null;
     }
+    setAnswer(q, value);
+    page.choose(q, value);
+  }
+
+  function setAnswer(q, value) {
     answers[q.id] = value;
     api.save({ answers });
     saver.queue(q.id, value);
-    renderSlot();
+    $("#question-clear").hidden = !isAnswered(value);
+    renderSheet();
   }
 
   function marksLine(q) {
@@ -161,25 +178,24 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   // Only mention marks when they differ between questions or a wrong answer costs marks.
   const marksMatter = () => questions.some((q) => q.negative_marks) || new Set(questions.map((q) => q.marks)).size > 1;
 
-  async function showImage(q, n) {
-    const img = $("#question-image");
-    img.hidden = true;
-    img.removeAttribute("src");
-    if (!q.image) return;
-    let url = images.get(q.id);
-    if (!url) {
-      try {
-        url = URL.createObjectURL(await api.questionImage(q.id));
-        images.set(q.id, url);
-      } catch (err) {
-        console.warn("question image didn’t load", err);
-        return;
-      }
-    }
-    if (slots[current]?.q?.id !== q.id) return; // moved on meanwhile
-    img.src = url;
-    img.alt = `Image for question ${n}`;
-    img.hidden = false;
+  /** "10 questions, 15 minutes, 90 seconds for each question", as far as the section has limits. */
+  const sectionFacts = (s, minute, each) => [
+    plural(s.questions, "question"),
+    s.time_limit_min ? (minute === "min" ? `${s.time_limit_min} min` : plural(s.time_limit_min, minute)) : null,
+    s.question_limit_s ? `${formatLimit(s.question_limit_s)} ${each}` : null,
+  ].filter(Boolean).join(", ");
+
+  function gateNote(section) {
+    const perQuestion = "Each question’s clock starts when you open that question, and keeps running if you go to another one. When it runs out, you can’t see the question or change its answer.";
+    if (!section.time_limit_min) return perQuestion;
+    const whole = "Its clock starts when you open it. When its time is up, its answers can’t change. You can still move between sections.";
+    return section.question_limit_s ? `${whole} ${perQuestion}` : whole;
+  }
+
+  function closedText(what, q) {
+    const chosen = [answers[q.id]].flat();
+    const letters = q.options.map((o, i) => (chosen.includes(o.id) ? LETTERS[i] : null)).filter(Boolean);
+    return `Time is up for this ${what}. ${letters.length ? `You answered ${letters.join(" and ")}.` : "You left this question blank."}`;
   }
 
   function renderGate(slot) {
@@ -188,36 +204,30 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     $("#section-gate").hidden = false;
     setText($("#question-count"), `Questions ${slot.first} to ${slot.first + section.questions - 1} of ${total()}`);
     setText($("#gate-title"), section.name);
-    setText($("#gate-text"), `${plural(section.questions, "question")}, ${plural(section.time_limit_min, "minute")}.`);
+    setText($("#gate-text"), `${sectionFacts(section, "minute", "for each question")}.`);
+    setText($("#gate-note"), gateNote(section));
     setText($("#gate-error"), "");
     $("#gate-open").disabled = false;
   }
 
   function renderQuestion(slot) {
-    const { q, n, section } = slot;
-    const shut = sectionShut(section);
+    const { q, n } = slot;
+    const shut = shutBy(q);
+    const ready = !shut && loaded?.id === q.id;
     $("#question-body").hidden = false;
     $("#section-gate").hidden = true;
     setText($("#question-count"), `Question ${n} of ${total()}`);
-    $("#question-text").replaceChildren(renderRich(q.text));
-    showImage(q, n);
+    if (ready) {
+      page.show(q, n, loaded, { asText: loaded.asText, chosen: answers[q.id], onChoose: (id) => choose(q, id) });
+    } else {
+      page.clear();
+    }
     $("#question-marks").hidden = !marksMatter();
     setText($("#question-marks"), marksLine(q));
-    $("#question-hint").hidden = !q.multi;
+    $("#question-hint").hidden = !(ready && q.multi);
     $("#question-closed").hidden = !shut;
-    const chosen = answers[q.id];
-    const options = $("#question-options");
-    options.setAttribute("role", q.multi ? "group" : "radiogroup");
-    options.replaceChildren(...q.options.map((option, i) => {
-      const on = q.multi ? Array.isArray(chosen) && chosen.includes(option.id) : chosen === option.id;
-      const input = h("input", { type: q.multi ? "checkbox" : "radio", name: `q-${q.id}`, value: String(option.id),
-                                 disabled: shut || null, onchange: () => choose(q, option.id) });
-      input.checked = on;
-      return h("label", { class: `option${q.multi ? " option--multi" : ""}` }, input,
-        h("span", { class: "bubble", "aria-hidden": "true" }, LETTERS[i]),
-        h("span", { class: "option__text" }, renderInline(option.text)));
-    }));
-    $("#question-clear").hidden = shut || !isAnswered(chosen);
+    if (shut) setText($("#question-closed"), closedText(shut, q));
+    $("#question-clear").hidden = !ready || !isAnswered(answers[q.id]);
   }
 
   function renderSlot({ focus = false } = {}) {
@@ -235,12 +245,90 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     $("#question-next").classList.toggle("button--quiet", slot.kind === "gate");
     renderSheet();
     tickSection();
+    tickQuestion();
     if (focus) (slot.kind === "gate" ? $("#gate-title") : $("#question-text")).focus({ preventScroll: true });
   }
 
   function goTo(index) {
     current = Math.max(0, Math.min(index, slots.length - 1));
-    renderSlot({ focus: true });
+    openSlot({ focus: true });
+  }
+
+  /** Show the slot the candidate moved to. A question is asked for each time it's opened: the
+   *  page holds one at a time, and the server times each visit. */
+  function openSlot({ focus = false } = {}) {
+    const { q } = slots[current];
+    turn += 1;
+    if (q && loaded?.id === q.id && !shutBy(q)) {
+      renderSlot({ focus });
+      return;
+    }
+    loaded = null;
+    showProblem("");
+    const waiting = q && !shutBy(q);
+    const body = $("#question-body");
+    if (waiting && body.offsetHeight) body.style.minHeight = `${body.offsetHeight}px`; // no jump while it's empty
+    renderSlot({ focus: focus && !waiting });
+    if (waiting) loadQuestion(q, { focus });
+    else settle();
+  }
+
+  /** The question is in, or there's nothing to wait for. */
+  function settle() {
+    const body = $("#question-body");
+    body.style.minHeight = "";
+    if (!body.classList.contains("is-loading")) return Promise.resolve();
+    body.classList.remove("is-loading");
+    return handoff($("#question-skeleton"));
+  }
+
+  function showProblem(text, { retry = false } = {}) {
+    $("#question-problem").hidden = !text;
+    $("#question-retry").hidden = !retry;
+    setText($("#question-problem-text"), text);
+  }
+
+  async function loadQuestion(q, { focus }) {
+    const mine = turn;
+    const stale = () => over || mine !== turn;
+    const skeleton = setTimeout(() => {
+      if (stale() || $("#question-body").classList.contains("is-loading")) return;
+      $("#question-body").classList.add("is-loading");
+      showSkeleton($("#question-skeleton"));
+    }, SKELETON_AFTER);
+    await arriving.catch(() => {}); // one at a time, so the server knows which one was opened last
+    for (let attempt = 1; !stale(); attempt += 1) {
+      try {
+        arriving = api.openQuestion(q.id);
+        const { question, as_text: asText, ends_at: end, closed } = await arriving;
+        if (stale()) break;
+        Object.assign(q, { ends_at: end, closed });
+        loaded = { ...question, asText };
+        showProblem("");
+        renderSlot({ focus });
+        settle();
+        break;
+      } catch (err) {
+        if (stale()) break;
+        if (err.code === "session_closed") proctor.onClosed();
+        else if (err.code === "exam_locked") leave(null, null);
+        else if (err.code === "time_up") finish("time_up");
+        else if (err.code === "section_closed" || err.code === "question_closed") {
+          (err.code === "section_closed" ? sectionOf(q.section) : q).closed = true;
+          renderSlot({ focus });
+          settle();
+        } else if (err.retryable) {
+          showProblem("Can’t load this question yet. Retrying…");
+          await sleep(Math.min(10000, 1000 * attempt));
+          continue;
+        } else {
+          showProblem(err.message, { retry: true });
+          settle();
+        }
+        break;
+      }
+    }
+    clearTimeout(skeleton);
   }
 
   // The answer sheet mirrors a paper one: a row of bubbles per question, inked when answered,
@@ -251,7 +339,7 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
       return h("li", { class: "sheet__gate" },
         h("button", { type: "button", class: "sheet__row sheet__row--gate", onclick: () => goTo(index),
                       "aria-current": index === current ? "true" : null },
-          h("span", null, `${plural(section.questions, "question")}, ${section.time_limit_min} min`),
+          h("span", null, sectionFacts(section, "min", "each")),
           h("span", { class: "muted" }, "Not opened"),
           sections.length > 1 ? null : h("span", { class: "visually-hidden" }, section.name)));
     }
@@ -262,7 +350,8 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     return h("li", {},
       h("button", { type: "button", class: "sheet__row", onclick: () => goTo(index),
                     "aria-current": index === current ? "true" : null,
-                    "aria-label": `Question ${n}, ${letters.length ? `answered ${letters.join(" and ")}` : "not answered"}` },
+                    "data-shut": shutBy(q) || null,
+                    "aria-label": `Question ${n}, ${letters.length ? `answered ${letters.join(" and ")}` : "not answered"}${shutBy(q) ? ", time is up" : ""}` },
         h("span", { class: "sheet__n mono" }, String(n)),
         q.options.map((o, j) => h("span", { class: "bubble bubble--s", "data-inked": inked(o.id) || null }, LETTERS[j]))));
   }
@@ -282,11 +371,11 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     setText($("#sheet-summary"), left ? `${left} left to answer` : "All answered");
   }
 
-  /** After a refused change, show the answers the server kept for a closed section. */
-  async function showKeptAnswers(section) {
+  /** After a refused change, show the answers the server kept for the questions it closed. */
+  async function showKeptAnswers(closed) {
     try {
       const paper = await api.paper();
-      for (const q of questions.filter((x) => x.section === section.id)) answers[q.id] = paper.answers[q.id] ?? null;
+      for (const q of closed) answers[q.id] = paper.answers[q.id] ?? null;
       api.save({ answers });
       renderSlot();
     } catch (err) {
@@ -304,9 +393,8 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
       const paper = await api.openSection(slot.section.id);
       setPaper(paper);
       answers = { ...paper.answers, ...answers };
-      current = Math.max(0, slots.findIndex((s) => s.kind === "question" && s.section?.id === slot.section.id));
-      renderSlot({ focus: true });
       setText($("#exam-announce"), `${slot.section.name} is open.`);
+      goTo(slots.findIndex((s) => s.kind === "question" && s.section?.id === slot.section.id));
     } catch (err) {
       if (err.code === "session_closed") {
         proctor.onClosed();
@@ -357,9 +445,26 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     box.toggleAttribute("data-low", seconds <= 60);
     if (seconds <= 0 && !section.closed) {
       section.closed = true;
+      loaded = null;
       setText($("#exam-announce"), `Time is up for ${section.name}. Your answers in it are kept.`);
       renderSlot();
     }
+  }
+
+  function tickQuestion() {
+    const q = slots[current]?.q;
+    const running = Boolean(q?.ends_at && !q.closed && !shutBy({ section: q.section }));
+    $("#question-timer").hidden = !running;
+    if (!running) return;
+    const seconds = Math.ceil((Date.parse(q.ends_at) - now()) / 1000);
+    setText($("#question-time-left"), formatRemaining(seconds));
+    $("#question-timer").toggleAttribute("data-low", seconds <= 10);
+    if (seconds === 10) setText($("#exam-announce"), "10 seconds left for this question.");
+    if (seconds > 0) return;
+    q.closed = true;
+    loaded = null;
+    setText($("#exam-announce"), "Time is up for this question. Your answer is kept.");
+    renderSlot();
   }
 
   function tick() {
@@ -367,8 +472,12 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     setText($("#time-left"), formatRemaining(seconds));
     $("#timer").toggleAttribute("data-low", seconds <= 300);
     if (ANNOUNCE_AT[seconds]) setText($("#exam-announce"), ANNOUNCE_AT[seconds]);
-    if (seconds <= 0) finish("time_up");
-    else tickSection();
+    if (seconds <= 0) {
+      finish("time_up");
+      return;
+    }
+    tickSection();
+    tickQuestion();
   }
 
   // ---------------------------------------------------------------- warnings
@@ -407,18 +516,19 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
     toasts.clearAll();
     if (dialog.open) dialog.close();
     if (warningDialog.open) warningDialog.close();
-    for (const url of images.values()) URL.revokeObjectURL(url);
-    images.clear();
+    turn += 1;
+    loaded = null;
+    page.clear();
   }
 
   /** Take the questions off the page: from here on there's nothing to read behind the lock. */
   function hideQuestions() {
-    $("#question-text").replaceChildren();
-    $("#question-options").replaceChildren();
+    loaded = null;
+    page.clear();
+    showProblem("");
+    $("#question-closed").hidden = true;
+    $("#question-body").style.minHeight = "";
     $("#sheet").replaceChildren();
-    const img = $("#question-image");
-    img.removeAttribute("src");
-    img.hidden = true;
     $("#section-gate").hidden = true;
     $("#question-body").hidden = false;
     $("#question-body").classList.add("is-loading");
@@ -496,12 +606,11 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   }, { signal });
   $("#question-clear").addEventListener("click", () => {
     const { q } = slots[current];
-    answers[q.id] = null;
-    api.save({ answers });
-    saver.queue(q.id, null);
-    renderSlot();
+    setAnswer(q, null);
+    page.choose(q, null);
     $("#question-options input")?.focus();
   }, { signal });
+  $("#question-retry").addEventListener("click", () => openSlot({ focus: true }), { signal });
   $("#gate-open").addEventListener("click", openGate, { signal });
   $("#exam-submit").addEventListener("click", askToSubmit, { signal });
   $("#submit-cancel").addEventListener("click", () => dialog.close(), { signal });
@@ -541,11 +650,6 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   proctor.start({ identity, view });
   if (over) return; // they had already left: locked
 
-  const questionsIn = () => {
-    $("#question-body").classList.remove("is-loading");
-    return handoff($("#question-skeleton"));
-  };
-
   loadPaper().then((paper) => {
     if (!paper || over) {
       $("#question-skeleton").hidden = true;
@@ -553,20 +657,20 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
       return;
     }
     setPaper(paper);
+    page.mark(paper.watermark);
     // The server has what was saved; this tab may hold a newer choice that hadn't gone yet,
-    // except in a section whose time is up, where only what the server kept counts.
-    const local = localAnswers(api.saved.answers, questions.filter((q) => !sectionShut(sectionOf(q.section))));
+    // except where the time is up, where only what the server kept counts.
+    const local = localAnswers(api.saved.answers, questions.filter((q) => !shutBy(q)));
     answers = { ...paper.answers, ...local };
     for (const [id, option] of Object.entries(local)) {
       if (!sameAnswer(paper.answers[id], option)) saver.queue(id, option);
     }
     api.save({ answers });
-    const firstOpen = slots.findIndex((s) => s.kind === "question" && !isAnswered(answers[s.q.id]) && !sectionShut(s.section));
+    const firstOpen = slots.findIndex((s) => s.kind === "question" && !isAnswered(answers[s.q.id]) && !shutBy(s.q));
     current = Math.max(0, firstOpen);
     $("#exam-submit").disabled = false;
     $("#question-next").disabled = false;
-    renderSlot();
-    questionsIn();
+    openSlot();
     setText($("#save-state"), Object.keys(paper.answers).length ? SAVE_TEXT.saved : "");
   });
 }

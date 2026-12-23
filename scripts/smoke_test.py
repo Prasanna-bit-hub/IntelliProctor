@@ -163,6 +163,11 @@ def run(base: str, exam_code: str, email: str, password: str) -> None:
         check("questions load", bool(paper.get("questions")), resp.text[:200])
         check("answer key stays on the server", '"correct' not in resp.text)
         first = paper["questions"][0]
+        check("the paper is only an outline", "text" not in first, first)
+        resp = requests.post(f"{api}/questions/{first['id']}/open", headers=auth, timeout=TIMEOUT)
+        check("a question opens", resp.ok and bool(resp.json()["question"]["text"]),
+              resp.text[:200])
+        check("its answer key stays on the server", '"correct' not in resp.text)
         resp = requests.put(f"{api}/answers/{first['id']}", headers=auth, timeout=TIMEOUT,
                             json={"option": first["options"][0]["id"]})
         check("answer is saved", resp.ok, resp.text[:200])

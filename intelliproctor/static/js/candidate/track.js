@@ -1,6 +1,7 @@
 // Step 1b: choosing a track, from a ruled list. Shown only in drives where candidates pick one, and
 // only before the exam starts; the server keeps it fixed from then on.
 import { $, h, setText } from "../lib/dom.js";
+import { formatLimit } from "../lib/format.js";
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -9,8 +10,8 @@ function card(track, current) {
   input.checked = track.id === current;
   const sections = track.sections.map((s) => h("li", null,
     h("span", null, s.name),
-    h("span", { class: "muted" }, [plural(s.questions, "question"), s.time_limit_min ? `${s.time_limit_min} min` : null]
-      .filter(Boolean).join(", "))));
+    h("span", { class: "muted" }, [plural(s.questions, "question"), s.time_limit_min ? `${s.time_limit_min} min` : null,
+      s.question_limit_s ? `${formatLimit(s.question_limit_s)} each` : null].filter(Boolean).join(", "))));
   return h("label", { class: "track-card" }, input,
     h("span", { class: "track-card__body" },
       h("span", { class: "track-card__name" }, track.name),

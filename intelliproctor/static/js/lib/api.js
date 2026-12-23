@@ -173,7 +173,8 @@ export class CandidateApi {
     return request("PUT", this.#url("/track"), { token: this.token, json: { track_id: trackId } });
   }
 
-  /** This candidate's questions (no answer key), sections and the answers saved so far. */
+  /** The outline of this candidate's paper: which questions, their sections and marks, and the
+   *  answers saved so far. What a question says comes from openQuestion(). */
   paper() {
     return request("GET", this.#url("/paper"), { token: this.token });
   }
@@ -183,7 +184,13 @@ export class CandidateApi {
     return request("POST", this.#url(`/sections/${encodeURIComponent(sectionId)}/open`), { token: this.token });
   }
 
-  /** A question's image as a Blob (the token can't go in an <img> URL). */
+  /** What one question says, sent while it's open: { question, as_text, limit_s, ends_at, closed }.
+   *  Starts its clock if its section limits the time for each question. */
+  openQuestion(questionId) {
+    return request("POST", this.#url(`/questions/${encodeURIComponent(questionId)}/open`), { token: this.token });
+  }
+
+  /** An open question's image as a Blob (the token can't go in an <img> URL). */
   async questionImage(questionId) {
     let resp;
     try {

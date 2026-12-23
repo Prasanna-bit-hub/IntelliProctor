@@ -329,6 +329,8 @@ def apply_section_fields(exam: Exam, section: Section, data: dict,
         section.draw_count = optional_int(data, "draw_count", 1, 500)
     if "time_limit_min" in data:
         section.time_limit_min = optional_int(data, "time_limit_min", 1, 600)
+    if "question_limit_s" in data:
+        section.question_limit_s = optional_int(data, "question_limit_s", 10, 3600)
     if "cutoff_percent" in data:
         section.cutoff_percent = optional_int(data, "cutoff_percent", 0, 100)
     if "topic_cap" in data:
@@ -437,6 +439,7 @@ def copy_structure(source: Exam, target: Exam) -> None:
             new_section = Section(name=section.name, position=section.position,
                                   draw_count=section.draw_count,
                                   time_limit_min=section.time_limit_min,
+                                  question_limit_s=section.question_limit_s,
                                   cutoff_percent=section.cutoff_percent,
                                   topic_quotas=dict(section.topic_quotas or {}) or None,
                                   topic_cap=section.topic_cap,
@@ -477,6 +480,7 @@ def section_dict(section: Section) -> dict:
         "position": section.position,
         "draw_count": section.draw_count,
         "time_limit_min": section.time_limit_min,
+        "question_limit_s": section.question_limit_s,
         "cutoff_percent": section.cutoff_percent,
         "shares_section_id": section.shares_section_id,
         "topic_quotas": dict(section.topic_quotas or {}),

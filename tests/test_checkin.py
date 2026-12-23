@@ -5,7 +5,7 @@ import json
 from datetime import timedelta
 from decimal import Decimal
 
-from conftest import get_paper, jpeg_bytes, start_exam
+from conftest import get_paper, jpeg_bytes, open_question, start_exam
 
 from intelliproctor.extensions import db
 from intelliproctor.models import (
@@ -257,11 +257,11 @@ def test_candidates_get_images_only_for_questions_they_can_see(app, client):
     assert client.get(f"{url}/questions/{qid}/image", headers=headers).status_code == 404
     section = get_paper(client, session_id, headers)["sections"][0]
     client.post(f"{url}/sections/{section['id']}/open", headers=headers)
+    assert client.get(f"{url}/questions/{qid}/image", headers=headers).status_code == 404
+    assert open_question(client, session_id, headers, qid).get_json()["question"]["image"] is True
     resp = client.get(f"{url}/questions/{qid}/image", headers=headers)
     assert resp.status_code == 200 and resp.mimetype == "image/jpeg"
-    assert resp.headers["Cache-Control"] == "private, max-age=3600"
-    assert next(q for q in get_paper(client, session_id, headers)["questions"]
-                if q["id"] == qid)["image"] is True
+    assert resp.headers["Cache-Control"] == "no-store"
     # Not on this paper, or without the token: nothing.
     assert client.get(f"{url}/questions/{other_id}/image", headers=headers).status_code == 404
     assert client.get(f"{url}/questions/{qid}/image").status_code == 401

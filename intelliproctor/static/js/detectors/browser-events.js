@@ -1,7 +1,8 @@
 // Browser-level signals. Leaving the exam (another tab, window or app, out of fullscreen, a
 // panel opened beside the page) locks it; engine/leave-watch.js decides when. Copy/paste,
-// right-click and developer tools below the page only raise events. Nothing is watched until
-// arm() is called, while the exam runs: camera and microphone prompts come before that.
+// printing, right-click and developer tools below the page only raise events, and selecting or
+// dragging anything does nothing. Nothing is watched until arm() is called, while the exam runs:
+// camera and microphone prompts come before that.
 //
 // These are deterrents, not a lockdown: a determined user can bypass any of them.
 import { LeaveWatch } from "../engine/leave-watch.js";
@@ -58,11 +59,18 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
     event.preventDefault();
     onInstant("context_menu");
   };
-  // A reload locks the exam, so a stray F5 or Ctrl+R does nothing.
+  const onDragOrSelect = (event) => {
+    if (armed) event.preventDefault();
+  };
+  // A reload locks the exam, and so does the window that Ctrl+P or Ctrl+S opens, so those keys do
+  // nothing. The page also prints blank (candidate.css), whichever way printing starts.
   const onKey = (event) => {
     if (!armed) return;
-    const reload = event.key === "F5" || ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "r");
-    if (reload) event.preventDefault();
+    const key = event.key.toLowerCase();
+    const command = event.ctrlKey || event.metaKey;
+    if (key !== "f5" && !(command && ["r", "p", "s"].includes(key))) return;
+    event.preventDefault();
+    if (key === "p") onInstant("copy_paste", { action: "print" });
   };
   const checkDevtools = () => {
     if (!armed) return;
@@ -75,6 +83,7 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
   onViewChange(() => leave.check(), signal);
   for (const type of ["copy", "cut", "paste"]) document.addEventListener(type, onClipboard, { signal });
   document.addEventListener("contextmenu", onContextMenu, { signal });
+  for (const type of ["dragstart", "selectstart"]) document.addEventListener(type, onDragOrSelect, { signal });
   document.addEventListener("keydown", onKey, { signal });
 
   return {

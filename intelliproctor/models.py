@@ -187,6 +187,8 @@ class Section(db.Model):
     topic_quotas: Mapped[dict | None] = mapped_column(JSON)
     topic_cap: Mapped[int | None] = mapped_column(Integer)
     difficulty_mix: Mapped[dict | None] = mapped_column(JSON)
+    # Seconds a candidate has for each question, from when they open it (question_clock.py).
+    question_limit_s: Mapped[int | None] = mapped_column(Integer)
 
     track: Mapped[Track] = relationship(back_populates="sections", foreign_keys=[track_id])
     shares: Mapped[Section | None] = relationship(remote_side=[id])
@@ -350,6 +352,8 @@ class ExamSession(db.Model):
     # or saved until a reviewer decides, and paused_since holds when the clock stopped.
     lock_id: Mapped[str | None] = mapped_column(String(36), index=True)
     lock_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # When each question was opened and answered, and how long it was shown (question_clock.py).
+    question_log: Mapped[dict | None] = mapped_column(JSON)
     # The page load that holds the exam; a different one on a running exam is a reload.
     page_id: Mapped[str | None] = mapped_column(String(36))
     # Heartbeats only, unlike last_seen_at: a page that saves answers but has stopped sending
@@ -513,9 +517,10 @@ class RosterPhoto(db.Model):
 
 
 class CandidateAccess(db.Model):
-    """What reviewers decided about a candidate ID's check-ins: a block, and extra attempts
-    not used yet. ``exam_id`` NULL is a block for every exam. The history of decisions is in
-    the session log (access.HISTORY); reason, by and at are about the current status."""
+    """What reviewers decided about a candidate ID: a block, extra attempts not used yet, and
+    the text version of the questions (text_version.py). ``exam_id`` NULL is a block for every
+    exam. The history of decisions is in the session log (access.HISTORY); reason, by and at
+    are about the current status."""
 
     __tablename__ = "candidate_access"
     __table_args__ = (UniqueConstraint("exam_id", "candidate_key"),)
@@ -531,6 +536,9 @@ class CandidateAccess(db.Model):
     reason: Mapped[str | None] = mapped_column(Text)
     by: Mapped[str | None] = mapped_column(String(255))
     at: Mapped[datetime | None] = mapped_column(DateTime)
+    text_version: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    text_version_by: Mapped[str | None] = mapped_column(String(255))
+    text_version_at: Mapped[datetime | None] = mapped_column(DateTime)
 
 
 class RosterEntry(db.Model):

@@ -73,3 +73,9 @@ export function formatMarks(value) {
 export function marksLabel(value) {
   return `${formatMarks(value)} ${Number(value) === 1 ? "mark" : "marks"}`;
 }
+
+/** A time per question: "45 seconds", "2 minutes", "90 seconds". */
+export function formatLimit(seconds) {
+  const [n, unit] = seconds % 60 ? [seconds, "second"] : [seconds / 60, "minute"];
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+}

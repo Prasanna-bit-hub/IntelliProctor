@@ -883,8 +883,17 @@ input[readonly].input {
   align-items: start;
 }
 
-.roster__one .button {
+.roster__one .button,
+.text-version__add .button {
   margin-top: 1.7rem;
+}
+
+.text-version__add {
+  display: grid;
+  grid-template-columns: minmax(9rem, 18rem) auto;
+  gap: var(--space-3);
+  align-items: start;
+  justify-content: start;
 }
 
 .roster__many-label {

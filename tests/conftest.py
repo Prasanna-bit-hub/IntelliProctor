@@ -183,6 +183,20 @@ def get_paper(client, session_id, headers) -> dict:
     return resp.get_json()
 
 
+def open_question(client, session_id, headers, question_id):
+    return client.post(f"/api/sessions/{session_id}/questions/{question_id}/open", headers=headers)
+
+
+def read_questions(client, session_id, headers) -> list[dict]:
+    """Every question as the candidate reads it: opened one by one, in the paper's order."""
+    out = []
+    for item in get_paper(client, session_id, headers)["questions"]:
+        resp = open_question(client, session_id, headers, item["id"])
+        assert resp.status_code == 200, resp.get_json()
+        out.append(resp.get_json()["question"])
+    return out
+
+
 def save_answer(client, session_id, headers, question_id, option):
     return client.put(f"/api/sessions/{session_id}/answers/{question_id}", headers=headers,
                       json={"option": option})

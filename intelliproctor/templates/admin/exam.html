@@ -238,6 +238,30 @@
     <p class="candidates__actions"><button class="button button--quiet button--small" type="button" id="candidates-clear" hidden>Remove everyone</button></p>
   </section>
 
+  <section class="band text-version" aria-labelledby="text-version-h">
+    <div class="band__head">
+      <div>
+        <h2 id="text-version-h">Text version</h2>
+        <p>Questions are shown as pictures, so they’re harder to copy or hand to an AI tool. A screen reader can’t read a picture. Add the ID of a candidate who needs one, and they get normal text in this drive. You can add someone during their exam too: it applies from the next question they open.</p>
+      </div>
+      <p class="muted" id="text-version-count"></p>
+    </div>
+    <form class="text-version__add" id="text-version-form" novalidate>
+      <div class="field">
+        <label for="text-version-id">Candidate ID</label>
+        <input class="input mono" id="text-version-id" maxlength="64" autocomplete="off" spellcheck="false">
+        <p class="field-error" id="text-version-error" role="alert"></p>
+      </div>
+      <button class="button button--small" type="submit">Give text version</button>
+    </form>
+    <div class="table-shell candidates__table" id="text-version-table" hidden>
+      <table class="sessions">
+        <thead><tr><th scope="col">Candidate ID</th><th scope="col">Turned on</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+        <tbody id="text-version-list"></tbody>
+      </table>
+    </div>
+  </section>
+
   <section class="band roster" aria-labelledby="roster-h">
     <div class="band__head">
       <div>
@@ -432,6 +456,12 @@
           <div class="unit"><input class="input mono" id="sec-time_limit_min" type="number" inputmode="numeric" min="1" max="600" aria-describedby="sec-time_limit_min-hint"><span>min</span></div>
           <p class="hint" id="sec-time_limit_min-hint">Blank: no separate limit.</p>
           <p class="field-error" id="sec-time_limit_min-error"></p>
+        </div>
+        <div class="field">
+          <label for="sec-question_limit_s">Time per question</label>
+          <div class="unit"><input class="input mono" id="sec-question_limit_s" type="number" inputmode="numeric" min="10" max="3600" aria-describedby="sec-question_limit_s-hint"><span>sec</span></div>
+          <p class="hint" id="sec-question_limit_s-hint">Blank: no limit. Starts when they open the question.</p>
+          <p class="field-error" id="sec-question_limit_s-error"></p>
         </div>
         <div class="field">
           <label for="sec-cutoff_percent">Cut-off</label>

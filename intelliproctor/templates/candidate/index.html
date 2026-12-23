@@ -62,6 +62,7 @@
         <h1 id="details-title" class="display" tabindex="-1">Let’s check you in.</h1>
         <p class="lede">This exam is proctored in your browser. First we’ll check your camera,
           microphone and lighting, which takes about a minute.</p>
+        <p class="muted details__note">Questions are shown as pictures. If you use a screen reader, ask the exam’s admin for the text version first.</p>
 
         <form id="details-form" class="form" novalidate>
           <div class="field">
@@ -431,6 +432,7 @@
         </ul>
         <p>A locked exam hides your questions and stops the clock. Only an admin can unlock it, so you may have to wait. Your saved answers are kept.</p>
         <p class="muted">Turn off notifications and close your other apps now, so nothing pops up over the exam.</p>
+        <p class="muted">Questions are shown as pictures. If you use a screen reader, ask the exam’s admin for the text version before you start.</p>
       </section>
       <div class="ready__checks">
         <ul class="checklist">
@@ -466,6 +468,7 @@
       <div class="timers">
         <p class="timer" id="timer" role="timer"><span class="timer__value mono" id="time-left">--:--</span> <span class="timer__label">left</span></p>
         <p class="timer timer--section" id="section-timer" role="timer" hidden><span class="timer__value mono" id="section-time-left">--:--</span> <span class="timer__label" id="section-timer-label">left in this section</span></p>
+        <p class="timer timer--section" id="question-timer" role="timer" hidden><span class="timer__value mono" id="question-time-left">--:--</span> <span class="timer__label">left for this question</span></p>
       </div>
       <button class="button button--quiet" type="button" id="exam-submit">Submit exam</button>
     </div>
@@ -478,15 +481,20 @@
 
     <div class="exam" id="exam-body">
       <div class="question">
+        <canvas class="question__watermark" id="question-watermark" aria-hidden="true"></canvas>
         <p class="question__section" id="question-section" hidden></p>
         <p class="muted" id="question-count">Loading your questions…</p>
         <div class="question__body handoff is-loading" id="question-body">
           <div class="question__text rich" id="question-text" tabindex="-1"></div>
-          <img class="question__image" id="question-image" alt="" hidden>
+          <canvas class="question__image" id="question-image" role="img" hidden></canvas>
           <p class="question__marks muted" id="question-marks" hidden></p>
           <p class="question__hint" id="question-hint" hidden>Choose every correct answer.</p>
           <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
-          <p class="question__closed" id="question-closed" hidden>Time is up for this section. Your answers in it are kept.</p>
+          <p class="question__closed" id="question-closed" hidden></p>
+          <div class="question__problem" id="question-problem" role="alert" hidden>
+            <p id="question-problem-text"></p>
+            <button class="button button--quiet button--small" type="button" id="question-retry">Try again</button>
+          </div>
           <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
           <div class="handoff__skeleton question-skeleton" id="question-skeleton" aria-hidden="true">
             <span class="sk sk--line"></span>
@@ -500,7 +508,7 @@
         <div class="gate" id="section-gate" hidden>
           <h2 class="gate__title" id="gate-title" tabindex="-1"></h2>
           <p id="gate-text"></p>
-          <p class="gate__note">Its clock starts when you open it. When its time is up, its answers can’t change. You can still move between sections.</p>
+          <p class="gate__note" id="gate-note"></p>
           <button class="button" type="button" id="gate-open">Open this section</button>
           <p class="field-error" id="gate-error" role="alert"></p>
         </div>

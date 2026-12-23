@@ -19,7 +19,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import select
 from werkzeug.exceptions import RequestEntityTooLarge
 
-from . import candidate_list, question_bank
+from . import candidate_list, question_bank, text_version
 from .admin import LogoutForm, _stored_photo
 from .exams import (
     ExamError,
@@ -37,7 +37,7 @@ from .extensions import db
 from .identity import IdentityError, delete_roster_photo, roster_dict, save_roster_photo
 from .models import Exam, Question, RosterPhoto, Section, Track
 from .report import resolve_tz
-from .services import SnapshotError, clean_snapshot
+from .services import SnapshotError, clean_snapshot, notify_admins
 from .storage import StorageError, question_image_key
 from .tracks import (
     MAX_SECTIONS,
@@ -639,6 +639,30 @@ def api_clear_candidates(exam_id: int):
     _still_ready(exam)
     db.session.commit()
     return jsonify({"candidates": [], "exam": exam_dict(exam, _origin(), with_questions=True)})
+
+
+# --------------------------------------------------------------------------- text version
+
+@bp.get("/api/exams/<int:exam_id>/text-version")
+@login_required
+def api_text_versions(exam_id: int):
+    return jsonify({"candidates": text_version.listed(_exam(exam_id))})
+
+
+@bp.post("/api/exams/<int:exam_id>/text-version")
+@login_required
+def api_set_text_version(exam_id: int):
+    """{"candidate_id", "on"}: who gets this drive's questions as normal text, for a screen
+    reader. The ID needn't be on the candidate list, or have checked in yet."""
+    exam = _exam(exam_id)
+    data = _body()
+    if not isinstance(data.get("on"), bool):
+        raise ExamError("Must be true or false.", "on")
+    live = text_version.set_for(exam, data.get("candidate_id"), data["on"], current_user.email)
+    db.session.commit()
+    if live is not None:
+        notify_admins(live)
+    return jsonify({"candidates": text_version.listed(exam)})
 
 
 # --------------------------------------------------------------------------- roster photos

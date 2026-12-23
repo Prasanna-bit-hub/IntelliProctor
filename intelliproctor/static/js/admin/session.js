@@ -58,6 +58,7 @@ function renderHeader(s) {
   setText($("#fact-when"), `${s.started_at ? "Started" : "Checked in"} ${formatDay(at).replace(/^[TY]/, (c) => c.toLowerCase())} at ${formatClock(at)}`);
   setText($("#fact-length"), s.started_at ? formatDuration(lengthMs(s)) : "");
   setText($("#fact-attempt"), s.access.attempts > 1 ? `Attempt ${s.access.attempt} of ${s.access.attempts}` : "");
+  setText($("#fact-text"), data.text_version ? "Questions as text" : "");
   // A reviewer can resume any session ended early; a waiting request, and the check-in access
   // panel when it offers the choice, have their own buttons.
   $("#resume-session").hidden = !data.can_resume || s.resume_pending || data.access.state === "review";
@@ -502,6 +503,15 @@ function menuItems() {
   const items = [...accessItems(s, access.open, () => decision.open("resume", who(data))), { separator: true }];
   if (s.locked) items.push({ label: "Unlock…", onSelect: () => decision.open("unlock", who(data)) });
   if (s.status === "live") {
+    const on = !data.text_version;
+    items.push({
+      label: on ? "Show questions as text" : "Show questions as pictures",
+      onSelect: () => act(async () => {
+        await adminFetch(`${api}/text-version`, { method: "POST", json: { on } });
+        await load();
+      }, on ? `${s.candidate_name} gets normal text, for a screen reader, from the next question they open.`
+        : `${s.candidate_name} sees pictures again from the next question they open.`),
+    });
     items.push({
       label: "End exam now", danger: true, hold: true, hint: "Hold",
       onSelect: () => act(async () => {

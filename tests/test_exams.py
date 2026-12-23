@@ -10,6 +10,8 @@ from conftest import (
     get_paper,
     make_single_track,
     new_candidate,
+    open_question,
+    read_questions,
     save_answer,
     start_exam,
 )
@@ -37,9 +39,10 @@ def question(text="What is 2 + 2?", options=("3", "4", "5"), correct=1, marks=1,
 
 
 def create_exam(admin_client, code="MATH-101", questions=(), active=True, **settings):
-    """A one-track drive. Without the ID check unless asked: test_id_check covers that."""
+    """A one-track drive, in the order written and without the ID check, unless asked."""
     resp = admin_json(admin_client, "POST", "/admin/api/exams",
                       {"name": "Algebra", "code": code, "duration_min": 30, "id_check": False,
+                       "shuffle_questions": False, "shuffle_options": False,
                        **settings})
     assert resp.status_code == 201, resp.get_json()
     exam_id = resp.get_json()["exam"]["id"]
@@ -132,7 +135,8 @@ def test_questions_open_only_when_the_exam_starts(client):
     start_exam(client, session_id, headers)
     paper = get_paper(client, session_id, headers)
     assert [q["number"] for q in paper["questions"]] == [1, 2, 3, 4, 5]
-    assert paper["questions"][0]["text"].startswith("A train leaves")
+    first = open_question(client, session_id, headers, paper["questions"][0]["id"])
+    assert first.get_json()["question"]["text"]
     assert paper["answers"] == {}
 
 
@@ -149,6 +153,9 @@ def test_the_answer_key_never_reaches_the_candidate(client, admin_client):
     bodies.append(start_exam(client, session_id, headers))
     paper = get_paper(client, session_id, headers)
     bodies.append(paper)
+    questions = read_questions(client, session_id, headers)
+    bodies.append(open_question(client, session_id, headers, questions[0]["id"]).get_json())
+    bodies.extend(questions)
     q = paper["questions"][0]
     bodies.append(save_answer(client, session_id, headers, q["id"], q["options"][0]["id"])
                   .get_json())
@@ -160,7 +167,8 @@ def test_the_answer_key_never_reaches_the_candidate(client, admin_client):
         assert not keys_in(body) & KEY_NAMES, body
         assert "correct" not in json.dumps(body)
     # Options are identified by their place in the exam as written, never flagged.
-    assert all(set(o) == {"id", "text"} for q in paper["questions"] for o in q["options"])
+    assert all(set(o) == {"id"} for q in paper["questions"] for o in q["options"])
+    assert all(set(o) == {"id", "text"} for q in questions for o in q["options"])
 
 
 def test_shuffled_papers_differ_between_candidates_but_not_between_reloads(admin_client, client):
@@ -175,16 +183,23 @@ def test_shuffled_papers_differ_between_candidates_but_not_between_reloads(admin
         assert first.pop("server_now") and again.pop("server_now")
         assert first == again
         orders.add(tuple((q["text"], tuple(o["id"] for o in q["options"]))
-                         for q in first["questions"]))
+                         for q in read_questions(client, session_id, headers)))
     assert len(orders) > 1
 
 
 def test_unshuffled_papers_keep_the_written_order(admin_client, client):
     create_exam(admin_client, "PLAIN-1", questions=[question(f"Q{i}") for i in range(3)])
     session_id, headers = started(client, None, "PLAIN-1")
-    paper = get_paper(client, session_id, headers)
-    assert [q["text"] for q in paper["questions"]] == ["Q0", "Q1", "Q2"]
-    assert [o["id"] for o in paper["questions"][0]["options"]] == [0, 1, 2]
+    questions = read_questions(client, session_id, headers)
+    assert [q["text"] for q in questions] == ["Q0", "Q1", "Q2"]
+    assert [o["id"] for o in questions[0]["options"]] == [0, 1, 2]
+
+
+def test_new_drives_shuffle_questions_and_options(admin_client):
+    resp = admin_json(admin_client, "POST", "/admin/api/exams",
+                      {"name": "Algebra", "code": "NEW-1", "duration_min": 30})
+    exam = resp.get_json()["exam"]
+    assert exam["shuffle_questions"] is True and exam["shuffle_options"] is True
 
 
 # --------------------------------------------------------------------------- autosave

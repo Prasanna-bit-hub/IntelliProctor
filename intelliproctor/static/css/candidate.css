@@ -1240,7 +1240,39 @@
 }
 
 .question {
+  position: relative;
+  overflow: clip;
   padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+/* Questions are drawn on canvases (candidate/question-canvas.js), and nothing here can be selected. */
+.question > :not(.question__watermark) {
+  position: relative;
+}
+
+.step--exam {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+canvas.drawn {
+  display: block;
+  max-width: 100%;
+}
+
+.rich__code > canvas.drawn {
+  max-width: none;
+}
+
+/* The candidate's ID and the session's, behind the question: there in a photo of the screen, too
+ * faint to get in the way of reading. */
+.question__watermark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: color-mix(in srgb, var(--ink) 9%, transparent);
+  font-size: 13px;
+  pointer-events: none;
 }
 
 .question__section {
@@ -1325,6 +1357,17 @@
   font-weight: 600;
 }
 
+.question__problem {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+}
+
+.question__problem[hidden] {
+  display: none;
+}
+
 .question__closed {
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -1378,9 +1421,13 @@
   border-top: 1px solid var(--rule);
 }
 
+.options:empty {
+  display: none;
+}
+
 .option {
   display: grid;
-  grid-template-columns: 2rem 1fr;
+  grid-template-columns: 2rem minmax(0, 1fr);
   gap: var(--space-4);
   align-items: center;
   min-height: 60px;
@@ -1597,6 +1644,10 @@
 
 .sheet__section:first-child {
   margin-top: 0;
+}
+
+.sheet__row[data-shut] .sheet__n {
+  text-decoration: line-through;
 }
 
 .sheet__row--gate {
@@ -1855,4 +1906,11 @@
   padding-left: var(--space-4);
   border-left: 3px solid var(--line-strong);
   white-space: pre-line;
+}
+
+/* The exam page prints blank. */
+@media print {
+  .step--exam {
+    display: none !important;
+  }
 }
