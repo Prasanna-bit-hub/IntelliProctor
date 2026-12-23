@@ -188,7 +188,8 @@ def test_the_server_decides_with_its_own_threshold(app, client, admin_client):
     session_id, headers = checked_in(app, client)
     assert check(client, session_id, headers, near(ME, THRESHOLD + 0.01)).get_json() == {
         "ok": True, "proctoring": {"status": "live", "warning": 0, "acknowledged": False,
-                                   "resuming": False, "identity": "check"}}
+                                   "started": True, "locked": False, "resuming": False,
+                                   "identity": "check"}}
     assert check(client, session_id, headers, near(ME, THRESHOLD - 0.01)).status_code == 200
     with app.app_context():
         results = [c.result for c in db.session.query(IdentityCheck).order_by(IdentityCheck.id)]

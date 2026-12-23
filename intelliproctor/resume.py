@@ -114,7 +114,8 @@ def resume_session(session: ExamSession, admin_email: str,
     if request is not None:
         request.status, request.decided_at, request.decided_by = "approved", now, admin_email
         request.note = note
-    session.paused_since = session.ended_at or now
+    # Already stopped when it ended (locked, or still redoing the check): count from then.
+    session.paused_since = session.paused_since or session.ended_at or now
     session.status, session.end_reason, session.ended_at = "live", None, None
     session.last_seen_at = now  # the candidate has a few minutes to come back
     session.resume_count = (session.resume_count or 0) + 1

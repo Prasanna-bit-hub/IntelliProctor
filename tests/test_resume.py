@@ -106,7 +106,9 @@ def test_resuming_excludes_the_stopped_time_and_lowers_the_limit(app, client, ad
 
     # Paused until the candidate is checked again: no warnings, no answers.
     assert heartbeat(client, stopped).get_json()["resuming"] is True
-    question = get_paper(client, session_id, headers)["questions"][0]
+    paper = client.get(f"/api/sessions/{session_id}/paper", headers=headers)
+    assert paper.status_code == 409 and paper.get_json()["error"] == "exam_paused"
+    question = {"id": stored(app, session_id).paper["questions"][0]["id"]}
     blocked = save_answer(client, session_id, headers, question["id"], 0)
     assert blocked.status_code == 409 and blocked.get_json()["error"] == "exam_paused"
 

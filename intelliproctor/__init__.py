@@ -55,11 +55,15 @@ def create_app(test_config: dict | None = None) -> Flask:
     socketio.init_app(app, async_mode="threading", cors_allowed_origins=origins)
     app.extensions["snapshot_storage"] = build_storage(app.config)
 
-    from . import admin, api, email_admin, exam_admin, id_admin, pages, results
+    from . import admin, api, email_admin, exam_admin, heartbeats, id_admin, pages, results
     from .access import number_old_sessions
     from .cli import register_cli, seed_admin
     from .exams import attach_legacy_sessions, seed_exams
+    from .models import utcnow
     from .tracks import ensure_structure
+
+    # Silence from before this process was listening isn't held against anyone.
+    app.extensions[heartbeats.WATCHING_SINCE] = utcnow()
 
     app.register_blueprint(api.bp)
     app.register_blueprint(admin.bp)
@@ -88,16 +92,19 @@ def create_app(test_config: dict | None = None) -> Flask:
 
 
 def start_background_jobs(app: Flask) -> None:
-    """Start the retention cleanup and the email sender in the process that serves requests.
+    """Start the retention cleanup, the email sender and the heartbeat watcher in the process
+    that serves requests.
 
     Not called from create_app(): under ``gunicorn --preload`` that runs in the parent
     process, and threads don't survive the fork. See gunicorn.conf.py and app.py.
     """
+    from .heartbeats import start_watcher
     from .mail import start_sender
 
     if app.config["RETENTION_ON_STARTUP"]:
         threading.Thread(target=_startup_cleanup, args=(app,), daemon=True).start()
     start_sender(app)
+    start_watcher(app)
 
 
 def _startup_cleanup(app: Flask) -> None:

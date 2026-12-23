@@ -65,6 +65,8 @@ class ScoreResult:
     verdict: str
     total_penalty: Decimal
     breakdown: list[TypeBreakdown]
+    # Labels of the events that a person should look at whatever the score (needs_review).
+    to_review: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
         return {
@@ -111,6 +113,7 @@ def compute_score(
     rules = rules or load_rules()
     by_type: dict[str, TypeBreakdown] = {}
     flagged = False
+    to_review: list[str] = []
     for event in events:
         rule = rules["rules"].get(event.type)
         if rule is None:
@@ -122,10 +125,12 @@ def compute_score(
         item.total_ms += max(int(event.duration_ms or 0), 0)
         item.penalty += event_penalty(event.type, event.duration_ms, rules)
         flagged = flagged or rule.get("flags_session", False)
+        if rule.get("needs_review") and rule["label"] not in to_review:
+            to_review.append(rule["label"])
 
     total = sum((b.penalty for b in by_type.values()), Decimal(0))
     base = Decimal(str(rules["scoring"]["base"]))
     score = int(max(base - total, Decimal(0)).quantize(Decimal(1), ROUND_HALF_UP))
     computed = "FLAGGED" if flagged else verdict_for(score, rules)
     breakdown = sorted(by_type.values(), key=lambda b: (-b.penalty, b.type))
-    return ScoreResult(score, computed, override or computed, total, breakdown)
+    return ScoreResult(score, computed, override or computed, total, breakdown, to_review)

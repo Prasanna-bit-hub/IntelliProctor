@@ -8,9 +8,11 @@ Rules, checked in this order (the first that applies wins):
 * **Not eligible**: failed the exam (below the track's pass mark, or below a section's
   cut-off), or the integrity verdict is FLAGGED, or the exam was ended automatically for low
   integrity.
-* **Needs review**: passed, but the verdict is REVIEW or integrity is below the exam's
-  ``eligibility_min_integrity``.
-* **Eligible**: passed, integrity at or above the minimum, and the verdict is CLEAN.
+* **Needs review**: passed, but the verdict is REVIEW, integrity is below the exam's
+  ``eligibility_min_integrity``, the exam was locked, or something was recorded that a person
+  should look at (``session.review_reasons``).
+* **Eligible**: passed, integrity at or above the minimum, the verdict is CLEAN, and nothing
+  waits for a person.
 
 The verdict is the effective one, so a reviewer's verdict override feeds through. A reviewer
 can also override the outcome itself, with a note; the calculated outcome is kept alongside.
@@ -54,10 +56,12 @@ def _pct(value) -> str:
 
 def compute_outcome(*, passed: bool | None, percent, pass_percent: int, integrity: int,
                     verdict: str, status: str, min_integrity: int, markable: bool = True,
-                    missed_cutoffs: Sequence[Mapping] = ()) -> tuple[str | None, str]:
+                    missed_cutoffs: Sequence[Mapping] = (),
+                    review_reasons: Sequence[str] = ()) -> tuple[str | None, str]:
     """(outcome, reason) for one session. ``passed`` is None while it isn't marked.
     ``missed_cutoffs``: the sections below their cut-off, as ``{"name", "percent",
-    "cutoff_percent"}``."""
+    "cutoff_percent"}``. ``review_reasons``: why a person should look whatever the score, as
+    clauses such as "the exam was locked once"."""
     if passed is None:
         if status == "live":
             return None, "The outcome is decided when the exam ends."
@@ -86,6 +90,9 @@ def compute_outcome(*, passed: bool | None, percent, pass_percent: int, integrit
     if integrity < min_integrity:
         return NEEDS_REVIEW, (f"Passed with {_pct(percent)}, but integrity {integrity} is below "
                               f"the {min_integrity} this exam needs.")
+    if review_reasons:
+        return NEEDS_REVIEW, (f"Passed with {_pct(percent)}, but {' and '.join(review_reasons)}, "
+                              "so a person should decide.")
     return ELIGIBLE, f"Passed with {_pct(percent)}, integrity {integrity}, verdict Clean."
 
 
@@ -102,6 +109,7 @@ def session_outcome(session) -> Outcome:
         min_integrity=int(policy.get("eligibility_min_integrity", DEFAULT_MIN_INTEGRITY)),
         markable=bool(session.paper),
         missed_cutoffs=[s for s in session.section_results or [] if not s.get("passed", True)],
+        review_reasons=session.review_reasons or [],
     )
     override = session.outcome_override if session.outcome_override in OUTCOMES else None
     return Outcome(override or computed, computed, override, reason)

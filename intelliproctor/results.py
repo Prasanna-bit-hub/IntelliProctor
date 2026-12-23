@@ -6,9 +6,9 @@ out, sends it, and corrects it when the outcome changes afterwards.
   decides it.
 * ``auto_clear`` drives: a result goes out by itself RESULT_AUTO_RELEASE_MINUTES after the
   candidate submits, but only when nothing about the session needs a person: verdict Clean,
-  no identity issue, a calculated outcome of Eligible or Not eligible, no reviewer change.
-  Everything else waits for an admin. A rejection that a proctoring flag is part of is never
-  sent automatically.
+  no identity issue, never locked, nothing recorded that a person should look at, a
+  calculated outcome of Eligible or Not eligible, no reviewer change. Everything else waits
+  for an admin. A rejection that a proctoring flag is part of is never sent automatically.
 * After a result has gone out, a change of outcome (a reviewer's verdict or outcome) sends
   a correction, and the session log says so.
 """
@@ -84,6 +84,7 @@ def auto_release_ok(session: ExamSession) -> bool:
             and session.final_verdict == "CLEAN"
             and session.verdict_override is None and session.outcome_override is None
             and identity_state(session)[0] != "warn"
+            and not session.review_reasons
             and release_state(session) == "ready"
             and not flagged_rejection(session))
 

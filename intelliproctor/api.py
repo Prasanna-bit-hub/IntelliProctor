@@ -10,13 +10,12 @@ from __future__ import annotations
 import functools
 import json
 import re
-import threading
 import uuid
 from datetime import timedelta
 
 from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 
-from . import access, id_verification, section_clock
+from . import access, exam_lock, heartbeats, id_verification, section_clock
 from .audit import CANDIDATE, log_entry
 from .candidate_list import listed
 from .exams import (
@@ -54,6 +53,7 @@ from .services import (
     read_session_token,
     score_session,
     session_deadline,
+    session_guard,
     store_snapshot,
     sweep_stale_sessions,
 )
@@ -67,23 +67,15 @@ csrf.exempt(bp)
 MAX_EVENT_MS = 6 * 3600 * 1000
 CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
 
-# A candidate's page can send an event, a heartbeat and an identity check at the same moment,
-# and each may move the warning ladder. Without this, two requests that both read "warned
-# once" would both show and log the final warning. The views that change the ladder run one
-# at a time per session: a lock in this process (the app runs as one, and it covers SQLite),
-# and the session's row locked until commit (Postgres, should there ever be more processes).
-_SESSION_LOCKS = [threading.Lock() for _ in range(256)]
+LOCKED = "Your exam is locked. Someone running it has to unlock it before you can go on."
 
 
 def one_at_a_time(view):
+    """For views that move the warning ladder or the exam lock (services.session_guard)."""
     @functools.wraps(view)
     def wrapper(session_id: str, *args, **kwargs):
-        with _SESSION_LOCKS[hash(session_id) % len(_SESSION_LOCKS)]:
-            g.serialized_session = session_id
-            try:
-                return view(session_id, *args, **kwargs)
-            finally:
-                g.pop("serialized_session", None)
+        with session_guard(session_id):
+            return view(session_id, *args, **kwargs)
     return wrapper
 
 
@@ -141,7 +133,10 @@ def number(value, field: str, lo: float, hi: float, required: bool = True) -> fl
     return float(value)
 
 
-def authed_session(session_id: str, allow_closed: bool = False) -> ExamSession:
+def authed_session(session_id: str, allow_closed: bool = False,
+                   allow_locked: bool = False) -> ExamSession:
+    """The session this request's token is for. A locked exam refuses everything except the
+    few calls that say otherwise: asking about the lock, and sending evidence."""
     header = request.headers.get("Authorization", "")
     token = header[7:].strip() if header.startswith("Bearer ") else ""
     token_session = read_session_token(token) if token else None
@@ -156,6 +151,8 @@ def authed_session(session_id: str, allow_closed: bool = False) -> ExamSession:
         fail(404, "session_not_found")
     if session.status != "live" and not allow_closed:
         fail(409, "session_closed", "This session has ended.", status=session.status)
+    if session.lock_id is not None and not allow_locked:
+        fail(409, "exam_locked", LOCKED)
     session.last_seen_at = utcnow()
     return session
 
@@ -419,6 +416,9 @@ def choose_track(session_id: str):
 @limiter.limit("10 per minute", key_func=_session_key)
 @one_at_a_time
 def start_exam(session_id: str):
+    """Start the exam, or go back to it after a resume or an unlock. ``page_id`` names this load
+    of the page: a different one while the exam runs means it was reloaded, or opened again
+    somewhere else, and that locks it."""
     session = authed_session(session_id)
     if not session.paper:
         fail(409, "choose_track", "Choose your track before the exam starts.")
@@ -429,6 +429,7 @@ def start_exam(session_id: str):
     for key, value in calibration.items():
         if isinstance(value, bool) or not isinstance(value, int | float):
             fail(400, "invalid_field", f"calibration.{key} must be a number.", field="calibration")
+    page_id = _page_id(data.get("page_id"))
     now = utcnow()
     if session.started_at is None:
         session.started_at = now
@@ -444,6 +445,12 @@ def start_exam(session_id: str):
         rewarned = rearm_final_warning(session, now)
         log_entry(session, "resumed", actor=CANDIDATE, at=now, score=session.integrity_score,
                   stopped_seconds=max(stopped, 0), rewarned=rewarned)
+        exam_lock.back_in_exam(session, now)
+    elif session.page_id != page_id:
+        _lock(session, new_uuid(), exam_lock.RELOADED)
+        fail(409, "exam_locked", LOCKED)
+    session.page_id = page_id
+    session.last_heartbeat_at = now
     db.session.commit()
     notify_admins(session)
     return jsonify({
@@ -454,15 +461,80 @@ def start_exam(session_id: str):
     })
 
 
+def _page_id(value) -> str | None:
+    if value is None:
+        return None
+    try:
+        return str(uuid.UUID(str(value)))
+    except ValueError:
+        fail(400, "invalid_field", "page_id must be a UUID.", field="page_id")
+
+
+# --------------------------------------------------------------------------- the lock
+
+def _lock(session: ExamSession, lock_id: str, reason: str, **details) -> bool:
+    """Lock the exam, commit and tell the reviewers. False if it was already locked."""
+    try:
+        _, event = exam_lock.lock_exam(session, lock_id, reason, **details)
+    except exam_lock.LockError as exc:
+        fail(exc.status, exc.code, exc.message)
+    result = score_session(session)
+    db.session.commit()
+    if event is not None:
+        notify_admins(session, event, result)
+        exam_lock.announce("locked", session, reason)
+    return event is not None
+
+
+@bp.get("/sessions/<session_id>/lock")
+@limiter.limit("60 per minute", key_func=_session_key)
+def lock_state(session_id: str):
+    """The locked screen polls this while a reviewer decides."""
+    session = authed_session(session_id, allow_closed=True, allow_locked=True)
+    db.session.commit()
+    resp = jsonify(exam_lock.candidate_view(session))
+    resp.headers["Cache-Control"] = "no-store"
+    return resp
+
+
+@bp.post("/sessions/<session_id>/lock")
+@limiter.limit("60 per minute", key_func=_session_key)
+@one_at_a_time
+def lock(session_id: str):
+    """The candidate left the exam: {"id", "reason", "started_at", "client_now",
+    "viewport_before", "viewport_after", "meta"}. Safe to send again. There is no call here
+    that unlocks: that's a reviewer's, in the admin area."""
+    session = authed_session(session_id, allow_closed=True, allow_locked=True)
+    if session.status != "live":
+        db.session.commit()
+        return jsonify(exam_lock.candidate_view(session))
+    data = json_body()
+    try:
+        lock_id = str(uuid.UUID(str(data.get("id"))))
+    except ValueError:
+        fail(400, "invalid_field", "id must be a UUID.", field="id")
+    reason = data.get("reason")
+    client_started = number(data.get("started_at"), "started_at", 0, 1e14)
+    client_now = number(data.get("client_now"), "client_now", 0, 1e14)
+    age_ms = min(max(client_now - client_started, 0), MAX_EVENT_MS)
+    created = _lock(session, lock_id, reason if isinstance(reason, str) else "",
+                    at=utcnow() - timedelta(milliseconds=age_ms),
+                    before=exam_lock.clean_viewport(data.get("viewport_before")),
+                    after=exam_lock.clean_viewport(data.get("viewport_after")),
+                    meta=small_dict(data.get("meta"), "meta"))
+    return jsonify(exam_lock.candidate_view(session)), (201 if created else 200)
+
+
 @bp.post("/sessions/<session_id>/heartbeat")
-@limiter.limit("30 per minute", key_func=_session_key)
+@limiter.limit("60 per minute", key_func=_session_key)
 @one_at_a_time
 def heartbeat(session_id: str):
-    session = authed_session(session_id, allow_closed=True)
+    session = authed_session(session_id, allow_closed=True, allow_locked=True)
+    gap = heartbeats.heard_from(session) if session.status == "live" else None
     ended = in_exam(session) and apply_ladder(session, score_session(session))
     db.session.commit()
-    if ended:
-        notify_admins(session)
+    if ended or gap is not None:
+        notify_admins(session, gap)
     return jsonify(candidate_state(session))
 
 
@@ -473,7 +545,9 @@ def candidate_state(session: ExamSession) -> dict:
     if session.status == "live":
         body["warning"] = session.warning_level or 0
         body["acknowledged"] = session.final_warning_ack_at is not None
-        body["resuming"] = session.paused_since is not None
+        body["locked"] = session.lock_id is not None
+        body["started"] = session.started_at is not None
+        body["resuming"] = session.paused_since is not None and session.lock_id is None
         body["identity"] = ("enroll" if session.started_at is None
                             else "check" if session.face_reference is not None else "off")
         if session.started_at is None and id_verification.required(session):
@@ -566,12 +640,20 @@ def paper(session_id: str):
     """This candidate's questions, in their order, with the answers saved so far. Only
     once the exam has started, so nobody reads the questions during the setup check."""
     session = authed_session(session_id)
-    if session.started_at is None:
-        fail(409, "exam_not_started", "The questions open when the exam starts.")
+    _in_the_exam(session)
     if not session.paper:
         fail(409, "no_paper", "This session has no questions.")
     db.session.commit()
     return _paper_response(session)
+
+
+def _in_the_exam(session: ExamSession) -> None:
+    """Questions only while the clock runs: not before the start, and not between a reviewer
+    letting the candidate back in and the candidate passing the check."""
+    if session.started_at is None:
+        fail(409, "exam_not_started", "The questions open when the exam starts.")
+    if session.paused_since is not None:
+        fail(409, "exam_paused", "The questions open again once you're back in the exam.")
 
 
 def _paper_response(session: ExamSession):
@@ -590,8 +672,7 @@ def _paper_response(session: ExamSession):
 def open_section(session_id: str, section_id: int):
     """Start a timed section's clock and send the paper with its questions."""
     session = authed_session(session_id)
-    if session.started_at is None:
-        fail(409, "exam_not_started", "The questions open when the exam starts.")
+    _in_the_exam(session)
     try:
         section_clock.open_section(session, section_id, utcnow())
     except LookupError:
@@ -608,8 +689,9 @@ def open_section(session_id: str, section_id: int):
 def question_image(session_id: str, question_id: str):
     """A question's image, only for a question on this candidate's paper that they can see."""
     session = authed_session(session_id)
+    _in_the_exam(session)
     item = paper_item(session, question_id)
-    if session.started_at is None or item is None \
+    if item is None \
             or item.get("section") in section_clock.hidden_sections(session):
         fail(404, "image_not_found")
     question = db.session.get(Question, question_id)
@@ -664,6 +746,8 @@ def save_answer(session_id: str, question_id: str):
              "change any more.", section=item.get("section"))
     # Lock the row: two quick answers must not overwrite each other's update.
     db.session.refresh(session, with_for_update=True)
+    if session.lock_id is not None:  # locked in the meantime
+        fail(409, "exam_locked", LOCKED)
     session.answers = {**(session.answers or {}), question_id: option}
     db.session.commit()
     return jsonify({"saved": True, "question_id": question_id, "option": option})
@@ -676,8 +760,9 @@ def save_answer(session_id: str, question_id: str):
 @one_at_a_time
 def upsert_event(session_id: str):
     """Create or update one event. The client sends it when a rule's persistence window
-    is crossed (ongoing=true) and again when the condition clears (ongoing=false)."""
-    session = authed_session(session_id)
+    is crossed (ongoing=true) and again when the condition clears (ongoing=false). While the
+    exam is locked, what the page saw before the lock can still arrive; nothing after it."""
+    session = authed_session(session_id, allow_locked=True)
     if session.started_at is None:
         fail(409, "exam_not_started", "Events are only accepted once the exam has started.")
     data = json_body()
@@ -690,6 +775,8 @@ def upsert_event(session_id: str):
     rule = load_rules()["rules"].get(event_type) if isinstance(event_type, str) else None
     if rule is None or rule.get("server_only"):
         fail(400, "unknown_event_type", field="type")
+    if rule.get("locks_exam"):
+        fail(400, "locks_exam", "This one locks the exam, so it goes to /lock.", field="type")
 
     client_started = number(data.get("started_at"), "started_at", 0, 1e14)
     client_now = number(data.get("client_now"), "client_now", 0, 1e14)
@@ -704,7 +791,10 @@ def upsert_event(session_id: str):
     now = utcnow()
     age_ms = int(min(max(client_now - client_started, 0), MAX_EVENT_MS))
     started_at = max(now - timedelta(milliseconds=age_ms), session.started_at)
-    max_duration = int((now - started_at).total_seconds() * 1000) + 2000
+    until = session.paused_since if session.lock_id is not None else now
+    if started_at > until:
+        fail(409, "exam_locked", LOCKED)
+    max_duration = int((until - started_at).total_seconds() * 1000) + 2000
     duration = min(duration, max_duration)
 
     event = db.session.get(Event, event_id)
@@ -886,7 +976,7 @@ def identity_check(session_id: str):
 @bp.post("/sessions/<session_id>/events/<event_id>/snapshot")
 @limiter.limit("30 per minute", key_func=_session_key)
 def upload_snapshot(session_id: str, event_id: str):
-    session = authed_session(session_id)
+    session = authed_session(session_id, allow_locked=True)
     event = db.session.get(Event, event_id)
     if event is None or event.session_id != session.id:
         fail(404, "event_not_found")

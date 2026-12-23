@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import io
 import logging
+import threading
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 
-from flask import current_app
+from flask import current_app, g
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
@@ -16,7 +18,7 @@ from .audit import log_entry
 from .exams import grade_session, result_summary
 from .extensions import db, socketio
 from .identity import identity_keys, identity_state, purge_identity
-from .models import VERDICTS, Event, ExamSession, iso, utcnow
+from .models import VERDICTS, Event, ExamSession, SessionLock, iso, utcnow
 from .outcome import DEFAULT_MIN_INTEGRITY, session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, compute_score
@@ -50,6 +52,27 @@ def read_session_token(token: str) -> str | None:
     return value if isinstance(value, str) else None
 
 
+# --------------------------------------------------------------------------- one at a time
+
+# A candidate's page can send an event, a heartbeat and an identity check at the same moment, a
+# reviewer can unlock it, and the heartbeat watcher can flag it; each reads the session's state
+# and changes it. Without this, two requests that both read "warned once" would both show and
+# log the final warning. So they run one at a time per session: a lock in this process (the app
+# runs as one, and it covers SQLite), and the session's row locked until commit (Postgres,
+# should there ever be more processes; see api.authed_session).
+_SESSION_LOCKS = [threading.Lock() for _ in range(256)]
+
+
+@contextmanager
+def session_guard(session_id: str):
+    with _SESSION_LOCKS[hash(session_id) % len(_SESSION_LOCKS)]:
+        g.serialized_session = session_id
+        try:
+            yield
+        finally:
+            g.pop("serialized_session", None)
+
+
 # --------------------------------------------------------------------------- scoring
 
 def score_session(session: ExamSession) -> ScoreResult:
@@ -57,7 +80,15 @@ def score_session(session: ExamSession) -> ScoreResult:
     result = compute_score(session.events, load_rules(), override=session.verdict_override)
     session.integrity_score = result.score
     session.final_verdict = result.verdict
+    session.review_reasons = _review_reasons(session, result) or None
     return result
+
+
+def _review_reasons(session: ExamSession, result: ScoreResult) -> list[str]:
+    """Why a person should look at this session whatever its score, as clauses."""
+    locks = session.lock_count or 0
+    reasons = [f"the exam was locked {'once' if locks == 1 else f'{locks} times'}"] if locks else []
+    return reasons + [f"“{label}” was recorded" for label in result.to_review]
 
 
 # --------------------------------------------------------------------------- serialisers
@@ -65,7 +96,8 @@ def score_session(session: ExamSession) -> ScoreResult:
 def session_summary(session: ExamSession, result: ScoreResult | None = None,
                     access: dict | None = None) -> dict:
     """``access`` is the session's entry from access.summaries(), when a whole list is read."""
-    from .ladder import auto_end_threshold  # these two build on this module
+    from .exam_lock import lock_summary  # these build on this module
+    from .ladder import auto_end_threshold
     from .results import email_summary
 
     access = access or access_rules.summary(session)
@@ -91,6 +123,8 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None,
         "computed_verdict": result.computed_verdict,
         "verdict_override": session.verdict_override,
         "end_reason": session.end_reason,
+        "locked": lock_summary(session),
+        "lock_count": session.lock_count or 0,
         "warning_level": session.warning_level or 0,
         "resume_count": session.resume_count or 0,
         "auto_end_below": auto_end_threshold(session),
@@ -124,8 +158,10 @@ def status_label(session: ExamSession, live: str = "Live") -> str:
 def phase_of(session: ExamSession) -> str:
     if session.status != "live":
         return session.status
+    if session.lock_id is not None:
+        return "locked"
     if session.paused_since is not None:
-        return "resuming"  # resumed by a reviewer; the candidate is redoing the camera check
+        return "resuming"  # let back in by a reviewer; redoing the check before the exam
     return "exam" if session.started_at else "setup"
 
 
@@ -204,11 +240,24 @@ def close_open_events(session: ExamSession, at: datetime) -> None:
             event.ongoing = False
 
 
+def settle_lock(session: ExamSession, decision: str, by: str | None,
+                at: datetime) -> SessionLock | None:
+    """Close the current lock with one of LOCK_DECISIONS. None if the exam isn't locked."""
+    lock = next((x for x in session.locks if x.id == session.lock_id), None)
+    session.lock_id = None
+    if lock is not None:
+        lock.decision, lock.decided_at, lock.decided_by = decision, at, by
+    return lock
+
+
 def end_session(session: ExamSession, status: str, at: datetime | None = None,
-                reason: str | None = None) -> ScoreResult:
-    """Close the session, mark its answers and score it. ``reason`` is one of END_REASONS."""
+                reason: str | None = None, by: str | None = None) -> ScoreResult:
+    """Close the session, mark its answers and score it. ``reason`` is one of END_REASONS and
+    ``by`` the reviewer who ended it, if one did."""
     at = at or utcnow()
     close_open_events(session, at)
+    if session.lock_id is not None:
+        settle_lock(session, "ended", by, at)
     session.status = status
     session.end_reason = reason
     session.ended_at = session.ended_at or at
@@ -217,11 +266,12 @@ def end_session(session: ExamSession, status: str, at: datetime | None = None,
 
 
 def sweep_stale_sessions() -> list[ExamSession]:
-    """Mark live sessions that stopped sending heartbeats as terminated."""
+    """Mark live sessions that stopped sending heartbeats as terminated. Not locked ones:
+    closing the page mustn't be a way out of a lock, so they wait for a reviewer."""
     minutes = current_app.config["STALE_SESSION_MINUTES"]
     cutoff = utcnow() - timedelta(minutes=minutes)
     stale = db.session.scalars(
-        select(ExamSession).where(ExamSession.status == "live",
+        select(ExamSession).where(ExamSession.status == "live", ExamSession.lock_id.is_(None),
                                   ExamSession.last_seen_at < cutoff)
     ).all()
     for session in stale:

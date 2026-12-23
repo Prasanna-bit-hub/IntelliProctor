@@ -233,7 +233,9 @@ def test_auto_clear_sends_clean_results_after_the_wait_and_nothing_else(app, cli
     set_outcome(admin_client, overridden, "eligible")
     review, _ = sit(app, client, candidate_id="S-1007", name="Review")
     set_verdict(admin_client, review, "REVIEW")
-    everyone = [clean, failed, flagged, auto_ended, identity, overridden, review]
+    locked, _ = sit(app, client, candidate_id="S-1008", name="Locked")
+    update_session(app, locked, lock_count=1)
+    everyone = [clean, failed, flagged, auto_ended, identity, overridden, review, locked]
 
     with app.app_context():
         assert score_session(db.session.get(ExamSession, flagged)).verdict == "FLAGGED"

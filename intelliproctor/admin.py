@@ -28,7 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
-from . import access, mail, results
+from . import access, exam_lock, mail, results
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -66,6 +66,7 @@ from .services import (
     notify_admins,
     score_session,
     session_counts,
+    session_guard,
     session_summary,
     status_label,
     sweep_stale_sessions,
@@ -168,8 +169,8 @@ def pending_emergencies():
     )
     from .id_verification import queue_count  # it builds on the identity module
 
-    return {"pending_emergencies": count or 0, "email_notice": mail.admin_notice(),
-            "id_queue": queue_count()}
+    return {"pending_emergencies": count or 0, "locked_exams": exam_lock.locked_count(),
+            "email_notice": mail.admin_notice(), "id_queue": queue_count()}
 
 
 @bp.get("/")
@@ -261,6 +262,7 @@ def api_session(session_id: str):
         "breakdown": result_breakdown(session),
         "log": [log_dict(entry) for entry in session.log],
         "auto_end_below": auto_end_threshold(session),
+        "locks": exam_lock.lock_dicts(session),
         "resume_requests": [request_dict(r) for r in session.resume_requests],
         "resumes_left": resumes_left(session),
         "can_resume": resume_problem(session) is None,
@@ -438,13 +440,69 @@ def api_override_outcome(session_id: str):
 @bp.post("/api/sessions/<session_id>/terminate")
 @login_required
 def api_terminate(session_id: str):
-    session = _get_session(session_id)
-    if session.status == "live":
-        result = end_session(session, "terminated", reason="admin")
-        log_entry(session, "ended_by_admin", actor=current_user.email, score=result.score)
+    """End a running exam: {note?}. Also the other way to settle a locked one."""
+    note = _decision_note(request.get_json(silent=True) or {}, required=False)
+    with session_guard(session_id):
+        session = _held_session(session_id)
+        locked = exam_lock.current_lock(session)
+        if session.status == "live":
+            result = end_session(session, "terminated", reason="admin", by=current_user.email)
+            if locked is not None:
+                locked.note = note
+            log_entry(session, "ended_by_admin", actor=current_user.email, score=result.score,
+                      note=note)
+            db.session.commit()
+            notify_admins(session, result=result)
+            if locked is not None:
+                exam_lock.announce("ended", session)
+        return jsonify({"session": session_summary(session)})
+
+
+# --------------------------------------------------------------------------- locked exams
+
+def _held_session(session_id: str) -> ExamSession:
+    """Read fresh, and held until the commit. Inside session_guard, so a decision can't cross
+    with something the candidate's page is sending."""
+    session = db.session.get(ExamSession, session_id, with_for_update=True)
+    if session is None:
+        abort(404)
+    return session
+
+
+@bp.get("/api/locks")
+@login_required
+def api_locks():
+    """Exams locked and waiting for a reviewer, the longest wait first."""
+    waiting = db.session.scalars(
+        select(ExamSession).where(ExamSession.lock_id.is_not(None), ExamSession.status == "live")
+    ).all()
+    items = []
+    for session in waiting:
+        locks = exam_lock.lock_dicts(session)
+        current = next((x for x in locks if x["id"] == session.lock_id), None)
+        if current is not None:
+            items.append({"lock": current, "session": session_summary(session),
+                          "earlier": [x for x in locks if x["id"] != session.lock_id]})
+    return jsonify({"locked": sorted(items, key=lambda x: x["lock"]["locked_at"])})
+
+
+@bp.post("/api/sessions/<session_id>/unlock")
+@login_required
+def api_unlock(session_id: str):
+    """Let a locked candidate back in: {note?}. The one place in the app that unlocks."""
+    note = _decision_note(request.get_json(silent=True) or {}, required=False)
+    with session_guard(session_id):
+        session = _held_session(session_id)
+        try:
+            exam_lock.unlock(session, current_user.email, note)
+        except exam_lock.LockError as exc:
+            db.session.rollback()
+            return _json_error(exc.status, exc.code, exc.message)
+        result = score_session(session)
         db.session.commit()
         notify_admins(session, result=result)
-    return jsonify({"session": session_summary(session)})
+        exam_lock.announce("unlocked", session)
+        return jsonify({"session": session_summary(session, result)})
 
 
 # --------------------------------------------------------------------------- emergency resume

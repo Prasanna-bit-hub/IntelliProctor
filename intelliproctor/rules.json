@@ -71,6 +71,16 @@
       "face_score": 0.7
     }
   },
+  "lock": {
+    "recheck_ms": 500,
+    "screen_tolerance": 0.05,
+    "shrink_tolerance": 0.05,
+    "poll_ms": 3000
+  },
+  "heartbeat": {
+    "interval_ms": 15000,
+    "flag_after_ms": 60000
+  },
   "rules": {
     "no_face": {
       "label": "No face visible",
@@ -170,7 +180,8 @@
       "min_seconds": 3,
       "max_points": 20,
       "snapshot": true,
-      "toast": "You left the exam tab. Please stay on this page until you submit."
+      "toast": "You left the exam tab. Please stay on this page until you submit.",
+      "locks_exam": true
     },
     "fullscreen_exit": {
       "label": "Exited fullscreen",
@@ -180,7 +191,41 @@
       "min_seconds": 2,
       "max_points": 10,
       "snapshot": true,
-      "toast": "Please return to fullscreen to continue."
+      "toast": "Please return to fullscreen to continue.",
+      "locks_exam": true
+    },
+    "window_blur": {
+      "label": "Switched to another window",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true
+    },
+    "viewport_shrunk": {
+      "label": "Side panel suspected",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true
+    },
+    "page_reloaded": {
+      "label": "Reloaded or reopened the exam",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": false,
+      "toast": "",
+      "locks_exam": true
     },
     "copy_paste": {
       "label": "Copy / paste attempt",
@@ -258,6 +303,18 @@
       "snapshot": false,
       "toast": "",
       "server_only": true
+    },
+    "heartbeat_gap": {
+      "label": "Lost contact with the exam page",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "needs_review": true
     },
     "duplicate_checkin": {
       "label": "Duplicate check-in attempt",

@@ -23,9 +23,19 @@ RULE_FIELDS = {
     "snapshot": bool,
     "toast": str,
 }
-# Optional, for events only the server raises (the identity check): the browser never sends
-# them, and one of them in a session makes its computed verdict FLAGGED.
-OPTIONAL_FLAGS = ("server_only", "flags_session")
+# Optional. server_only: the browser may never send it. flags_session: one of them makes the
+# computed verdict FLAGGED. needs_review: one of them makes a pass Needs review, whatever the
+# score. locks_exam: it locks the exam (exam_lock.py).
+OPTIONAL_FLAGS = ("server_only", "flags_session", "needs_review", "locks_exam")
+# When the exam locks, and how soon a page that has gone quiet is flagged: (default, lowest,
+# highest) for each setting. The tolerances are shares of the width (0.05 = 5% narrower).
+LOCK_SETTINGS = {
+    "recheck_ms": (500, 0, 5000),           # blur and resize are checked again after this
+    "screen_tolerance": (0.05, 0.01, 0.5),  # before the start: window against screen
+    "shrink_tolerance": (0.05, 0.01, 0.5),  # during the exam: window against its start
+    "poll_ms": (3000, 2000, 60000),         # how often a locked page asks for the decision
+}
+HEARTBEAT_SETTINGS = {"interval_ms": (15000, 3000, 60000), "flag_after_ms": (60000, 5000, 600000)}
 IDENTITY_DEFAULTS = {
     "check_interval_ms": 45000,
     "grace_ms": 15000,
@@ -82,6 +92,11 @@ def validate_rules(data: dict) -> dict:
         for flag in OPTIONAL_FLAGS:
             if not isinstance(rule.get(flag, False), bool):
                 raise RulesError(f"rule {name}: {flag} must be true or false")
+    for name, known in (("lock", LOCK_SETTINGS), ("heartbeat", HEARTBEAT_SETTINGS)):
+        _check_settings(name, data.get(name, {}), known)
+    beat = _with_defaults(data.get("heartbeat", {}), HEARTBEAT_SETTINGS)
+    if beat["flag_after_ms"] < 2 * beat["interval_ms"]:
+        raise RulesError("heartbeat.flag_after_ms must be at least two intervals")
     identity = data.get("identity", {})
     if not isinstance(identity, dict) or not isinstance(identity.get("liveness", {}), dict):
         raise RulesError("identity must be an object with a liveness object")
@@ -95,6 +110,31 @@ def validate_rules(data: dict) -> dict:
         if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
             raise RulesError(f"identity.id_card.{key} must be a number from {lo} to {hi}")
     return data
+
+
+def _check_settings(name: str, given, known: dict) -> None:
+    if not isinstance(given, dict):
+        raise RulesError(f"{name} must be an object")
+    for key, value in given.items():
+        if key not in known:
+            raise RulesError(f"{name}: unknown setting {key}")
+        _, lo, hi = known[key]
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not lo <= value <= hi:
+            raise RulesError(f"{name}.{key} must be a number from {lo} to {hi}")
+
+
+def _with_defaults(given: dict, known: dict) -> dict:
+    return {**{key: default for key, (default, _, _) in known.items()}, **given}
+
+
+def heartbeat_settings(rules: dict | None = None) -> dict:
+    return _with_defaults((rules or load_rules()).get("heartbeat", {}), HEARTBEAT_SETTINGS)
+
+
+def lock_reasons(rules: dict | None = None) -> frozenset[str]:
+    """The events that lock the exam."""
+    return frozenset(name for name, rule in (rules or load_rules())["rules"].items()
+                     if rule.get("locks_exam"))
 
 
 @lru_cache(maxsize=1)

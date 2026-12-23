@@ -64,7 +64,7 @@ def test_warnings_come_first_then_the_server_ends_the_exam(app, client, candidat
     assert state(client, candidate)["warning"] == 0                        # 80
     assert state(client, candidate) == {"status": "live", "warning": 1,    # 60: below 70
                                         "acknowledged": False, "resuming": False,
-                                        "identity": "off"}
+                                        "started": True, "locked": False, "identity": "off"}
     assert state(client, candidate)["warning"] == 2                        # 40: below 60
     # Below the limit of 50 already, but only just warned: the exam goes on.
     assert state(client, candidate)["status"] == "live"                    # 20
@@ -86,7 +86,7 @@ def test_warnings_come_first_then_the_server_ends_the_exam(app, client, candidat
 def test_a_sudden_drop_brings_the_final_warning_not_the_end(app, client, candidate):
     session_id, _ = candidate
     update(app, session_id, policy={**stored(app, session_id).policy, "auto_end_below": 59})
-    state(client, candidate, "fullscreen_exit", 10_000)                     # 95
+    state(client, candidate, "gaze_away", 10_000)                           # 95
     state(client, candidate)                                                # 75
     reply = state(client, candidate)                                        # 55, below 59
     assert (reply["status"], reply["warning"]) == ("live", 2)
@@ -128,7 +128,8 @@ def test_reports_arriving_together_give_one_final_warning(app, candidate, monkey
         with app.test_client() as client:
             codes.append(send(client, candidate, event_type).status_code)
 
-    threads = [threading.Thread(target=report, args=(kind,)) for kind in ("no_face", "tab_hidden")]
+    threads = [threading.Thread(target=report, args=(kind,))
+               for kind in ("no_face", "phone_detected")]
     for thread in threads:
         thread.start()
     for thread in threads:
@@ -161,12 +162,10 @@ def test_the_final_warning_is_acknowledged_once(app, client, candidate):
 
 
 def test_the_candidate_never_learns_the_score(app, client, candidate):
+    known = {"status", "warning", "acknowledged", "resuming", "started", "locked", "identity"}
     for _ in range(3):
-        reply = send(client, candidate).get_json()
-        assert set(reply["proctoring"]) == {"status", "warning", "acknowledged", "resuming",
-                                            "identity"}
-    assert set(heartbeat(client, candidate).get_json()) == {
-        "status", "warning", "acknowledged", "resuming", "identity"}
+        assert set(send(client, candidate).get_json()["proctoring"]) == known
+    assert set(heartbeat(client, candidate).get_json()) == known
 
 
 def test_the_limit_drops_15_for_each_resume(app, candidate):

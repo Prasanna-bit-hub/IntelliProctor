@@ -83,7 +83,7 @@ def results_csv(exam: Exam, tz: ZoneInfo | None, track_id: int | None = None) ->
     writer.writerow(["Name", "Candidate ID", "Attempt", "Email", "Track", "Marks", "Out of",
                      "Percent", "Result", *[f"{name} (marks)" for name in map(safe_cell, sections)],
                      "Integrity", "Verdict", "Identity", "Outcome", "Outcome set by",
-                     "Result email", "Status", "Resumes",
+                     "Result email", "Status", "Resumes", "Times locked",
                      f"Started ({zone})", f"Ended ({zone})"])
     for s in sessions:
         score = score_session(s)
@@ -114,6 +114,7 @@ def results_csv(exam: Exam, tz: ZoneInfo | None, track_id: int | None = None) ->
             email_state,
             status_label(s),
             s.resume_count or 0,
+            s.lock_count or 0,
             when(s.started_at),
             when(s.ended_at),
         ])

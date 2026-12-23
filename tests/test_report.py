@@ -51,7 +51,7 @@ def test_report_matches_the_dashboard_exactly(admin_client, client, candidate):
 
 
 def test_report_prints_the_override_and_its_note_as_plain_text(admin_client, client, candidate):
-    send(client, candidate, "tab_hidden", 20_000)
+    send(client, candidate, "phone_detected", 20_000)
     resp = admin_client.post(f"/admin/api/sessions/{candidate[0]}/verdict",
                              headers={"X-CSRFToken": admin_client.csrf},
                              json={"verdict": "CLEAN", "note": "Fire drill <b>& alarm</b>"})

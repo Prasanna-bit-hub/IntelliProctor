@@ -3,6 +3,8 @@
 import pytest
 from conftest import TEST_DATABASE_URL
 from sqlalchemy import text
+from test_ladder import stored
+from test_lock import lock
 
 from intelliproctor.database import prepare_database
 from intelliproctor.extensions import db
@@ -29,3 +31,28 @@ def test_a_role_that_is_not_the_owner_sees_no_rows(app):
         db.session.execute(text("SET LOCAL ROLE api_visitor"))
         assert db.session.scalar(text("SELECT count(*) FROM admins")) == 0
         db.session.rollback()
+
+
+def test_supabases_public_api_can_neither_see_nor_lift_a_lock(app, client, candidate):
+    """Admins sign in to Flask, not Supabase, so no database role but the owner's may touch a
+    lock: row-level security is on, with no policy that lets anyone else in. Even a role that
+    had been granted every right on the tables gets nowhere."""
+    session_id = candidate[0]
+    assert lock(client, candidate).status_code == 201
+    with app.app_context():
+        for statement in (
+            "CREATE ROLE api_writer",
+            "GRANT USAGE ON SCHEMA public TO api_writer",
+            "GRANT ALL ON sessions, session_locks TO api_writer",
+            "SET LOCAL ROLE api_writer",
+        ):
+            db.session.execute(text(statement))
+        assert db.session.scalar(text("SELECT count(*) FROM session_locks")) == 0
+        for statement in (
+            "UPDATE sessions SET lock_id = NULL, paused_since = NULL",
+            "UPDATE session_locks SET decision = 'unlocked'",
+            "DELETE FROM session_locks",
+        ):
+            assert db.session.execute(text(statement)).rowcount == 0
+        db.session.rollback()
+    assert stored(app, session_id).lock_id is not None

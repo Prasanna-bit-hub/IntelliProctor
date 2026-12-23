@@ -11,6 +11,7 @@ from datetime import datetime
 
 from .models import ExamSession, SessionLog, iso, utcnow
 from .outcome import LABELS as OUTCOME_LABELS
+from .rules import rule_for
 
 SYSTEM, CANDIDATE = "system", "candidate"
 
@@ -26,6 +27,8 @@ TITLES = {
     "resume_approved": "Resume approved",
     "resume_declined": "Resume declined",
     "resumed": "Back in the exam",
+    "locked": "Exam locked",
+    "unlocked": "Exam unlocked",
     "verdict_changed": "Verdict changed",
     "outcome_changed": "Outcome changed",
     "result_released": "Result emailed",
@@ -101,6 +104,12 @@ def describe(entry: SessionLog) -> str:
             return "The answers saved so far were marked."
         case "connection_lost":
             return "No contact from the candidate’s page, so the session was closed."
+        case "locked":
+            rule = rule_for(data.get("reason", "")) or {}
+            return (f"{rule.get('label', 'The candidate left the exam')}. The questions were "
+                    "hidden and the clock stopped.")
+        case "unlocked":
+            return "The candidate can go back once they’re in fullscreen with no side panel open."
         case "resume_requested":
             return f"Integrity {score} when sent."
         case "resume_approved" | "resumed":
