@@ -1,6 +1,6 @@
 # IntelliProctor
 
-Online exam proctoring that runs in the candidate's browser. It notices when someone looks away, leaves the tab, picks up a phone or isn't alone, saves one photo as evidence, and shows a reviewer a scored timeline of what happened.
+Online exam proctoring that runs in the candidate's browser. It notices when someone looks away, picks up a phone or isn't alone, locks the exam when they leave it or open an AI side panel, saves one photo as evidence, and shows a reviewer a scored timeline of what happened.
 
 The detection models run on the candidate's own device. Video and sound never leave it: the server only receives events and single JPEG snapshots, so it can run on a free web host.
 
@@ -49,7 +49,8 @@ flowchart LR
    On a drive with the ID check, they then photograph their ID close up and holding it beside their face. See [ID document check](#id-document-check).
 3. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 4. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
-5. Each candidate gets their own draw of questions from their track's sections. A timed section has its own clock, which starts when the candidate opens it. Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
+   Leaving the exam, or opening a panel beside or over it, locks it at once until an admin decides. See [Exam lock](#exam-lock).
+5. Each candidate gets their own draw of questions from their track's sections, and sees one question at a time. A timed section has its own clock, which starts when the candidate opens it, and a section can limit the time for each question. See [How questions are shown](#how-questions-are-shown). Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
 6. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
 7. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the drive's results.
 8. The candidate gets a receipt by email when they submit, and their result (marks, and shortlisted or not) when it's released. See [Results by email](#results-by-email).
@@ -60,15 +61,16 @@ Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/ru
 | --- | --- | --- | --- |
 | No face visible | High | 3 s | 20 |
 | More than one face, or more than one person | High | 2 s | 20 |
-| Left the exam tab | High | at once | 20 |
 | Phone detected | High | 1 s | 15 |
 | Looking away, head turned, head down | Medium | 2 s | 10 |
-| Exited fullscreen | Medium | at once | 10 |
+| Repeated long looks at one spot off the screen | Medium | 3 looks of 3 s within 3 minutes | 5 |
 | Developer tools suspected | Medium | 1 s | 10 |
-| Copy or paste attempt | Medium | at once | 4 |
+| Copy, paste or print attempt | Medium | at once | 4 |
 | Someone else tries to check in with this candidate's ID | High | at once | 0 |
 | Talking, speech-like audio | Low | 2 s | 5 |
 | Right-click attempt | Low | at once | 1 |
+
+What locks the exam costs points once per lock, and [signals that cost nothing](#signals-that-cost-nothing) are only there for the reviewer.
 
 A session starts at 100 and loses points for each event by severity and length. 90 and above is clean, 70 to 89 needs review, below 70 is flagged. One function, `compute_score()`, produces the number on the dashboard, in live updates and in the PDF.
 
@@ -77,7 +79,7 @@ Marks and integrity together decide the outcome, in [`outcome.py`](intelliprocto
 | Outcome | When |
 | --- | --- |
 | ✕ Not eligible | Below the track's pass mark or a section's cut-off, or the verdict is flagged, or the exam was ended automatically |
-| ◆ Needs review | Passed, but the verdict is review, or integrity is below the exam's minimum (70 unless you change it) |
+| ◆ Needs review | Passed, but the verdict is review, or integrity is below the exam's minimum (70 unless you change it), or the exam was locked, or something was recorded that a person should look at |
 | ✓ Eligible | Passed, integrity at or above the minimum, and the verdict is clean |
 
 A reviewer can set a different outcome once the exam has ended. They must add a note, and the page, the PDF and the CSV show who changed it and when. The calculated outcome stays visible next to theirs. Candidates never see marks or an outcome on the exam page; the result comes by email, and never mentions integrity, the verdict or flags.
@@ -149,6 +151,67 @@ Each drive has a release policy:
 Results marked Needs review can't be released until someone decides them. If a released result's outcome changes, the candidate gets a correction; if it changes before the email has gone, the email is updated instead, or held back while the outcome is Needs review. Every release, correction and resend is in the session's log, and the session page shows each email's status with **Send again**.
 
 Emails go through Brevo or Resend over their HTTP API, from one background thread, with retries (1, 5, 30 and 120 minutes) and a per-minute cap. Addresses at reserved test domains, such as `example.com`, are never handed to a provider. If sending stops working, the admin pages show a banner.
+
+### Exam lock
+
+A browser's AI side panel (Copilot in Edge, Gemini in Chrome, Comet's assistant, Leo in Brave) sits beside the page, where the page can't see it. What the page can see is that it became narrower, lost focus, was hidden, or left fullscreen. Any of those locks the exam.
+
+**This is not full protection.** It catches the panels and habits it was built for. [What it can't see](docs/exam-lock-checklist.md#what-it-cant-see) is listed with the checks to run in each browser before you rely on it.
+
+**Before the start.** **Start exam** stays off until the page is in fullscreen, fills the screen (browser zoom is allowed for), and has nothing covering it. The page lists what locks the exam.
+
+| What locks it | When | Points |
+| --- | --- | --- |
+| Another tab, or the window minimised or covered | At once | 4.5 |
+| Leaving fullscreen | At once | 1 |
+| Another window, app or browser panel gets the focus | Still so after 0.5 s | 4.5 |
+| The page gets more than 5% narrower | Still so after 0.5 s | 4.5 |
+| Something added to the page, such as an extension's panel, covers 10% of it or more | Still so after 0.5 s | 4.5 |
+| A phone in 4 camera frames in a row, at 65% certainty or more | About 2 s | 0, on top of **Phone detected** |
+| Reloading or closing the page, or opening the exam somewhere else | At once | 1 |
+
+While it's locked:
+
+- The questions are gone from the page, and the server refuses to send questions or take answers, from any tab or browser. Saved answers are kept.
+- The clock stops. The time until the candidate is back in the exam is added to their deadline.
+- A reload, another browser or checking in again leads back to the locked page.
+
+**Admins** get a notice, a count on the Sessions link, and a **Locked exams** panel with the reason, the time, a photo and how often it happened before. **Unlock** lets the candidate back in, once they're in fullscreen and pass the check from before the start. **End exam** marks the answers saved so far. Both are recorded with who did it and when. A passed exam that was locked always needs a review.
+
+Only a signed-in admin can unlock. The server checks that on every request, and nothing the candidate's page can call unlocks an exam. In the database, row-level security is on for every table with no policies, so Supabase's public API can't read or change a lock.
+
+The page also sends a heartbeat every 15 seconds. After a minute of silence, **Lost contact with the exam page** opens on the session.
+
+### How questions are shown
+
+Copying a question into an AI assistant should take effort, so:
+
+- The server sends one question at a time, when the candidate opens it, and never the answer key. Every question therefore needs a connection to open.
+- Questions, options and pictures are drawn on canvases. Their words are never in the page's text, labels or attributes, so an assistant that reads the page finds none.
+- The candidate's ID and the session's are printed faintly behind each question, so a photo of the screen shows whose it is.
+- Copy, cut, selecting, dragging, right-click and printing do nothing. New drives shuffle questions and options.
+- A section can have a **Time per question**. The clock starts when the question is opened and can't be restarted; the server refuses later answers.
+
+Someone can still read the questions out of the network traffic, or give an assistant a screenshot.
+
+**Screen readers can't read a canvas.** Give those candidates the text version: on the drive's page under **Text version**, by candidate ID, or during the exam from the session page's menu, **Show questions as text**. Candidates are told to ask before they start. The text version has none of the canvas protection.
+
+### Signals that cost nothing
+
+These go on the candidate's timeline for a reviewer to weigh. None of them locks the exam or costs points. The ones marked ◆ hold a pass for review.
+
+| Signal | What it means |
+| --- | --- |
+| Added to the page | An extension put something small or hidden on the page. Password managers and grammar checkers do this too. |
+| Lost focus for a moment | The focus came back before the exam had to lock. |
+| AI browser | The browser said at check-in that it's a known AI browser. Many say they're Chrome, so its absence proves nothing. |
+| ◆ Fast on a hard question | At least two hard or expert questions were answered in less time than it takes to read them plus 5 seconds. |
+| ◆ Answers at a steady pace | At least 8 answers took nearly the same time each. |
+| ◆ Lost contact with the exam page | No heartbeat for a minute. |
+
+The timeline also shows which question was on screen, and each event says which question it happened on. **Answers and device** shows the time spent on each question.
+
+The limits for all of this are in [`rules.json`](intelliproctor/rules.json) under `lock`, `heartbeat`, `looks`, `answers` and `ai_browsers`. The last two aren't sent to the candidate's page.
 
 ### Warnings, the automatic end, and emergency resume
 
@@ -303,7 +366,7 @@ Push the repository. The workflow in `.github/workflows/ci.yml` checks it twice:
 ### 2. Create the Supabase project
 
 1. At [supabase.com/dashboard](https://supabase.com/dashboard), create a project. Use **Generate a password** and save the password. Pick the region closest to your Render region (`render.yaml` uses Singapore).
-2. Turn the **Data API** off, during setup or later under **Integrations > Data API**. This app doesn't use it. As a second safeguard the app switches on row-level security for its tables.
+2. Turn the **Data API** off, during setup or later under **Integrations > Data API**. This app doesn't use it. As a second safeguard the app switches on row-level security for its tables, with no policies, so nobody can read an exam or change a lock through that API. Don't add policies to these tables.
 3. Open **Storage > New bucket**. Name it `snapshots` and leave **Public bucket** off.
 4. Collect three values:
    - **Connect > Session pooler**: the address with port 5432. Replace `[YOUR-PASSWORD]`. This is `DATABASE_URL`. The direct connection won't work, because it needs IPv6 and Render doesn't have it.
@@ -330,7 +393,7 @@ Brevo's free plan sends 300 emails a day.
 .\venv\Scripts\python.exe scripts\smoke_test.py https://your-app.onrender.com --exam-code DEMO-101
 ```
 
-This checks in as "Smoke test", sends an event with a snapshot and submits. Its receipt goes to a reserved test address, so nothing is sent. Then do it for real, with your own email address: open the site on another laptop or a phone, take an exam, and watch the dashboard.
+This checks in as "Smoke test", sends an event with a snapshot and submits. Its receipt goes to a reserved test address, so nothing is sent. Then do it for real, with your own email address: open the site on another laptop, take an exam, and watch the dashboard. Then go through the [exam lock checks](docs/exam-lock-checklist.md) in each browser your candidates may use.
 
 ### What free hosting means in practice
 
@@ -345,6 +408,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 - Snapshots are private. Only a signed-in admin can open them. In production that is through a link that expires after five minutes.
 - Snapshots are deleted after `RETENTION_DAYS`. This runs when the server starts, from a button on the dashboard, and from the `cleanup-snapshots` command. Deleting a session deletes its snapshots.
 - **Face data is biometric.** The consent notice says the face is compared with the check-in photo, and what is kept. Embeddings are stored only on the server, never in a URL, a log or the browser's storage, and no API response contains them. Check-in, ID and roster photos and embeddings are deleted under the same `RETENTION_DAYS` rule; the similarity scores stay, so the graph still reads. Deleting a session or an exam deletes its face data.
+- **How the exam was taken** is kept with the session: when each question was open and answered, the page's size when it locked, the browser's name, and the names of elements an extension added to the page (never what they contain). The consent notice says so.
 - Candidates are never shown a score. The flags are meant to help a person review, not to decide on their own.
 - **ID photos** are admin-only, in the same private storage as snapshots, and never reach the candidate's page, an email, a CSV or the PDF. They and the card's face data are deleted `ID_RETENTION_DAYS` (7) after the result is released, or after `RETENTION_DAYS` if it never is, and an Aadhaar photo that shows the number can be deleted at once. Nothing on the ID is read and no document number is stored. The consent notice says all this before the camera starts.
 - **Question explanations and sources** are admin-only. Candidates get each question's text, options and marks, never its answer, explanation, source, topic or difficulty.
@@ -357,6 +421,8 @@ You are responsible for having a lawful basis to proctor people where you are.
 
 ## Limitations
 
+- **The exam lock doesn't stop every assistant.** A panel that floats over the page without taking focus, a desktop app that takes screenshots, an assistant that opens nothing, a second device out of view, and a page the candidate has tampered with can all go unseen. [The full list](docs/exam-lock-checklist.md#what-it-cant-see) is with the checks.
+- **Locks can be false alarms.** A notification that takes the focus, or a phone-shaped object held up to the camera, locks the exam too. Someone has to be there to unlock while an exam runs.
 - **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
 - **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
 - **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often. Face recognition is known to be less accurate for some groups; measure it on your own candidates with `scripts/identity_eval.py` before relying on it.
@@ -365,10 +431,10 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **Laptop webcams focus poorly up close**, so some candidates will struggle to get a sharp photo of their card. They can send it for a person to check after three tries.
 - **Liveness stops photos, not deepfakes.** A virtual camera playing a video of someone else blinking and turning can pass it.
 - **Developer tools are only guessed at**, from the window size.
-- **Refreshing leaves a gap.** If a candidate reloads the page, the exam and answers continue, but nothing is monitored until the camera restarts.
+- **A computer is required.** Phones and tablets can't stay in fullscreen, so they're turned away at check-in.
+- **Answer patterns are hints.** A lucky guess or a well-prepared candidate looks the same as a copied answer.
 - **Multiple choice only.** Each question has 2 to 6 options and one right answer or several. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
 - **Email can be late or lost.** A provider can delay, bounce or spam-filter an email, and Brevo's free plan stops at 300 a day. The session page shows each email's status; send it again from there.
-- **Phones are limited.** Some phone browsers don't allow fullscreen for web pages, and phones look for people and objects half as often.
 - **One server process.** Live updates and rate limits are kept in memory, so it can't be scaled to several workers without adding a message queue.
 - **PDF names.** The report's fonts cover Latin scripts. For other names it says so and prints the candidate ID.
 
@@ -384,6 +450,13 @@ intelliproctor/
   tracks.py                tracks and sections, and the questions each section draws
   draws.py                 how a section's draw is spread across topics and difficulties
   section_clock.py         timed sections
+  question_clock.py        one question at a time: its time limit and the time spent on it
+  text_version.py          who gets questions as text instead of pictures
+  exam_lock.py             locking the exam, and an admin's decision to unlock or end it
+  heartbeats.py            noticing an exam page that has gone quiet
+  ai_browsers.py           recording a browser that says it's an AI browser
+  answer_patterns.py       fast answers to hard questions, and a steady pace
+  event_text.py            what each event's details say, for the pages and the PDF
   question_bank.py         question import and export
   candidate_list.py        the drive's candidate list: tracks and emails by candidate ID
   mail.py                  the email queue and the providers (Brevo, Resend, console)
@@ -401,7 +474,7 @@ intelliproctor/
   storage.py               local folder or Supabase bucket
   static/js/ui/            the ten interactions, shown on /admin/components
   static/js/detectors/     face, object, audio and browser-event detectors
-  static/js/engine/        rule engine (no DOM, tested under Node)
+  static/js/engine/        rule engine, when to lock, repeated looks (no DOM, tested under Node)
   static/models/           models the browser downloads
 scripts/                   demo data, smoke test, YOLO export, identity_eval.py
 tests/                     pytest, plus tests/js for the engine
