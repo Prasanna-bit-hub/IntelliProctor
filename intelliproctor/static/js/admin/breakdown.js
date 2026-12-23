@@ -66,7 +66,11 @@ export function createBreakdown(canvas, box) {
       chart ??= build();
       chart.data.labels = rows.map((r) => r.label);
       chart.data.datasets[0].data = rows.map((r) => r.penalty);
-      chart.data.datasets[0].backgroundColor = rows.map((r) => css(`--sev-${r.severity}`));
+      // The severity marks: red pen, highlighter (outlined, it's too pale alone) and pencil.
+      const fill = { high: css("--red-pen"), medium: css("--highlighter"), low: css("--pencil") };
+      chart.data.datasets[0].backgroundColor = rows.map((r) => fill[r.severity]);
+      chart.data.datasets[0].borderColor = rows.map((r) => (r.severity === "medium" ? css("--ink") : fill[r.severity]));
+      chart.data.datasets[0].borderWidth = 1;
       chart.update();
     },
   };

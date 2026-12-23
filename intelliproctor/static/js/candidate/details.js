@@ -2,6 +2,7 @@
 // is on the drive's list with an email, that address is used and the email fields go away.
 import { CandidateApi } from "../lib/api.js";
 import { $, setText } from "../lib/dom.js";
+import { initMagnetic } from "../ui/magnetic.js";
 
 const REQUIRED = {
   "candidate-name": "Enter your full name.",
@@ -84,6 +85,8 @@ function emailProblems() {
 export function initDetails({ onCreated, onRefused }) {
   const form = $("#details-form");
   const submit = $("#details-submit");
+  const submitLabel = $("#details-submit-label");
+  const letGo = initMagnetic(submit); // until the exam page, which has no pointer effects
   const formError = $("#details-error");
 
   for (const id of [...Object.keys(REQUIRED), "email", "email-confirm", "consent"]) {
@@ -123,7 +126,7 @@ export function initDetails({ onCreated, onRefused }) {
     }
 
     submit.disabled = true;
-    setText(submit, "Checking your details…");
+    setText(submitLabel, "Checking your details…");
     try {
       const api = await CandidateApi.create({
         candidateName: $("#candidate-name").value.trim(),
@@ -134,6 +137,7 @@ export function initDetails({ onCreated, onRefused }) {
         consent: true,
         clientInfo: clientInfo(),
       });
+      letGo();
       onCreated(api);
     } catch (err) {
       if (err.code === "attempt_blocked" || err.code === "attempts_used") {
@@ -153,7 +157,7 @@ export function initDetails({ onCreated, onRefused }) {
       }
     } finally {
       submit.disabled = false;
-      setText(submit, "Continue to setup check");
+      setText(submitLabel, "Continue to setup check");
     }
   });
 }

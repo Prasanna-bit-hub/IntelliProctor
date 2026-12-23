@@ -84,7 +84,7 @@
         <th scope="col" class="col-opt col-events">Events</th>
         <th scope="col" class="num"><button class="sort" type="button" data-sort="integrity">Integrity</button></th>
         <th scope="col">Verdict</th>
-        <th scope="col" class="col-opt">Identity</th>
+        <th scope="col" class="col-opt col-identity">Identity</th>
         <th scope="col" class="num"><button class="sort" type="button" data-sort="marks">Marks</button></th>
         <th scope="col"><button class="sort" type="button" data-sort="outcome">Outcome</button></th>
         <th scope="col"><span class="visually-hidden">Actions</span></th>
@@ -101,7 +101,7 @@
   </div>
 
   <div class="state" id="state-empty" hidden>
-    <p class="annotation">nothing to review — yet.</p>
+    <p class="annotation">nothing to review yet</p>
     <h2>No sessions yet: share the exam link</h2>
     <p class="muted">Candidates start a session when they open the link and check in. They appear here the moment they do.</p>
     {% if exam_links %}
@@ -146,7 +146,7 @@
 
 <div class="retention">
   <p id="retention-text" role="status">Snapshots are deleted {{ retention_days }} days after the event.</p>
-  <button class="button button--quiet button--small hold" type="button" id="retention-run" data-hold-ms="1000" aria-describedby="retention-hold"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to delete expired snapshots</span></button>
+  <button class="button button--danger button--small hold" type="button" id="retention-run" data-hold-ms="1000" aria-describedby="retention-hold"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to delete expired snapshots</span></button>
   <span class="visually-hidden" id="retention-hold">Press and hold for 1 second.</span>
 </div>
 {% endblock %}

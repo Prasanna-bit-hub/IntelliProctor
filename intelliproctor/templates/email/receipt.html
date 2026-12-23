@@ -1,10 +1,10 @@
 {% extends "email/_base.html" %}
 {% block preheader %}Your answers for {{ d.drive }} are in. Your result follows after review.{% endblock %}
 {% block content %}
-<p class="ink" style="margin:0;{{ font }}font-size:16px;line-height:24px;color:#17181a;">Hi {{ d.name }},</p>
-<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#17181a;">We received your answers for {{ d.drive }}{% if d.track %} ({{ d.track }}){% endif %}{% if d.submitted %} on {{ d.submitted }}{% endif %}.</p>
+<p class="ink" style="margin:0;{{ font }}font-size:16px;line-height:24px;color:#1c2a5e;">Hi {{ d.name }},</p>
+<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#1c2a5e;">We received your answers for {{ d.drive }}{% if d.track %} ({{ d.track }}){% endif %}{% if d.submitted %} on {{ d.submitted }}{% endif %}.</p>
 {% if d.questions %}
-<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#17181a;">You answered {{ d.answered }} of {{ d.questions }} questions.</p>
+<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#1c2a5e;">You answered {{ d.answered }} of {{ d.questions }} questions.</p>
 {% endif %}
-<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#17181a;">Your result will be emailed to you after review. You don’t need to do anything else.</p>
+<p class="ink" style="margin:12px 0 0;{{ font }}font-size:16px;line-height:24px;color:#1c2a5e;">Your result will be emailed to you after review. You don’t need to do anything else.</p>
 {% endblock %}

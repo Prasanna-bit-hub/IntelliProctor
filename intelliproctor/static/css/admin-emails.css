@@ -32,11 +32,11 @@
   margin-top: var(--space-3);
   border: 1px solid var(--line);
   border-radius: var(--radius-m);
-  background: #f4f4f1;
+  background: #fff;
 }
 
 .email-frame--dark {
-  background: #141518;
+  background: #121a3d;
 }
 
 .email-text {
@@ -44,6 +44,9 @@
 }
 
 .email-text summary {
+  width: fit-content;
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
   cursor: pointer;
   font-weight: 500;
 }

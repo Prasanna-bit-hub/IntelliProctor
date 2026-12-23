@@ -10,7 +10,7 @@ import { initDownload } from "./download.js";
 import { initRoster } from "./roster.js";
 import { initMenuButton } from "../ui/menu.js";
 import { initTilt } from "../ui/tilt.js";
-import { initSwitch } from "../ui/toggle.js";
+import { initSwitch, initToggle, setToggle } from "../ui/toggle.js";
 
 const root = $("#exam-edit");
 
@@ -19,6 +19,16 @@ const root = $("#exam-edit");
 for (const slider of $$(".tilt")) {
   const input = $(".tilt__input", slider);
   const { unit = "", zero } = input.dataset;
+  const number = slider.dataset.for && document.getElementById(slider.dataset.for);
+  if (number) { // the slider goes in steps; the number beside it takes any value and is saved
+    const follow = () => {
+      input.value = number.value || input.min;
+      input.dispatchEvent(new Event("redraw"));
+    };
+    input.addEventListener("input", () => { number.value = input.value; });
+    number.addEventListener("input", follow);
+    number.addEventListener("filled", follow);
+  }
   initTilt(slider, { format: (v) => (v === 0 && zero ? zero : `${v}${unit}`) });
 }
 for (const input of $$(".toggle__input")) initSwitch(input);
@@ -48,8 +58,7 @@ function renderHead() {
 
   const toggle = $("#toggle-active");
   toggle.disabled = !exam.active && exam.problems.length > 0; // the readiness box says why
-  setText(toggle, exam.active ? "Close check-in" : "Open for check-in");
-  toggle.classList.toggle("button--quiet", exam.active);
+  setToggle(toggle, exam.active, { animate: false });
   $("#copy-link").hidden = !exam.active;
 
   const lock = $("#lock-note");
@@ -71,7 +80,8 @@ function fillSettings() {
   for (const key of SETTINGS) {
     const input = form.elements[key];
     input.value = exam[key];
-    if (input.type === "range") input.dispatchEvent(new Event("input")); // redraws the slider
+    // Redraws the slider, or the one that follows this number.
+    input.dispatchEvent(new Event(input.type === "range" ? "input" : "filled"));
   }
   for (const key of FLAGS) form.elements[key].checked = Boolean(exam[key]);
   for (const key of CHOICES) form.elements[key].value = exam[key];
@@ -124,9 +134,13 @@ async function change(promise, message) {
 
 // ---------------------------------------------------------------- check-in, link, delete
 
-$("#toggle-active").addEventListener("click", () => change(
-  adminFetch(api, { method: "PATCH", json: { active: !exam.active } }),
-  exam.active ? "Check-in closed." : "Open for check-in."));
+initToggle($("#toggle-active"), {
+  onChange: async (active) => {
+    const done = await change(adminFetch(api, { method: "PATCH", json: { active } }),
+                              active ? "Open for check-in." : "Check-in closed.");
+    if (!done) setToggle($("#toggle-active"), exam.active); // the server refused: flip back
+  },
+});
 
 $("#copy-link").addEventListener("click", async (event) => {
   try {

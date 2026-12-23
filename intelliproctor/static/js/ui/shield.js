@@ -1,6 +1,6 @@
 // 10 Liquid fill, as a shield: integrity is protection, not love. The liquid rises to the
-// score with a slosh, then settles flat. It is bone (or ink, on concrete) at or above the
-// drive's eligibility line and the signal colour below it. The wave only moves while the
+// score with a slosh, then settles flat. It is ink at or above the drive's
+// eligibility line, and red pen below it. The wave only moves while the
 // shield is on screen, only one shield sloshes at a time, and reduced motion shows it full.
 //
 // renderShield(container, { score, threshold, size }) builds the SVG and returns a handle.
@@ -40,16 +40,19 @@ export function renderShield(container, { score = 0, threshold = 70, label } = {
   level.append(depth, swell);
   liquid.append(level);
   const rim = el("path", { d: SHAPE, class: "shield__rim" });
-  const line = el("line", { x1: 8, x2: 92, class: "shield__line" });
-  svg.append(defs, body, liquid, line, rim);
+  const under = el("line", { x1: 9, x2: 91, class: "shield__line shield__line--under" });
+  const line = el("line", { x1: 9, x2: 91, class: "shield__line" });
+  svg.append(defs, body, liquid, under, line, rim);
   container.replaceChildren(svg);
 
   const below = score < threshold;
   svg.classList.toggle("shield--below", below);
   // y where the surface sits: 116 is empty, 4 is full.
   const surface = (value) => 116 - (Math.max(0, Math.min(100, value)) / 100) * 112;
-  line.setAttribute("y1", surface(threshold));
-  line.setAttribute("y2", surface(threshold));
+  for (const l of [under, line]) {
+    l.setAttribute("y1", surface(threshold));
+    l.setAttribute("y2", surface(threshold));
+  }
   const top = surface(score) - 6;
   const settled = () => {
     level.style.transform = `translateY(${top}px)`;

@@ -5,7 +5,7 @@
 import { finePointer, reducedMotion, spring } from "./motion.js";
 
 export function initMagnetic(button, { pull = 6, labelPull = 10, reach = 28 } = {}) {
-  if (!finePointer() || reducedMotion()) return () => {};
+  if (!button || !finePointer() || reducedMotion()) return () => {};
   const label = button.querySelector(".magnetic__label") || button;
   const pos = { x: 0, y: 0 };
   const apply = () => {
@@ -31,7 +31,11 @@ export function initMagnetic(button, { pull = 6, labelPull = 10, reach = 28 } = 
   let engaged = false;
   const move = (event) => {
     if (event.pointerType && event.pointerType !== "mouse") return;
-    const at = zone(event);
+    if (!button.isConnected) { // a list that was redrawn: nothing left to lean
+      document.removeEventListener("pointermove", move);
+      return;
+    }
+    const at = button.disabled ? null : zone(event);
     if (at) {
       engaged = true;
       sx.set(at.x);

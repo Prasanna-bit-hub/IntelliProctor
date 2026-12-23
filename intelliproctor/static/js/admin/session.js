@@ -17,6 +17,7 @@ import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
 import { createTimeline } from "./timeline.js";
+import { initMagnetic } from "../ui/magnetic.js";
 import { initMenuButton } from "../ui/menu.js";
 import { renderShield } from "../ui/shield.js";
 import { handoff } from "../ui/skeleton.js";
@@ -129,6 +130,7 @@ function renderAccess(d) {
   const a = d.access;
   // A first attempt that's going well, or done with nothing decided, needs no panel.
   $("#access").hidden = !(a.block || a.history.length || a.chain.length > 1 || a.state === "review" || a.state === "used");
+  $("#access").dataset.state = a.block ? "blocked" : a.state;
   setText($("#access-ref"), a.reference);
   setText($("#access-state"), accessState(s, a));
   $("#access-refused").hidden = !(a.latest && a.refused_at);
@@ -355,11 +357,15 @@ function renderGallery() {
   $("#gallery").replaceChildren(...shown.map((e) => {
     if (!thumbs.has(e.id)) {
       const img = h("img", { src: e.snapshot_url, alt: "", loading: "lazy", width: "320", height: "240" });
-      img.addEventListener("error", () => { img.closest("button").dataset.broken = ""; });
-      thumbs.set(e.id, h("li", {}, h("button", { type: "button", class: "thumb", "aria-label":
-        `Open snapshot: ${e.label}, at ${formatDuration(e.at)}`,
-        onclick: () => lightbox.open(events.find((x) => x.id === e.id), events) },
-        h("span", { class: "thumb__frame" }, img),
+      const skeleton = h("span", { class: "handoff__skeleton sk", "aria-hidden": "true" });
+      img.addEventListener("load", () => handoff(skeleton), { once: true });
+      img.addEventListener("error", () => {
+        skeleton.hidden = true;
+        img.closest("button").dataset.broken = "";
+      });
+      thumbs.set(e.id, h("li", {}, h("button", { type: "button", class: "thumb", onclick: () => lightbox.open(events.find((x) => x.id === e.id), events) },
+        h("span", { class: "thumb__frame handoff" }, img, skeleton),
+        h("span", { class: "visually-hidden" }, "Open snapshot: "),
         h("span", { class: "thumb__cap" },
           h("span", { class: `sev sev--${e.severity}`, title: `${SEVERITY_LABEL[e.severity]} severity` }),
           h("span", { class: "thumb__name" }, e.label),
@@ -625,6 +631,7 @@ $("#outcome-reset").addEventListener("click", () => saveOutcome(null, null));
 // ---------------------------------------------------------------- start
 
 $("#resume-session").addEventListener("click", () => decision.open("resume", who(data)));
+initMagnetic($("#pending-resume"));
 $("#pending-resume").addEventListener("click", () => decision.open("resume", who(data)));
 $("#pending-decline").addEventListener("click", () => decision.open("decline", who(data)));
 

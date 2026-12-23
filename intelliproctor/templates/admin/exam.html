@@ -25,7 +25,7 @@
       <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
       <button class="button button--quiet button--small pbutton" type="button" id="download-csv" data-href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}"><span class="pbutton__face">Download results (CSV)</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
       <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
-      <button class="button button--small" type="button" id="toggle-active" disabled>Open for check-in</button>
+      <button class="toggle" type="button" role="switch" aria-checked="false" id="toggle-active" disabled><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Open for check-in</span></button>
       <button class="more" type="button" id="exam-menu" aria-label="More actions for {{ exam.name }}"><span aria-hidden="true">⋯</span></button>
     </div>
   </div>
@@ -104,7 +104,10 @@
         </div>
         <div class="field">
           <label for="s-duration_min">Time limit</label>
-          <div class="unit"><input class="input mono" id="s-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="600" required><span>min</span></div>
+          <div class="duration">
+            <div class="tilt" data-for="s-duration_min"><input class="tilt__input" id="s-duration-slider" type="range" min="5" max="180" step="5" data-unit=" min" aria-label="Time limit, in steps of 5 minutes"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-duration-slider"></output></div>
+            <div class="unit"><input class="input mono" id="s-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="600" required><span>min</span></div>
+          </div>
           <p class="field-error" id="s-duration_min-error"></p>
         </div>
       </fieldset>
@@ -191,7 +194,7 @@
       </fieldset>
 
       <div class="settings__actions">
-        <button class="button button--pill" type="submit" id="settings-save">Save settings</button>
+        <button class="button" type="submit" id="settings-save">Save settings</button>
         <p class="muted" id="settings-status" role="status"></p>
       </div>
     </form>
@@ -223,7 +226,7 @@
       </div>
       <div class="preview__actions">
         <button class="button button--quiet button--small" type="button" id="candidates-cancel">Cancel</button>
-        <button class="button button--small button--pill" type="button" id="candidates-save">Save list</button>
+        <button class="button button--small" type="button" id="candidates-save">Save list</button>
       </div>
     </div>
     <div class="table-shell candidates__table" id="candidates-table" hidden>
@@ -256,11 +259,12 @@
           <input class="input" id="roster-file" type="file" accept="image/jpeg,image/png,image/webp">
           <p class="field-error" id="roster-file-error"></p>
         </div>
-        <button class="button button--small button--pill" type="submit" id="roster-add">Add photo</button>
+        <button class="button button--small" type="submit" id="roster-add">Add photo</button>
       </form>
       <div class="field roster__many">
-        <label for="roster-many">Or add many at once</label>
-        <input class="input" id="roster-many" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip" aria-describedby="roster-many-hint">
+        <span class="roster__many-label" id="roster-many-label">Or add many at once</span>
+        <button class="button button--quiet pbutton" type="button" id="roster-many-button" aria-describedby="roster-many-hint"><span class="pbutton__face">Choose photos or a ZIP</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+        <input class="visually-hidden" id="roster-many" tabindex="-1" aria-hidden="true" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip">
         <p class="hint" id="roster-many-hint">Photos named after the candidate ID, like <span class="mono">S-1001.jpg</span>, or a ZIP of them. A new photo replaces the one for that ID.</p>
       </div>
     </div>
@@ -550,7 +554,7 @@
   <p class="field-error" id="confirm-error" role="alert"></p>
   <div class="dialog__actions">
     <button class="button button--quiet" type="button" id="confirm-no"></button>
-    <button class="button button--strong" type="button" id="confirm-yes"></button>
+    <button class="button button--danger" type="button" id="confirm-yes"></button>
   </div>
 </dialog>
 {% endblock %}

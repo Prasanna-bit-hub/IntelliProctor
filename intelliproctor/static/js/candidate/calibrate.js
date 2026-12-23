@@ -1,6 +1,7 @@
 // Step 3: capture the candidate's neutral pose, gaze and room noise while they look at a dot.
 // Everyone sits differently, so "looking away" is measured from this baseline.
 import { $, setText } from "../lib/dom.js";
+import { initMagnetic } from "../ui/magnetic.js";
 
 const PROBLEM = {
   unseen: "We lost sight of your face. Sit facing the camera, then try again.",
@@ -16,6 +17,8 @@ export function initCalibration({ proctor, rules, exam, resuming = false, onStar
   const title = $("#calibrate-title");
   const begin = $("#calibrate-begin");
   const start = $("#calibrate-start");
+  const startLabel = $("#calibrate-start-label");
+  const letGo = initMagnetic(start);
   const problem = $("#calibrate-error");
   const length = ring.getTotalLength();
   ring.style.strokeDasharray = `${length}`;
@@ -52,7 +55,7 @@ export function initCalibration({ proctor, rules, exam, resuming = false, onStar
     setText(text, resuming
       ? "Your exam picks up where it stopped, with your saved answers and the time you had left."
       : `${exam.name} has a ${exam.duration_min}-minute limit. The clock starts when you select Start exam.`);
-    setText(start, label);
+    setText(startLabel, label);
     start.hidden = false;
     start.focus();
   }
@@ -60,16 +63,17 @@ export function initCalibration({ proctor, rules, exam, resuming = false, onStar
   begin.addEventListener("click", run);
   start.addEventListener("click", async () => {
     start.disabled = true;
-    setText(start, "Starting…");
+    setText(startLabel, "Starting…");
     setText(problem, "");
     try {
       await onStart(proctor.baseline);
+      letGo(); // the exam page has no pointer effects
     } catch (err) {
       setText(problem, err.status === 0
         ? "Can’t reach the exam server. Check your internet connection, then try again."
         : err.message);
       start.disabled = false;
-      setText(start, label);
+      setText(startLabel, label);
     }
   });
   progress(0);

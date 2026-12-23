@@ -1,7 +1,7 @@
 // 07 Origin-aware menu. A "⋯" button opens a menu that grows out of the button: its
 // transform-origin is the corner nearest the button, and it flips to open upward or leftward
 // near the edges of the window. Arrow keys, Home and End move, Escape and Tab close it, and
-// focus goes back to the button. Dangerous items are signal-coloured and are held to confirm.
+// focus goes back to the button. Dangerous items are red pen and are held to confirm.
 //
 // openMenu(trigger, [{ label, onSelect, href, danger, hold, hint, disabled }])
 import { initHold } from "./hold.js";

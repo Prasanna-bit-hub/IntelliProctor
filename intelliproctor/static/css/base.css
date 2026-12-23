@@ -1,19 +1,20 @@
-/* IntelliProctor design system: "Evidence Locker".
+/* IntelliProctor design system: "Red Pen on Graph Paper".
  *
- * A machined forensic instrument. Graphite surfaces with a 1px top highlight and inset
- * shadows, brushed bezels on raised controls, and one signal colour.
+ * An exam script on a marker's desk. Everything is written in ink on graph paper, and only two
+ * things are ever added to it:
+ *   Ink          data: all text, numbers, controls, and the primary button.
+ *   Red pen      a problem: Flagged, high severity, integrity below the line, Not eligible, a
+ *                rejected ID, dangerous actions.
+ *   Highlighter  a person should look: Review, medium severity, a weak ID match, an emergency
+ *                request, a search match. The text on it is always ink.
+ * Nothing else has a colour, and each of these also has a glyph and a word.
  *
- * Signal (#E8492A) is kept for five things: FLAGGED (and high severity), integrity below the
- * drive's line, Not eligible, dangerous actions, and the one primary action on a screen.
- * Everything else that is chosen, on or in progress (the active tab, a filter, a switch, a
- * fill) is bone on graphite and ink on concrete (--pill). Medium severity is bone, low is
- * graphite, and every severity also has a glyph and a word. On dark surfaces,
- * small signal text uses a lighter tint and on concrete a darker one, so it passes WCAG AA;
- * labels on a signal fill are dark for the same reason.
+ * The grid is printed on the page only. Whatever is read or typed sits on solid paper: raised
+ * surfaces (--paper-raised), or .sheet for text that has no surface of its own.
  *
  * Type: Big Shoulders Display (uppercase) for titles and every big number, Instrument Sans for
- * reading and controls, JetBrains Mono for index labels, IDs, times and table heads, and
- * Instrument Serif italic for at most one remark per screen.
+ * reading and controls, JetBrains Mono for index labels, IDs, times and table heads, and Kalam
+ * in red pen for at most one marker's comment per screen (.annotation).
  */
 
 @font-face {
@@ -90,24 +91,11 @@
 }
 
 @font-face {
-  font-family: "Instrument Serif";
-  font-style: italic;
+  font-family: "Kalam";
+  font-style: normal;
   font-display: swap;
   font-weight: 400;
-  src: url("../vendor/instrument-serif@5.3.1/instrument-serif-latin-400-italic.woff2") format("woff2");
-  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
-    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
-}
-
-@font-face {
-  font-family: "Instrument Serif";
-  font-style: italic;
-  font-display: swap;
-  font-weight: 400;
-  src: url("../vendor/instrument-serif@5.3.1/instrument-serif-latin-ext-400-italic.woff2") format("woff2");
-  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
-    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
-    U+2C60-2C7F, U+A720-A7FF;
+  src: url("../vendor/kalam@5.3.1/kalam-latin-400-normal.woff2") format("woff2");
 }
 
 /* ------------------------------------------------------------------ tokens */
@@ -116,7 +104,7 @@
   --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
   --font-display: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
-  --font-serif: "Instrument Serif", Georgia, "Times New Roman", serif;
+  --font-hand: "Kalam", "Segoe Print", "Bradley Hand", cursive;
 
   /* Type scale (1.2 minor third from 16px), plus display sizes for titles and numbers. */
   --step--2: 0.694rem;
@@ -142,100 +130,67 @@
   --space-7: 3rem;
   --space-8: 4.5rem;
 
-  /* Machined parts: small radii; round only where the part is round (knobs, pills). */
+  /* Small radii; round only where the part is round (knobs, pills). */
   --radius-s: 4px;
   --radius-m: 6px;
   --radius-l: 10px;
   --radius-pill: 999px;
 
-  --signal: #e8492a;
-  --bone: #d9d2c5;
+  --paper: #f5f2ea;         /* the page */
+  --paper-raised: #fbf9f3;  /* tables, cards, dialogs, inputs */
+  --grid-minor: #e1e6ef;    /* graph paper: every 16px */
+  --grid-major: #ccd5e5;    /* and every fifth line */
+  --rule: #dde3ee;          /* ruled paper: table rows */
+  --edge: #d6d0c0;          /* borders of raised surfaces */
+  --ink: #1c2a5e;
+  --ink-muted: #5e6480;
+  --pencil: #8a8f99;        /* low severity's mark, disabled; never text that has to be read */
+  --red-pen: #c8102e;
+  --highlighter: #ffe14d;
 
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
 }
 
-/* Candidate: the same system on warm concrete, calmer. Signal only for the primary action
- * and critical warnings. */
+/* What the tokens are for. Admin and candidate share them; the candidate's grid is fainter. */
+.theme-admin,
 .theme-candidate {
   color-scheme: light;
-  --bg: #ece9e4;
-  --surface: #f6f4f0;
-  --surface-2: #e3dfd8;
-  --surface-3: #d9d4cc;
-  --text: #17181a;
-  --text-muted: #57554f;
-  --line: #d2cdc4;
-  --line-strong: #85817a;
-  --signal-ink: #b5321a;
-  --on-signal: #111213;
-  --accent: var(--signal);
-  --accent-text: var(--on-signal);
-  --accent-soft: #f6ddd5;
-  --link: var(--text);
-  --ink: var(--text);        /* chosen, done, in progress: dark ink, not the signal */
-  --ink-text: var(--bg);
-  --pill: var(--text);       /* the active tab, a switch that's on, a slider's fill */
-  --pill-text: var(--bg);
-  --sev-low: #57554f;
-  --sev-medium: #6b6458;
-  --sev-high: var(--signal-ink);
-  --sev-low-soft: #e3dfd8;
-  --sev-medium-soft: #ebe4d6;
-  --sev-high-soft: #f6ddd5;
-  --focus: #17181a;
+  --bg: var(--paper);
+  --surface: var(--paper-raised);
+  --surface-2: color-mix(in srgb, var(--ink) 5%, var(--paper-raised));   /* hover, code */
+  --surface-3: color-mix(in srgb, var(--ink) 11%, var(--paper-raised));  /* pressed, just changed */
+  --text: var(--ink);
+  --text-muted: var(--ink-muted);
+  --line: var(--edge);
+  --line-strong: var(--ink-muted);  /* the edge of anything you can type in or click */
+  --accent: var(--ink);             /* the primary button */
+  --accent-text: var(--paper);
+  --link: var(--ink);
+  --ink-text: var(--paper);
+  --pill: var(--ink);               /* the active tab, a switch that's on, a slider's fill */
+  --pill-text: var(--paper);
+  --focus: var(--ink);
+  --sev-low: var(--ink-muted);      /* the words; the mark itself is pencil */
+  --sev-medium: var(--ink);         /* always on a highlighter swipe */
+  --sev-high: var(--red-pen);
   --stretch: 100%;
-  --bezel: linear-gradient(180deg, #fbfaf8 0%, #efebe5 55%, #e6e1da 100%);
+  --bezel: linear-gradient(180deg, #fffefa 0%, var(--paper-raised) 60%, var(--paper) 100%);
   --edge-light: rgb(255 255 255 / 0.9);
-  --edge-dark: rgb(23 24 26 / 0.16);
-  --machined: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 1px 0 rgb(23 24 26 / 0.06), 0 10px 24px -18px rgb(23 24 26 / 0.35);
+  --edge-dark: color-mix(in srgb, var(--ink) 34%, var(--edge));
+  --machined: 0 1px 0 rgb(28 42 94 / 0.05), 0 10px 22px -18px rgb(28 42 94 / 0.4);
+  /* A skewed swipe of highlighter behind a word or two. */
+  --swipe: linear-gradient(99deg, transparent 0.22em, var(--highlighter) 0.24em,
+    var(--highlighter) calc(100% - 0.3em), transparent calc(100% - 0.28em));
 }
 
-/* Admin: the dark instrument. */
 .theme-admin {
-  color-scheme: dark;
-  --bg: #111213;
-  --surface: #1b1c1e;
-  --surface-2: #232427;
-  --surface-3: #2c2d30;
-  --text: #ece9e4;
-  --text-muted: #9d9a94;
-  --line: #2a2b2e;
-  --line-strong: #6a6c70;
-  --signal-ink: #f2603f;
-  --on-signal: #111213;
-  --accent: var(--signal);
-  --accent-text: var(--on-signal);
-  --accent-soft: #3a1f19;
-  --link: var(--text);
-  --ink: var(--text);
-  --ink-text: var(--bg);
-  --pill: var(--bone);
-  --pill-text: #111213;
-  --sev-low: #8e9196;
-  --sev-medium: var(--bone);
-  --sev-high: var(--signal-ink);
-  --sev-low-soft: #222326;
-  --sev-medium-soft: #2a2825;
-  --sev-high-soft: #33201b;
-  --focus: var(--bone);
   --stretch: 88%;
-  --bezel: linear-gradient(180deg, #3a3b3f 0%, #2b2c2f 52%, #232427 100%);
-  --edge-light: rgb(255 255 255 / 0.08);
-  --edge-dark: rgb(0 0 0 / 0.55);
-  --machined: inset 0 1px 0 rgb(255 255 255 / 0.06), inset 0 -1px 0 rgb(0 0 0 / 0.35), 0 1px 0 rgb(0 0 0 / 0.45), 0 18px 32px -24px rgb(0 0 0 / 0.9);
 }
 
-/* A faint grain over the admin, like cast metal. Never on the candidate's pages. */
-.theme-admin::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  pointer-events: none;
-  background-image: url("../img/grain.svg");
-  background-size: 240px 240px;
-  opacity: 0.035;
+.theme-candidate {
+  --grid-minor: color-mix(in srgb, #e1e6ef 60%, var(--paper));
+  --grid-major: color-mix(in srgb, #ccd5e5 60%, var(--paper));
 }
 
 /* ------------------------------------------------------------------ reset */
@@ -255,7 +210,14 @@ body {
   margin: 0;
   min-height: 100vh;
   min-height: 100dvh;
-  background: var(--bg);
+  background-color: var(--bg);
+  /* Graph paper: 16px squares, a heavier line every fifth. */
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
   color: var(--text);
   font-family: var(--font-sans);
   font-stretch: var(--stretch);
@@ -331,13 +293,13 @@ a:hover {
 }
 
 ::selection {
-  background: rgb(217 210 197 / 0.35);
+  background: color-mix(in srgb, var(--highlighter) 60%, transparent);
+  color: var(--ink);
 }
 
 :focus-visible {
   outline: 2px solid var(--focus);
-  outline-offset: 3px;
-  border-radius: 2px;
+  outline-offset: 2px;
 }
 
 .mono {
@@ -375,24 +337,45 @@ a:hover {
   color: var(--text-muted);
 }
 
-/* The one remark a screen may have. In the signal colour only when it is about one of the
- * signal's five things, such as integrity below the line (.annotation--alert). */
+/* The marker's comment in the margin, in red pen: at most one per screen, and none during the
+ * exam. */
 .annotation {
-  font-family: var(--font-serif);
-  font-style: italic;
+  display: inline-block;
+  font-family: var(--font-hand);
   font-weight: 400;
   font-stretch: normal;
   font-size: var(--step-2);
   line-height: 1.1;
   letter-spacing: 0;
-  color: var(--text-muted);
+  color: var(--red-pen);
+  transform: rotate(-2deg);
+  transform-origin: left center;
 }
 
-.annotation--alert {
-  color: var(--signal-ink);
+/* Highlighter: a person should look at this. Text on it is ink. */
+.hl {
+  margin-inline: -0.3em;
+  padding: 0.05em 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
-/* A hairline under a title, with a short bone (or ink) underline where it is the active one. */
+/* A score a marker would underline: the numeral stays ink, the wavy line is the red pen. */
+.wavy {
+  text-decoration: underline wavy var(--red-pen);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.12em;
+  text-decoration-skip-ink: none;
+}
+
+/* Solid paper behind text that would otherwise be read over the grid. */
+.sheet-paper {
+  background: var(--paper);
+}
+
+/* A hairline under a title, with a short red underline where it is the page's own title. */
 .title-rule {
   position: relative;
   padding-bottom: var(--space-3);
@@ -406,10 +389,10 @@ a:hover {
   bottom: -1px;
   width: 3.5rem;
   height: 2px;
-  background: var(--pill);
+  background: var(--red-pen);
 }
 
-/* A giant numeral behind a section, 4-6% opacity. Decorative: aria-hidden in the markup. */
+/* A giant numeral behind a section, ink at 6%. Decorative: aria-hidden in the markup. */
 .ghost {
   position: absolute;
   z-index: 0;
@@ -419,7 +402,7 @@ a:hover {
   font-variant-numeric: tabular-nums lining-nums;
   line-height: 0.8;
   color: var(--text);
-  opacity: 0.05;
+  opacity: 0.06;
   pointer-events: none;
   user-select: none;
 }
@@ -453,8 +436,9 @@ a:hover {
 
 /* ------------------------------------------------------------------ controls */
 
-/* Buttons are machined parts: the primary one is the signal colour with a lit top edge; the
- * rest are brushed graphite (or brushed concrete). Labels on signal are dark, for contrast. */
+/* The primary button is ink with paper text, never red: red would frighten candidates. The
+ * rest are paper with an ink edge; dangerous ones are outlined in red pen and fill with it
+ * while they are held. */
 .button {
   position: relative;
   display: inline-flex;
@@ -463,25 +447,25 @@ a:hover {
   gap: var(--space-2);
   min-height: 44px;
   padding: 0 var(--space-5);
-  border: 1px solid rgb(0 0 0 / 0.35);
+  border: 1px solid var(--ink);
   border-radius: var(--radius-m);
-  background: var(--accent) linear-gradient(180deg, rgb(255 255 255 / 0.18), rgb(255 255 255 / 0) 55%, rgb(0 0 0 / 0.08));
+  background: var(--accent) linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 55%);
   color: var(--accent-text);
   font-weight: 650;
   letter-spacing: 0.01em;
   text-decoration: none;
   cursor: pointer;
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.35), inset 0 -2px 0 rgb(0 0 0 / 0.16), 0 1px 0 rgb(0 0 0 / 0.3), 0 10px 20px -14px rgb(232 73 42 / 0.7);
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18), 0 1px 0 rgb(28 42 94 / 0.25), 0 8px 16px -12px rgb(28 42 94 / 0.6);
   transition: filter 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 120ms var(--ease-out);
 }
 
 .button:hover {
-  filter: brightness(1.06);
+  filter: brightness(1.18);
 }
 
 .button:active {
   transform: translateY(1px);
-  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25), 0 0 0 rgb(0 0 0 / 0);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25);
 }
 
 .button:disabled,
@@ -499,26 +483,29 @@ a:hover {
   background: var(--bezel);
   color: var(--text);
   border-color: var(--edge-dark);
-  box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 0 rgb(0 0 0 / 0.25);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 0 rgb(28 42 94 / 0.12);
 }
 
 .button--quiet:hover {
-  filter: brightness(1.12);
+  background: var(--surface-2);
+  filter: none;
 }
 
-/* Ending or deleting something that isn't on a hold-to-confirm control: bone, inverted. */
-.button--strong {
-  background: var(--text);
-  color: var(--bg);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), 0 1px 0 rgb(0 0 0 / 0.3);
+.button--quiet:active {
+  box-shadow: inset 0 1px 3px rgb(28 42 94 / 0.25);
 }
 
-/* A positive action repeated down a list (Approve, Resume): bone on graphite, ink on
- * concrete, so the signal colour stays for a page's one primary action. */
-.button--pill {
-  background: var(--pill) linear-gradient(180deg, rgb(255 255 255 / 0.28), rgb(255 255 255 / 0) 60%);
-  color: var(--pill-text);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.4), inset 0 -2px 0 rgb(0 0 0 / 0.14), 0 1px 0 rgb(0 0 0 / 0.3);
+/* Delete, end, block, reject. */
+.button--danger:not(:disabled, [aria-disabled="true"]) {
+  background: var(--paper-raised);
+  color: var(--red-pen);
+  border: 1.5px solid var(--red-pen);
+  box-shadow: none;
+}
+
+.button--danger:not(:disabled, [aria-disabled="true"]):hover {
+  background: color-mix(in srgb, var(--red-pen) 7%, var(--paper-raised));
+  filter: none;
 }
 
 .button--small {
@@ -550,7 +537,7 @@ a:hover {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-s);
   background: var(--surface);
-  box-shadow: inset 0 2px 3px rgb(0 0 0 / 0.12);
+  box-shadow: inset 0 1px 2px rgb(28 42 94 / 0.08);
 }
 
 .input:focus-visible {
@@ -558,7 +545,7 @@ a:hover {
   border-color: var(--focus);
 }
 
-/* Errors stay graphite (red is reserved for high severity): a heavier border and a cross. */
+/* A field to put right: a heavier ink border and a cross. Red pen is for problems with the exam. */
 .input[aria-invalid="true"] {
   border-color: var(--text);
   box-shadow: inset 0 0 0 1px var(--text);
@@ -683,14 +670,15 @@ a:hover {
 .dialog {
   width: min(28rem, 100% - 2rem);
   padding: var(--space-6);
-  border: 0;
+  border: 1px solid var(--edge);
   border-radius: var(--radius-l);
+  box-shadow: 0 30px 60px -30px rgb(28 42 94 / 0.55);
   background: var(--surface);
   color: var(--text);
 }
 
 .dialog::backdrop {
-  background: rgb(12 13 15 / 0.55);
+  background: rgb(28 42 94 / 0.45);
 }
 
 .dialog h2 {
@@ -741,11 +729,14 @@ a:hover {
 
 .sev--low::before {
   background: transparent;
-  border: 2px solid currentColor;
+  border: 2px solid var(--pencil);
   border-radius: 50%;
 }
 
 .sev--medium {
+  margin-inline: -0.35em;
+  padding: 0.05em 0.5em;
+  background: var(--swipe);
   color: var(--sev-medium);
 }
 
@@ -759,19 +750,21 @@ a:hover {
 }
 
 /* ------------------------------------------------------------------ verdicts
- * A stamped tag: glyph + word. FLAGGED is the signal colour; REVIEW is outlined in bone;
- * CLEAN is quiet graphite. */
+ * A rubber stamp: glyph + word in mono. FLAGGED is red pen and sits crooked; REVIEW is ink on
+ * highlighter, crooked the other way; CLEAN is a thin, straight outline. Admin only. */
 
 .verdict {
   display: inline-flex;
   align-items: center;
   gap: 0.45em;
-  padding: 0.2em 0.55em 0.2em 0.45em;
-  border-radius: var(--radius-s);
-  border: 1px solid var(--sev-medium);
+  padding: 0.24em 0.6em 0.22em 0.5em;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper-raised);
+  color: var(--ink);
   font-family: var(--font-mono);
   font-size: var(--label);
-  font-weight: 600;
+  font-weight: 700;
   font-stretch: normal;
   letter-spacing: 0.1em;
   text-transform: uppercase;
@@ -784,26 +777,27 @@ a:hover {
 }
 
 .verdict--CLEAN {
-  color: var(--text-muted);
-  border-color: var(--line);
+  border-width: 1px;
+  font-weight: 600;
 }
 
 .verdict--CLEAN::before {
   content: "\2713";
 }
 
+.verdict--REVIEW {
+  background: var(--highlighter);
+  transform: rotate(2deg);
+}
+
 .verdict--REVIEW::before {
   content: "\25D0";
 }
 
-.verdict--REVIEW {
-  color: var(--sev-medium);
-}
-
 .verdict--FLAGGED {
-  background: var(--signal);
-  border-color: var(--signal);
-  color: var(--on-signal);
+  border-color: var(--red-pen);
+  color: var(--red-pen);
+  transform: rotate(-2.5deg);
 }
 
 .verdict--FLAGGED::before {

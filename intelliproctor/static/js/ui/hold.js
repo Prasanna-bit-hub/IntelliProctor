@@ -1,6 +1,7 @@
 // 02 Hold to confirm. For actions that can't be undone, and the candidate's Submit exam. A
 // fill sweeps left to right while the button is held (pointer, touch, or Space/Enter), drains
-// back if it's let go early, and the action fires at 100%. A click alone does nothing.
+// back if it's let go early, and the action fires at 100%. A click alone does nothing. The fill
+// holds a copy of the label in its own colour, so the words stay readable as it passes them.
 //
 //   <button class="hold" type="button" data-hold-ms="1000" aria-describedby="hold-hint">
 //     <span class="hold__fill" aria-hidden="true"></span>
@@ -15,6 +16,11 @@ const DRAIN_MS = 380;
 
 export function initHold(button, { onConfirm, duration } = {}) {
   const fill = button.querySelector(".hold__fill");
+  // The rest of the button's content again, for the filled side of the edge.
+  const copy = () => fill.replaceChildren(...[...button.childNodes].filter((n) => n !== fill)
+    .map((n) => n.cloneNode(true)));
+  copy();
+  const uncover = (amount) => `inset(0 ${((1 - amount) * 100).toFixed(2)}% 0 0)`;
   const ms = duration ?? Number(button.dataset.holdMs || 1000);
   let anim = null;
   let progress = 0; // 0..1 when the current hold or drain started
@@ -34,8 +40,8 @@ export function initHold(button, { onConfirm, duration } = {}) {
 
   function run(from, to, time, easing) {
     anim?.cancel();
-    fill.style.transform = `scaleX(${from})`;
-    anim = fill.animate([{ transform: `scaleX(${from})` }, { transform: `scaleX(${to})` }],
+    fill.style.clipPath = uncover(from);
+    anim = fill.animate([{ clipPath: uncover(from) }, { clipPath: uncover(to) }],
                         { duration: Math.max(1, time), easing, fill: "forwards" });
     anim.from = from;
     anim.to = to;
@@ -45,6 +51,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
   function press(event) {
     if (holding || done || button.disabled) return;
     if (event?.pointerType && event.button !== 0) return;
+    copy(); // the label may have changed since
     holding = true;
     started = performance.now();
     button.dataset.state = "holding";
@@ -59,7 +66,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
       progress = 1;
       anim?.cancel();
       anim = null;
-      fill.style.transform = "scaleX(1)";
+      fill.style.clipPath = uncover(1);
       button.dataset.state = "done";
       onConfirm?.();
       button.dispatchEvent(new CustomEvent("hold-confirm", { bubbles: true }));
@@ -76,7 +83,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
       anim?.cancel();
       anim = null;
       progress = 0;
-      fill.style.transform = "scaleX(0)";
+      fill.style.clipPath = uncover(0);
       return;
     }
     run(from, 0, DRAIN_MS * from, "cubic-bezier(0.3, 0.6, 0.3, 1)");
@@ -114,7 +121,7 @@ export function initHold(button, { onConfirm, duration } = {}) {
       done = false;
       holding = false;
       button.dataset.state = "";
-      fill.style.transform = "scaleX(0)";
+      fill.style.clipPath = uncover(0);
     },
     get started() { return started; },
   };

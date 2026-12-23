@@ -1,6 +1,6 @@
 // 01 Toggle squash. A real <button role="switch" aria-checked>: click, Enter and Space flip
 // it. The knob stretches (scaleX 1.35) while it travels and snaps round with a small
-// overshoot; the track fills with the signal colour when on (ui.css).
+// overshoot; the track fills with ink when on (ui.css).
 //
 //   <button class="toggle" type="button" role="switch" aria-checked="false">
 //     <span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span>

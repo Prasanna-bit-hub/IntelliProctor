@@ -1,5 +1,5 @@
 // 09 Velocity tilt. A native <input type=range> underneath (so the keyboard, touch and screen
-// readers work as usual), with a signal-coloured fill and a value bubble that rides the thumb.
+// readers work as usual), with an ink fill and a value bubble that rides the thumb.
 // Dragged with a mouse, the bubble tilts with the drag speed (at most ±18°) and springs
 // upright when the drag slows or stops. Touch, keyboard and reduced motion keep it upright.
 //
@@ -59,6 +59,7 @@ export function initTilt(root, { format = (v) => String(v) } = {}) {
   input.addEventListener("pointerup", stop);
   input.addEventListener("pointercancel", stop);
   input.addEventListener("input", draw);
+  input.addEventListener("redraw", draw); // set from code, without telling anyone it changed
   new ResizeObserver(draw).observe(input);
   draw();
   return { redraw: draw };

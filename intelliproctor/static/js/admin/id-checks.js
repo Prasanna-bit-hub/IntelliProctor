@@ -101,11 +101,11 @@ function item(it) {
   if (c.images_deleted_reason === "number_visible") facts.push(["Photos", "Deleted: the Aadhaar number could be read."]);
 
   const act = (label, action, extra = {}) => h("button", {
-    type: "button", class: `button button--small ${extra.quiet ? "button--quiet" : "button--pill"}`,
+    type: "button", class: `button button--small${extra.quiet ? " button--quiet" : ""}`,
     onclick: () => decide(it, action, label) }, label);
   const actions = [
     act("Approve", "approve"),
-    h("button", { type: "button", class: "button button--small button--quiet", onclick: () => openReject(it) }, "Reject…"),
+    h("button", { type: "button", class: "button button--small button--danger", onclick: () => openReject(it) }, "Reject…"),
     c.can_retake ? act("Ask to retake", "retake", { quiet: true }) : null,
     c.document === "aadhaar" && (c.card_photo_url || c.together_photo_url)
       ? holdButton("Number visible: hold to delete photos", () => decide(it, "delete-photos", "Photos deleted"))

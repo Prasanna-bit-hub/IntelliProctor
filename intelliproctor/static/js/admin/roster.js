@@ -8,6 +8,7 @@ import { alignmentPoints } from "../engine/face-id.js";
 import { $, h, setText } from "../lib/dom.js";
 import { formatDay } from "../lib/format.js";
 import { ZipError, listZip } from "../lib/zip.js";
+import { progressButton } from "../ui/progress.js";
 import { adminFetch } from "./http.js";
 
 const IMAGE = /\.(jpe?g|png|webp)$/i;
@@ -83,6 +84,9 @@ export function initRoster({ api, ask, announce }) {
   const status = $("#roster-status");
   const problems = $("#roster-problems");
   const singleForm = $("#roster-one");
+  // The button that opens the file picker is also the bar: one step per photo stored.
+  const manyButton = $("#roster-many-button");
+  const manyProgress = progressButton(manyButton);
   let photos = [];
   let busy = false;
 
@@ -165,11 +169,15 @@ export function initRoster({ api, ask, announce }) {
     if (busy) return;
     busy = true;
     problems.replaceChildren();
+    manyProgress.reset();
+    await manyProgress.start();
+    manyProgress.report(null); // until the models are in and the files are counted
     const { items, skipped } = await collect(files);
     const failed = [...skipped];
     let added = 0;
     for (const [i, item] of items.entries()) {
       const id = item.name.replace(IMAGE, "");
+      if (i) manyProgress.report(i / items.length);
       setText(status, `Adding ${i + 1} of ${items.length}: ${id}`);
       if (!ID_PATTERN.test(id)) {
         failed.push(`${item.name}: name it after the candidate ID, like S-1001.jpg`);
@@ -179,12 +187,14 @@ export function initRoster({ api, ask, announce }) {
         await upload(id, await item.blob());
         added += 1;
       } catch (err) {
-        if (err.status === 401) return;
+        if (err.status === 401) return; // off to the sign-in page
         failed.push(`${item.name}: ${err.message}`);
       }
     }
     render();
     busy = false;
+    manyProgress.report(1);
+    await (added || !items.length ? manyProgress.finish(added ? "Done ✓ Add more" : "Choose photos or a ZIP") : manyProgress.fail("None of the photos worked."));
     const summary = `Added ${added} of ${items.length} ${items.length === 1 ? "photo" : "photos"}.`;
     setText(status, failed.length ? `${summary} ${failed.length} didn’t work:` : summary);
     problems.replaceChildren(...failed.map((text) => h("li", {}, text)));
@@ -225,6 +235,7 @@ export function initRoster({ api, ask, announce }) {
     }
   });
 
+  manyButton.addEventListener("click", () => { if (!busy) $("#roster-many").click(); });
   $("#roster-many").addEventListener("change", (event) => {
     const files = [...event.target.files];
     event.target.value = "";

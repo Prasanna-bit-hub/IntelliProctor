@@ -1,4 +1,4 @@
-/* /admin/components: the bench. Ten numbered parts in two columns, each on a machined plate,
+/* /admin/components: the bench. Ten numbered parts in two columns, each on a sheet of paper,
  * with its number as a ghost numeral behind it. */
 
 .bench-head {
@@ -11,12 +11,17 @@
 }
 
 .bench-head .annotation {
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
   margin-top: var(--space-3);
 }
 
 .bench-head__sub {
+  width: fit-content;
   max-width: 60ch;
-  margin-top: var(--space-3);
+  margin-top: var(--space-4);
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
   color: var(--text-muted);
 }
 
@@ -40,7 +45,6 @@
   padding: var(--space-5) var(--space-5) var(--space-6);
   overflow: hidden;
   background: var(--surface);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
 }
 
 .part > * {

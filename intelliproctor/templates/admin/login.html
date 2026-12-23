@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 {% block title %}Sign in – IntelliProctor review{% endblock %}
 {% block body_class %}theme-admin{% endblock %}
-{% block head %}<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/login.js') }}"></script>
+{% endblock %}
 {% block body %}
 <main id="main" class="login" tabindex="-1">
   <section class="login__statement">
@@ -27,7 +31,7 @@
         <label for="password">Password</label>
         {{ form.password(id="password", class="input", autocomplete="current-password", required=true) }}
       </div>
-      <button class="button" type="submit">Sign in</button>
+      <button class="button" type="submit" id="sign-in"><span class="magnetic__label">Sign in</span></button>
     </form>
   </div>
 </main>

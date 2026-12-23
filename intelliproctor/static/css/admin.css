@@ -1,6 +1,6 @@
-/* Admin: the dark instrument (see base.css). A machined top bar with the pill nav, stamped
- * page titles over ghost numerals, mono table heads, and the numbers as the heroes: integrity
- * and marks are set in the display face, and integrity below the drive's line is signal. */
+/* Admin: the marker's desk (see base.css). A paper top bar with the pill nav, page titles with
+ * a short red underline over ghost numerals, mono table heads, ruled rows, and the numbers as
+ * the heroes. The grid and the red margin line are on the page; everything read sits on paper. */
 
 .theme-admin {
   font-size: 0.9375rem;
@@ -17,9 +17,9 @@
   gap: var(--space-5);
   height: 60px;
   padding: 0 var(--space-5);
-  border-bottom: 1px solid #000;
-  background: linear-gradient(180deg, #1d1e21 0%, #161719 100%);
-  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.04), 0 10px 24px -20px rgb(0 0 0 / 0.9);
+  border-bottom: 1px solid var(--edge);
+  background: var(--surface);
+  box-shadow: 0 8px 20px -18px rgb(28 42 94 / 0.5);
 }
 
 .admin-brand {
@@ -65,6 +65,11 @@
   min-width: 0;
 }
 
+/* Sign out keeps its one line; the email address gives way first. */
+.admin-bar__end form {
+  flex: none;
+}
+
 .admin-user {
   overflow: hidden;
   max-width: 16rem;
@@ -74,7 +79,7 @@
   text-overflow: ellipsis;
 }
 
-/* Connection to the live feed: a lit bone dot while updates are arriving. */
+/* Connection to the live feed: an inked dot while updates are arriving. */
 .conn {
   display: inline-flex;
   align-items: center;
@@ -95,9 +100,8 @@
 }
 
 .conn[data-state="live"] .conn__dot {
-  border-color: var(--bone);
-  background: var(--bone);
-  box-shadow: 0 0 8px rgb(217 210 197 / 0.6);
+  border-color: var(--ink);
+  background: var(--ink);
 }
 
 .conn[data-state="live"] {
@@ -106,8 +110,47 @@
 
 /* ------------------------------------------------------------------ page */
 
+/* The red margin line of an answer sheet runs down the left edge of the page. */
 .admin-main {
-  padding: var(--space-6) var(--space-5) var(--space-7);
+  position: relative;
+  min-height: calc(100dvh - 60px);
+  padding: var(--space-6) var(--space-5) var(--space-7) 3.25rem;
+}
+
+.admin-main::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.75rem;
+  width: 2px;
+  background: var(--red-pen);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Words on the page itself get plain paper behind them, not the grid. */
+.back,
+.page-head .label,
+.sessions-head .label,
+.page-head__sub,
+.page-head .toggle,
+.login__label,
+.facts,
+.idq__summary,
+.release__summary,
+.retention p,
+.email-subject {
+  width: fit-content;
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+/* The page's own title, underlined in red pen. */
+.page-head h1,
+.login h1 {
+  padding-bottom: 0.16em;
+  background: linear-gradient(var(--red-pen), var(--red-pen)) left bottom / 3.5rem 3px no-repeat;
 }
 
 /* The sessions page: an index label and a stamped title, over a ghost of the live count. */
@@ -142,8 +185,8 @@
   position: static;
   font-size: clamp(6rem, 11vw, 9.5rem);
   line-height: 0.78;
-  color: rgb(236 233 228 / 0.05);
-  -webkit-text-stroke: 1px rgb(236 233 228 / 0.16);
+  color: rgb(28 42 94 / 0.06);
+  -webkit-text-stroke: 1px rgb(28 42 94 / 0.16);
   opacity: 1;
 }
 
@@ -248,7 +291,7 @@
 /* ------------------------------------------------------------------ table */
 
 .table-shell {
-  border: 1px solid #000;
+  border: 1px solid var(--edge);
   border-radius: var(--radius-m);
   background: var(--surface);
   box-shadow: var(--machined);
@@ -284,7 +327,7 @@
 .sessions td {
   height: 68px;
   padding: var(--space-2) var(--space-3);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   vertical-align: middle;
 }
 
@@ -314,8 +357,12 @@
   line-height: 0.95;
 }
 
+/* Below the exam's line: the numeral stays ink, with a red-pen wavy line under it. */
 .bignum--alert {
-  color: var(--signal);
+  padding-bottom: 0.14em;
+  text-decoration: underline wavy var(--red-pen) 2px;
+  text-underline-offset: 0.1em;
+  text-decoration-skip-ink: none;
 }
 
 .bignum--none {
@@ -370,10 +417,10 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid #000;
+  border: 1px solid var(--edge);
   border-radius: var(--radius-l);
-  background: linear-gradient(180deg, #2b2c2f 0%, #202124 100%);
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.08), 0 24px 40px -18px rgb(0 0 0 / 0.9);
+  background: var(--surface);
+  box-shadow: 0 20px 36px -20px rgb(28 42 94 / 0.55);
   pointer-events: none;
 }
 
@@ -460,13 +507,19 @@
   font-size: var(--step--1);
 }
 
-/* Signal: integrity below the line. Needs a look, but isn't one of the signal's five: bone. */
+/* Integrity below the line: a problem, so red pen. */
 .sub--alert {
-  color: var(--signal-ink);
+  color: var(--red-pen);
+  font-weight: 600;
 }
 
+/* A person should look: highlighter. */
 .sub--attention {
-  color: var(--bone);
+  width: fit-content;
+  margin-inline: -0.3em;
+  padding: 0 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
   font-weight: 600;
 }
 
@@ -487,7 +540,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: var(--bone);
+  background: var(--ink);
 }
 
 .status__pulse::after {
@@ -495,7 +548,7 @@
   position: absolute;
   inset: -3px;
   border-radius: 50%;
-  border: 1.5px solid var(--bone);
+  border: 1.5px solid var(--ink);
   opacity: 0;
   animation: pulse 1.8s var(--ease-out) infinite;
 }
@@ -610,8 +663,8 @@
 }
 
 /* ------------------------------------------------------------------ marks and outcome
- * Outcome: glyph + word. Not eligible is signal ("look here"); Needs review is bone; Eligible
- * is plain. The glyphs differ from the verdict tags so the two never read as the same thing. */
+ * Outcome: glyph + word. Not eligible is red pen; Needs review is highlighted; Eligible is
+ * plain ink. The glyphs differ from the verdict tags so the two never read as the same thing. */
 
 .marks-cell {
   display: inline-flex;
@@ -661,11 +714,14 @@
 }
 
 .outcome--needs_review {
-  color: var(--sev-medium);
+  margin-inline: -0.3em;
+  padding: 0 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
 }
 
 .outcome--not_eligible {
-  color: var(--signal-ink);
+  color: var(--red-pen);
 }
 
 .outcome--eligible::before {
@@ -845,9 +901,8 @@
   gap: var(--space-4);
   padding: var(--space-7);
   overflow: hidden;
-  border-right: 1px solid #000;
-  background: linear-gradient(160deg, #1d1e21 0%, #131416 70%);
-  box-shadow: inset -1px 0 0 rgb(255 255 255 / 0.04);
+  border-right: 1px solid var(--edge);
+  background: none;
 }
 
 .login__statement > :not(.ghost) {
@@ -861,13 +916,25 @@
   font-size: min(15vw, 16rem); /* the whole word fits its half of the page */
   line-height: 0.8;
   text-transform: uppercase;
-  color: rgb(236 233 228 / 0.04);
-  -webkit-text-stroke: 1px rgb(236 233 228 / 0.1);
+  color: rgb(28 42 94 / 0.06);
+  -webkit-text-stroke: 1px rgb(28 42 94 / 0.12);
   opacity: 1;
 }
 
 .login__claim {
   font-size: clamp(3.25rem, 6.2vw, 7rem);
+}
+
+/* The margin line, down the statement's half. */
+.login__statement::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.75rem;
+  width: 2px;
+  background: var(--red-pen);
+  opacity: 0.6;
 }
 
 .login__claim span {
@@ -877,9 +944,10 @@
 .login__panel {
   display: grid;
   align-content: center;
-  width: min(100%, 26rem);
-  margin: 0 auto;
+  justify-content: center;
+  grid-template-columns: min(100%, 23rem);
   padding: var(--space-7) var(--space-5);
+  background: var(--surface);
 }
 
 .login h1 {
@@ -906,7 +974,7 @@
     min-height: 17rem;
     padding: var(--space-6) var(--space-5);
     border-right: 0;
-    border-bottom: 1px solid #000;
+    border-bottom: 1px solid var(--edge);
   }
 
   .login__claim {
@@ -932,8 +1000,18 @@
 
 /* ------------------------------------------------------------------ narrow screens */
 
-@media (max-width: 1300px) {
+@media (max-width: 1420px) {
   .sessions--main .col-events {
+    display: none;
+  }
+
+  .sessions--main .cell-exam > * {
+    max-width: 7.5rem;
+  }
+}
+
+@media (max-width: 1240px) {
+  .sessions--main .col-identity {
     display: none;
   }
 }
@@ -944,7 +1022,7 @@
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
   #table-shell {
     overflow-x: auto;
   }
@@ -1036,8 +1114,9 @@
   margin-left: var(--space-2);
   padding: 0 0.3rem;
   border-radius: 999px;
-  background: var(--pill);
-  color: var(--pill-text);
+  background: var(--highlighter); /* someone is waiting for a reviewer */
+  box-shadow: 0 0 0 1px var(--ink);
+  color: var(--ink);
   font-size: 0.72rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
@@ -1061,11 +1140,11 @@
   display: grid;
   gap: var(--space-2);
   padding: var(--space-3) var(--space-4);
-  border: 1px solid #000;
-  border-left: 3px solid var(--bone);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
   border-radius: var(--radius-m);
-  background: var(--surface-2);
-  box-shadow: var(--machined), 0 8px 24px rgb(0 0 0 / 0.35);
+  background: var(--surface);
+  box-shadow: 0 16px 30px -16px rgb(28 42 94 / 0.5);
 }
 
 .admin-toast p {
@@ -1095,8 +1174,13 @@
   min-width: 9rem;
 }
 
-.cell-exam {
-  min-width: 7rem;
+/* The exam and track on one line each; the whole name is in the tooltip. */
+.cell-exam > * {
+  display: block;
+  overflow: hidden;
+  max-width: 10.5rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .cell-attempt .mono {
@@ -1148,14 +1232,18 @@
 .dialog .access-effect {
   margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
-  border-left: 3px solid var(--bone);
-  background: var(--sev-medium-soft);
+  border-left: 8px solid var(--highlighter);
+  background: var(--paper);
   color: var(--text);
 }
 
 .access-all,
 .access-note {
   margin-top: var(--space-4);
+}
+
+.blocked-panel {
+  border-left: 1px solid var(--edge);
 }
 
 .blocked-list {
@@ -1170,7 +1258,7 @@
   gap: var(--space-2) var(--space-5);
   align-items: start;
   padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .blocked__id,
@@ -1193,12 +1281,12 @@
   }
 }
 
-/* Emergency requests: a machined panel with a bone edge, above everything else on the page. */
+/* Emergency requests: highlighted down the edge, above everything else on the page. */
 .requests {
   margin-bottom: var(--space-5);
   padding: var(--space-4) var(--space-5);
-  border: 1px solid #000;
-  border-left: 4px solid var(--bone);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
   border-radius: var(--radius-l);
   background: var(--surface);
   box-shadow: var(--machined);
@@ -1242,7 +1330,7 @@
   gap: var(--space-5);
   align-items: start;
   padding: var(--space-4) 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .request__who a {
@@ -1306,7 +1394,7 @@
   margin: calc(var(--space-2) * -1) 0 var(--space-5);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--line-strong);
-  border-left: 4px solid var(--bone);
+  border-left: 8px solid var(--highlighter);
   border-radius: var(--radius-s);
   background: var(--surface);
   font-size: var(--step--1);

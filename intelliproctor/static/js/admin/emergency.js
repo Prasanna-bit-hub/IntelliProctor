@@ -2,6 +2,7 @@
 // the session detail page shares. The server decides what's allowed; this only asks.
 import { $, h, setText } from "../lib/dom.js";
 import { formatClock, formatDay, SEVERITY_LABEL } from "../lib/format.js";
+import { initMagnetic } from "../ui/magnetic.js";
 import { adminFetch } from "./http.js";
 
 const RESUME_DROP = 15;
@@ -89,6 +90,9 @@ function requestItem(r, decide) {
   const s = r.session;
   const who = { id: s.id, candidate_name: s.candidate_name, auto_end_below: r.auto_end_below };
   const stopped = r.stopped_at ? `Stopped ${formatDay(r.stopped_at).toLowerCase()} at ${formatClock(r.stopped_at)}` : "Stopped";
+  const resume = h("button", { class: "button button--small", type: "button", onclick: () => decide("resume", who) },
+    h("span", { class: "magnetic__label" }, "Resume"));
+  initMagnetic(resume);
   return h("li", { class: "request" },
     h("div", { class: "request__who" },
       h("a", { href: `/admin/sessions/${encodeURIComponent(s.id)}` }, s.candidate_name),
@@ -106,7 +110,7 @@ function requestItem(r, decide) {
             h("span", { class: "mono muted" }, formatClock(e.started_at)))))
       : h("p", { class: "muted request__events" }, "No events before the stop."),
     h("div", { class: "request__actions" },
-      h("button", { class: "button button--small button--pill", type: "button", onclick: () => decide("resume", who) }, "Resume"),
+      resume,
       h("button", { class: "button button--quiet button--small", type: "button", onclick: () => decide("decline", who) }, "Decline")));
 }
 

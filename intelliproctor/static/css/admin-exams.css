@@ -34,6 +34,32 @@
   gap: var(--space-4);
 }
 
+/* The list's skeleton: three rows, in the table's columns. */
+#exams-table ~ .drives-skeleton,
+.table-shell:has(> .drives-skeleton).is-loading {
+  min-height: calc(3 * 68px);
+}
+
+.table-shell:has(> .drives-skeleton).is-loading {
+  min-height: calc(40px + 3 * 68px);
+}
+
+.drives-skeleton .sessions-skeleton__row {
+  grid-template-columns: 2.2fr 1.4fr 1fr 1fr 0.8fr 1fr 1fr;
+}
+
+.duration {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-4);
+  align-items: end;
+  max-width: 22rem;
+}
+
+.duration .input {
+  width: 4.75rem;
+}
+
 .unit {
   display: flex;
   align-items: center;
@@ -178,7 +204,7 @@
   margin-left: calc(2.25rem + var(--space-3));
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
-  background: #fff;
+  background: #fff; /* pictures are drawn for white */
 }
 
 .q__explain {
@@ -214,9 +240,9 @@
 }
 
 .tag--warn {
-  border-color: var(--sev-medium);
-  background: var(--sev-medium-soft);
-  color: var(--sev-medium);
+  border-color: var(--ink);
+  background: var(--highlighter);
+  color: var(--ink);
 }
 
 .tag--warn::before {
@@ -229,8 +255,9 @@
 .readiness {
   margin-bottom: var(--space-5);
   max-width: 76ch;
-  border-color: var(--sev-medium);
-  background: var(--sev-medium-soft);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
+  background: var(--surface);
   font-size: var(--step--1);
 }
 
@@ -543,7 +570,7 @@
   max-height: 12rem;
   border: 1px solid var(--line);
   border-radius: var(--radius-s);
-  background: #fff;
+  background: #fff; /* pictures are drawn for white */
 }
 
 .dialog--wider {
@@ -858,6 +885,15 @@ input[readonly].input {
 
 .roster__one .button {
   margin-top: 1.7rem;
+}
+
+.roster__many-label {
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.roster__many .pbutton {
+  justify-self: start;
 }
 
 .roster__status {

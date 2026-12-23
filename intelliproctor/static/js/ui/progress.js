@@ -45,11 +45,11 @@ export function progressButton(button) {
         status.textContent = `${pct}% done`;
       }
     },
-    async finish(label = "Done ✓", { href = null } = {}) {
+    async finish(label = "Done ✓", { href = null, say = label } = {}) {
       fill.style.transform = "scaleX(1)";
       await new Promise((r) => setTimeout(r, reducedMotion() ? 0 : 180));
       face.textContent = label;
-      status.textContent = label.replace(/[↗✓]/g, "").trim();
+      status.textContent = say.replace(/[↗✓]/g, "").trim();
       button.dataset.state = "done";
       button.removeAttribute("aria-busy");
       if (href) button.dataset.href = href;
@@ -59,8 +59,7 @@ export function progressButton(button) {
       ]);
     },
     async fail(message) {
-      status.textContent = message;
-      await this.finish("Try again");
+      await this.finish("Try again", { say: message });
       button.dataset.state = "";
     },
     reset() {

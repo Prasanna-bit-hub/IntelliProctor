@@ -4,6 +4,7 @@ import { enterFullscreen, fullscreenSupported } from "../detectors/browser-event
 import { faceFraming } from "../engine/signals.js";
 import { $, $$, setText } from "../lib/dom.js";
 import { Proctor } from "../proctor.js";
+import { progressButton } from "../ui/progress.js";
 
 const REQUIRED = ["browser", "camera", "microphone", "lighting", "models", "face"];
 const SR_STATE = { pending: "waiting", running: "checking", pass: "passed", fail: "needs attention" };
@@ -67,6 +68,8 @@ export function createSystemCheck({ rules, onReady }) {
   const timers = [];
   let stream = null;
   let proctor = new Proctor({ rules, video, stream: null });
+  const modelsButton = $("#models-button");
+  const modelsBar = progressButton(modelsButton);
   let lightOkSince = 0;
   let faceOkSince = 0;
   let done = false;
@@ -77,7 +80,9 @@ export function createSystemCheck({ rules, onReady }) {
     li.dataset.state = st;
     if (detail !== undefined) setText(li.querySelector("[data-detail]"), detail);
     setText(li.querySelector("[data-sr]"), SR_STATE[st]);
-    li.querySelector("[data-retry]")?.toggleAttribute("hidden", st !== "fail");
+    // The models' button is also their progress bar, so it stays.
+    if (name === "models") modelsButton.disabled = st !== "fail";
+    else li.querySelector("[data-retry]")?.toggleAttribute("hidden", st !== "fail");
     refresh();
   }
 
@@ -202,29 +207,26 @@ export function createSystemCheck({ rules, onReady }) {
   // ---------------------------------------------------------------- models + face
 
   async function loadModels() {
-    const bar = $("#models-progress");
-    const fill = bar.querySelector(".progress__fill");
     const parts = { face: 0, objects: 0 };
     const show = () => {
       // "objects" is the vision worker: YOLO and the identity check's face model.
       const pct = Math.round((parts.face * 0.15 + parts.objects * 0.85) * 100);
-      bar.setAttribute("aria-valuenow", String(pct));
-      fill.style.width = `${pct}%`;
+      modelsBar.report(pct / 100);
       setText(items.models.querySelector("[data-detail]"), pct >= 100
         ? "Downloaded. Starting up, which can take up to 20 seconds."
         : `Downloading, ${pct}%. This only happens once.`);
     };
     set("models", "running", "Downloading…");
-    bar.hidden = false;
+    modelsBar.start(); // not awaited: the download doesn't wait for the button to fold
     try {
       const backends = await proctor.load((part, f) => { parts[part] = f; show(); });
-      bar.hidden = true;
+      modelsBar.finish("Ready ✓");
       const gpu = backends.objects === "webgpu" || backends.face === "GPU";
       set("models", "pass", gpu ? "Ready, running on your graphics card." : "Ready, running on your processor.");
       maybeStartFace();
     } catch (err) {
       console.warn("model load failed", err);
-      bar.hidden = true;
+      modelsBar.fail("The models didn’t download.");
       set("models", "fail", "The detection models didn’t download. Check your connection, then select Try again.");
     }
   }

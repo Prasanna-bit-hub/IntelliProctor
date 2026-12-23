@@ -1,5 +1,6 @@
 // Admin drives list: every drive with its check-in state, and a dialog to create one.
 import { $, h, setText } from "../lib/dom.js";
+import { handoff } from "../ui/skeleton.js";
 import { adminFetch } from "./http.js";
 
 const tbody = $("#rows");
@@ -50,6 +51,8 @@ async function load() {
     tbody.replaceChildren(...exams.map(row));
     $("#state-empty").hidden = exams.length > 0;
     $("#exams-table").hidden = exams.length === 0;
+    $("#table-shell").classList.remove("is-loading");
+    handoff($("#skeleton")); // only the first time: after that the layer is gone
     const open = exams.filter((e) => e.active).length;
     setText($("#summary"), exams.length
       ? `${plural(exams.length, "drive")}, ${open} open for check-in`
@@ -57,6 +60,8 @@ async function load() {
   } catch (err) {
     if (err.status === 401) return;
     tbody.replaceChildren();
+    $("#skeleton").hidden = true;
+    $("#table-shell").classList.remove("is-loading");
     setText($("#error-detail"), err.message);
     $("#state-error").hidden = false;
     setText($("#summary"), "Drives didn’t load");

@@ -20,7 +20,7 @@ TITLES = {
     "warning_acknowledged": "Final warning acknowledged",
     "auto_ended": "Exam ended automatically",
     "ended_by_admin": "Ended by a reviewer",
-    "connection_lost": "Ended: the candidate's page stopped responding",
+    "connection_lost": "Ended: the candidate’s page stopped responding",
     "resume_requested": "Emergency request sent",
     "resume_cancelled": "Emergency request withdrawn",
     "resume_approved": "Resume approved",
@@ -55,11 +55,11 @@ ID_DOCUMENT_WORDS = {"college_id": "a college ID card", "aadhaar": "a masked Aad
                      "driving_licence": "a driving licence", "pan": "a PAN card",
                      "passport": "a passport"}
 ID_BAND_WORDS = {"match": "the face matched", "weak": "the face was a weak match",
-                 "no_match": "the face didn't match", "unreadable": "no face could be read"}
+                 "no_match": "the face didn’t match", "unreadable": "no face could be read"}
 ID_WHY_WORDS = {"weak": "a weak match", "no_match": "no match after every try",
                 "unreadable": "no readable face on the ID",
-                "together": "the face beside the ID didn't match",
-                "roster": "the check-in face doesn't match the roster photo",
+                "together": "the face beside the ID didn’t match",
+                "roster": "the check-in face doesn’t match the roster photo",
                 "roster_vouches": "no ID match, but the roster photo matched",
                 "no_checkin_face": "no face was checked in to compare the ID with"}
 
@@ -95,12 +95,12 @@ def describe(entry: SessionLog) -> str:
         case "warning_acknowledged":
             return "The candidate confirmed they had read the final warning."
         case "auto_ended":
-            return (f"Integrity fell to {score}, below this session's limit of "
+            return (f"Integrity fell to {score}, below this session’s limit of "
                     f"{data.get('threshold')}. The answers saved so far were marked.")
         case "ended_by_admin":
             return "The answers saved so far were marked."
         case "connection_lost":
-            return "No contact from the candidate's page, so the session was closed."
+            return "No contact from the candidate’s page, so the session was closed."
         case "resume_requested":
             return f"Integrity {score} when sent."
         case "resume_approved" | "resumed":
@@ -109,7 +109,7 @@ def describe(entry: SessionLog) -> str:
                 parts.append(f"From now on the exam ends below {data['threshold']}.")
             if data.get("stopped_seconds") is not None:
                 parts.append(f"Stopped for {_minutes(data['stopped_seconds'])}, added to the "
-                             "candidate's time.")
+                             "candidate’s time.")
             if data.get("rewarned"):
                 parts.append("The final warning was shown again; the exam ends if integrity "
                              "falls any further.")
@@ -127,7 +127,7 @@ def describe(entry: SessionLog) -> str:
                     f"{_shortlisted(data)}.")
         case "result_held":
             return ("The outcome changed to Needs review before the result went out, so it "
-                    "wasn't sent. Release it again once it's decided.")
+                    "wasn’t sent. Release it again once it’s decided.")
         case "email_resent":
             return f"The {data.get('email', 'email')} email was sent again."
         case "id_submitted":
@@ -147,7 +147,7 @@ def describe(entry: SessionLog) -> str:
             return "A reviewer confirmed the ID belongs to the candidate."
         case "id_rejected":
             return ("The session was ended and the outcome set to Not eligible. This candidate "
-                    "ID can't check in to the drive again unless a reviewer unblocks it.")
+                    "ID can’t check in to the drive again unless a reviewer unblocks it.")
         case "id_retake_requested":
             if data.get("ask") == "number_visible":
                 return ("The candidate was asked to retake the Aadhaar photo with the number "
@@ -165,18 +165,18 @@ def describe(entry: SessionLog) -> str:
         case "retake_allowed":
             return f"They can check in once more, for attempt {data.get('attempt', 2)}."
         case "retake_withdrawn":
-            return ("The attempt that unflagging gave wasn't used, and this one was flagged "
+            return ("The attempt that unflagging gave wasn’t used, and this one was flagged "
                     "again or resumed.")
         case "retake_started":
             return f"Attempt {data.get('attempt', 2)} began."
         case "access_blocked":
-            return ("This ID can't check in to any exam." if data.get("all_exams")
-                    else "This ID can't check in to this exam.")
+            return ("This ID can’t check in to any exam." if data.get("all_exams")
+                    else "This ID can’t check in to this exam.")
         case "access_unblocked":
             return ("The block for all exams was lifted." if data.get("all_exams")
                     else "The block on this exam was lifted.")
         case "checkin_refused":
-            return "They were asked to contact the exam admin, and weren't told why."
+            return "They were asked to contact the exam admin, and weren’t told why."
         case "name_differs":
             return f"Attempt {data.get('attempt', 1)} was under the name {data.get('previous')}."
     return ""

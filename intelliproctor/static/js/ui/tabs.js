@@ -1,4 +1,4 @@
-// 04 Tab pill glide. A signal-coloured pill sits behind the selected item of a group (filter
+// 04 Tab pill glide. An ink pill sits behind the selected item of a group (filter
 // buttons with aria-pressed, nav links with aria-current, or tabs with aria-selected). When
 // the selection moves, the pill's front edge goes first and its back edge catches up, so it
 // stretches across instead of sliding. Animated with clip-path on a full-width pill.

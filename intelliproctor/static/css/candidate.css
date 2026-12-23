@@ -1,13 +1,77 @@
-/* Candidate flow: the Evidence Locker system on warm concrete, calmer than the admin. Titles
- * are stamped in the display face, lists are printed between hairlines, and the camera sits in
- * a machined bezel. Ink (--ink) marks what is chosen or done; the signal colour is kept for the
- * primary action and the final warning. The exam page runs detection, so it has no grain and
- * no continuous animation: only hold-to-submit and the first skeleton handoff move there. */
+/* Candidate flow: the same paper as the admin, calmer. The grid is fainter, there are no stamps
+ * and no marker's comments, and what the candidate reads or fills in sits on plain sheets. Ink
+ * marks what is chosen or done; warnings are highlighted; red pen is only for a failed check,
+ * the final warning and a stopped exam. The exam page runs detection, so it has no continuous
+ * animation: only hold-to-submit and the first skeleton handoff move there. */
 
 .theme-candidate main {
   width: min(100% - 2.5rem, 70rem);
   margin: 0 auto;
   padding: var(--space-7) 0 var(--space-8);
+}
+
+/* The red margin line of an answer sheet, just left of the content. */
+.theme-candidate {
+  display: flex;
+  flex-direction: column;
+}
+
+.theme-candidate main {
+  position: relative;
+  flex: 1 0 auto; /* so the line runs to the foot of a short page */
+}
+
+.theme-candidate main::before {
+  content: "";
+  position: absolute;
+  top: -6rem; /* from the top of the page, past the bar above */
+  bottom: 0;
+  left: -2.25rem;
+  width: 2px;
+  background: var(--red-pen);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Plain sheets for forms, notices, lists and questions. */
+.details .form,
+.notice,
+.tracks-pick__grid,
+.check__panel .checklist,
+.identity-card,
+.id-capture,
+.id-wait,
+.question,
+.sheet,
+.submitting,
+.step--done > :is(.emergency, .reference) {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
+}
+
+.lede,
+.done__note,
+#stopped-new,
+.identity__status,
+.check__summary,
+.calibrate p {
+  width: fit-content;
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+/* The step's title, underlined in red pen. Not on the exam page. */
+.step:not(.step--exam) h1 {
+  padding-bottom: 0.16em;
+  background: linear-gradient(var(--red-pen), var(--red-pen)) var(--underline-at, left) bottom / 3.5rem 3px no-repeat;
+}
+
+@media (max-width: 1240px) {
+  .theme-candidate main::before {
+    left: -0.7rem;
+  }
 }
 
 .theme-candidate main:focus {
@@ -25,6 +89,7 @@
   margin: 0 auto;
   padding: var(--space-4) 0;
   border-bottom: 1px solid var(--line);
+  background: var(--paper);
 }
 
 .brand {
@@ -149,8 +214,9 @@
 .form {
   display: grid;
   gap: var(--space-5);
-  max-width: 32rem;
-  margin-top: var(--space-7);
+  max-width: 34rem;
+  margin-top: var(--space-6);
+  padding: var(--space-5);
 }
 
 .field-row {
@@ -187,7 +253,7 @@
 /* The roles, printed one per row between hairlines. The chosen one is inked down its side. */
 .tracks-pick__grid {
   display: grid;
-  border-top: 1px solid var(--text);
+  overflow: hidden;
 }
 
 .track-card {
@@ -197,7 +263,7 @@
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-4) var(--space-4) var(--space-5);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   cursor: pointer;
   transition: background-color 120ms var(--ease-out);
 }
@@ -214,8 +280,12 @@
   transition: opacity 120ms var(--ease-out);
 }
 
+.track-card:last-child {
+  border-bottom: 0;
+}
+
 .track-card:hover {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .track-card__input {
@@ -225,7 +295,7 @@
 }
 
 .track-card:has(.track-card__input:checked) {
-  background: var(--surface);
+  background: var(--surface-2);
 }
 
 .track-card:has(.track-card__input:checked)::before {
@@ -310,6 +380,7 @@
  * between hairlines. */
 .notice {
   container-type: inline-size;
+  padding: var(--space-5) var(--space-5) var(--space-2);
 }
 
 .notice__title {
@@ -336,7 +407,11 @@
   gap: var(--space-3);
   align-items: baseline;
   padding: var(--space-4) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
+}
+
+.ledger > li:last-child {
+  border-bottom: 0;
 }
 
 .ledger__n {
@@ -401,10 +476,6 @@
   content: "\2212";
 }
 
-.notice-toggle .ledger > li:last-child {
-  border-bottom: 0;
-}
-
 @media (max-width: 900px) {
   .details {
     grid-template-columns: 1fr;
@@ -444,17 +515,17 @@
   align-items: start;
 }
 
-/* The camera sits in a machined bezel. */
+/* The camera, in an ink frame. */
 .viewfinder {
   position: sticky;
   top: var(--space-5);
   overflow: hidden;
   aspect-ratio: 4 / 3;
-  border: 9px solid #2b2c2f;
+  border: 9px solid var(--ink);
   border-radius: 16px;
-  background: #1b1c1e;
-  color: #f1f1ef;
-  box-shadow: 0 0 0 1px #000, inset 0 0 0 1px rgb(255 255 255 / 0.06), 0 22px 40px -24px rgb(23 24 26 / 0.65);
+  background: color-mix(in srgb, var(--ink) 72%, black);
+  color: var(--paper);
+  box-shadow: 0 22px 40px -24px rgb(28 42 94 / 0.65);
 }
 
 .viewfinder__video {
@@ -486,7 +557,7 @@
 }
 
 .viewfinder[data-guide="ok"] .viewfinder__guide ellipse {
-  stroke: #ece9e4;
+  stroke: var(--paper);
   stroke-width: 4;
   stroke-dasharray: none;
 }
@@ -501,7 +572,7 @@
   padding: var(--space-5);
   text-align: center;
   font-size: var(--step--1);
-  color: #c9cacd;
+  color: var(--paper);
 }
 
 .viewfinder__empty .spinner {
@@ -519,7 +590,7 @@
   max-width: calc(100% - 2rem);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-s);
-  background: rgb(17 18 19 / 0.82);
+  background: rgb(28 42 94 / 0.88);
   font-family: var(--font-mono);
   font-size: var(--label);
   font-weight: 500;
@@ -563,19 +634,17 @@
   color: var(--text-muted);
 }
 
-/* Rows hang a little outside the text column so a highlighted row reads as one band. */
-.check-item:first-child {
-  border-top: 1px solid var(--text);
-}
 
 .check-item {
   display: grid;
   grid-template-columns: 1.5rem 1fr;
   gap: var(--space-3);
-  padding: 0.65rem var(--space-3);
-  margin: 0 calc(var(--space-3) * -1);
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
+  padding: 0.65rem var(--space-4);
+  border-bottom: 1px solid var(--rule);
+}
+
+.check-item:last-child {
+  border-bottom: 0;
 }
 
 .check-item__title {
@@ -627,8 +696,8 @@
 }
 
 .check-item[data-state="fail"] .check-item__mark {
-  border: 2px solid var(--text);
-  color: var(--text);
+  border: 2px solid var(--red-pen);
+  color: var(--red-pen);
 }
 
 .check-item[data-state="fail"] .check-item__mark::after {
@@ -648,7 +717,7 @@
   overflow: hidden;
   border-radius: 999px;
   background: var(--surface-2);
-  box-shadow: inset 0 1px 2px rgb(23 24 26 / 0.25);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
 }
 
 .meter__fill,
@@ -670,7 +739,7 @@
 
 /* Lighting: the track runs dark to bright, the band is the acceptable range. */
 .meter--band {
-  background: linear-gradient(90deg, #3a3c42, #f0efeb);
+  background: linear-gradient(90deg, var(--ink), var(--paper-raised));
   overflow: visible;
 }
 
@@ -742,9 +811,8 @@
 .identity-card {
   display: grid;
   gap: var(--space-3);
-  margin-top: var(--space-6);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--line);
+  margin-top: var(--space-5);
+  padding: var(--space-5);
 }
 
 .identity-card h2 {
@@ -792,14 +860,14 @@
   position: absolute;
   border: 2.5px dashed rgb(255 255 255 / 0.9);
   border-radius: 10px;
-  box-shadow: 0 0 0 100vmax rgb(16 17 20 / 0.42);
+  box-shadow: 0 0 0 100vmax rgb(28 42 94 / 0.45);
   pointer-events: none;
   transition: border-color 240ms var(--ease-out);
 }
 
 .viewfinder[data-guide="ok"] .card-guide {
   border-style: solid;
-  border-color: #ece9e4;
+  border-color: var(--paper);
 }
 
 .together-guide ellipse,
@@ -820,6 +888,7 @@
   display: grid;
   gap: var(--space-5);
   margin-top: var(--space-5);
+  padding: var(--space-5);
 }
 
 .id-docs {
@@ -970,6 +1039,7 @@
 
 .calibrate h1 {
   font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.75rem);
+  --underline-at: center; /* the title is centred, so its red underline is too */
 }
 
 .calibrate circle {
@@ -1103,6 +1173,10 @@
   opacity: 0.45;
 }
 
+.question {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
 .question__section {
   margin: 0 0 var(--space-1);
   color: var(--ink);
@@ -1131,7 +1205,7 @@
   align-content: start;
   gap: var(--space-4);
   padding-top: var(--space-3);
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .question-skeleton .sk--line {
@@ -1235,7 +1309,7 @@
   display: grid;
   max-width: 38rem;
   margin-top: var(--space-5);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .option {
@@ -1245,7 +1319,7 @@
   align-items: center;
   min-height: 60px;
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
   cursor: pointer;
 }
 
@@ -1355,6 +1429,7 @@
 
 /* Says monitoring is on without showing the picture. The browser's own camera light stays on too. */
 .proctoring-pill {
+  background: var(--surface);
   display: inline-flex;
   gap: var(--space-2);
   align-items: center;
@@ -1386,6 +1461,10 @@
   height: 1px;
   opacity: 0;
   pointer-events: none;
+}
+
+.sheet {
+  padding: var(--space-4) var(--space-4) var(--space-3);
 }
 
 .sheet p {
@@ -1467,16 +1546,14 @@
   align-items: center;
   gap: var(--space-4);
   margin-top: var(--space-5);
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--text);
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-4) var(--space-5);
 }
 
 .submitting p {
   flex: 1 1 20rem;
 }
 
-/* Notices sit low and quiet; nothing flashes and nothing turns red. */
+/* Notices sit low on a highlighted strip; nothing flashes and nothing turns red. */
 .toasts {
   position: fixed;
   left: 50%;
@@ -1496,21 +1573,24 @@
   justify-content: space-between;
   gap: var(--space-2) var(--space-4);
   padding: var(--space-3) var(--space-5);
+  border: 1px solid var(--ink);
   border-radius: var(--radius-m);
-  background: var(--text);
-  color: var(--bg);
-  font-weight: 500;
+  background: var(--highlighter);
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: 0 14px 28px -16px rgb(28 42 94 / 0.6);
   pointer-events: auto;
   animation: toast-in 240ms var(--ease-out);
 }
 
 .toast .button {
-  border-color: currentColor;
+  border-color: var(--ink);
+  background: none;
   color: inherit;
 }
 
 .toast .button:hover {
-  background: rgb(255 255 255 / 0.12);
+  background: rgb(28 42 94 / 0.1);
 }
 
 .toast[data-leaving] {
@@ -1535,9 +1615,7 @@
 /* The reference a refused candidate quotes: the one thing on the screen to copy down. */
 .reference {
   margin: var(--space-6) 0;
-  padding: var(--space-4) 0;
-  border-top: 1px solid var(--text);
-  border-bottom: 1px solid var(--line);
+  padding: var(--space-4) var(--space-5);
 }
 
 .reference[hidden] {
@@ -1553,8 +1631,6 @@
 
 .done__note {
   margin-top: var(--space-5);
-  padding-top: var(--space-5);
-  border-top: 1px solid var(--text);
 }
 
 .noscript {
@@ -1619,9 +1695,9 @@
 
 /* ------------------------------------------------------------------ warnings and the stopped screen */
 
-/* The final warning is the one critical warning a candidate sees: signal along its top. */
+/* The final warning is the one red-pen warning a candidate sees. */
 .dialog--warning {
-  border-top: 5px solid var(--signal);
+  border-top: 6px solid var(--red-pen);
 }
 
 .dialog--warning h2 {
@@ -1643,8 +1719,12 @@
 
 .emergency {
   margin-top: var(--space-6);
-  padding: var(--space-5) 0 0;
-  border-top: 1px solid var(--text);
+  padding: var(--space-5);
+}
+
+/* The exam was stopped: the title's underline runs its full width. */
+.step--stopped h1 {
+  background-size: 100% 5px;
 }
 
 .emergency > p:first-child,
@@ -1686,8 +1766,9 @@
   width: 12px;
   height: 12px;
   margin-top: 0.35em;
+  border: 1.5px solid var(--ink);
   border-radius: 50%;
-  background: var(--signal);
+  background: var(--highlighter);
   animation: waiting 1.6s ease-in-out infinite;
 }
 

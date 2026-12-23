@@ -45,7 +45,7 @@
         <p class="request__reason" id="pending-reason"></p>
         <p class="muted" id="pending-facts"></p>
         <div class="request__actions">
-          <button class="button button--small button--pill" type="button" id="pending-resume">Resume</button>
+          <button class="button button--small" type="button" id="pending-resume"><span class="magnetic__label">Resume</span></button>
           <button class="button button--quiet button--small" type="button" id="pending-decline">Decline</button>
         </div>
       </div>
@@ -58,7 +58,7 @@
         <div class="hero__body">
           <h2 class="label" id="score-h">Integrity</h2>
           <p class="hero__figure"><span class="hero__num display" id="score">––</span><span class="hero__of mono">/ 100</span></p>
-          <p class="annotation annotation--alert" id="score-remark" hidden>dropped below the line.</p>
+          <p class="annotation" id="score-remark" hidden>below the line!</p>
           <div class="score__verdict">
             <span class="verdict" id="verdict">…</span>
             <button class="button button--quiet button--small" type="button" id="change-verdict" disabled>Change verdict</button>
@@ -115,13 +115,13 @@
         <div class="access__option">
           <h3>Resume this attempt</h3>
           <p>They redo the camera check, then carry on with the answers they saved. The time they were stopped is given back.</p>
-          <button class="button button--pill button--small" type="button" id="access-resume">Resume attempt</button>
+          <button class="button button--small" type="button" id="access-resume">Resume attempt</button>
         </div>
         <span class="access__or label" aria-hidden="true">or</span>
         <div class="access__option">
           <h3>Allow a fresh attempt</h3>
           <p>They check in again from the start, with a new paper. This attempt stays as it is.</p>
-          <button class="button button--pill button--small" type="button" id="access-fresh">Allow fresh attempt</button>
+          <button class="button button--small" type="button" id="access-fresh">Allow fresh attempt</button>
         </div>
       </div>
       <div class="toolbar access__actions" id="access-actions"></div>

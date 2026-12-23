@@ -1,7 +1,7 @@
 // Admin sessions list: sortable columns, the verdict/live pill filters, outcome and track
 // filters, an expanding search (Ctrl+K) that highlights what matched, live updates, a ⋯ menu on
 // each row, and a shield preview of integrity on hover. Integrity and marks are the big
-// numbers; integrity below the drive's eligibility line is the signal colour.
+// numbers; integrity below the drive's eligibility line has a red-pen wavy underline.
 import { $, $$, h, setText } from "../lib/dom.js";
 import {
   endedLabel, formatClock, formatDay, formatDuration, formatMarks, OUTCOME_LABEL, PHASE_LABEL, SEVERITY_LABEL,
@@ -91,7 +91,7 @@ function eventsCell(s) {
       parts));
 }
 
-/** Below the drive's eligibility line, integrity is the signal colour, and says so. */
+/** Below the drive's eligibility line, integrity gets the red-pen wavy underline, and says so. */
 const belowLine = (s) => s.integrity_score < (s.min_integrity ?? 70);
 
 function integrityCell(s) {
@@ -154,17 +154,17 @@ const ID_ISSUE = {
 function identityCell(s) {
   const id = s.identity || { state: "none", issues: [] };
   if (id.state === "ok") {
-    return h("td", { class: "col-opt cell-identity" }, h("span", { class: "idmark idmark--ok", title: "Same person throughout" }, "✓",
+    return h("td", { class: "col-opt col-identity cell-identity" }, h("span", { class: "idmark idmark--ok", title: "Same person throughout" }, "✓",
       h("span", { class: "visually-hidden" }, "Same person throughout")));
   }
   if (id.state !== "warn") {
-    return h("td", { class: "col-opt cell-identity" }, h("span", { class: "idmark idmark--none", title: "Not checked" }, "–",
+    return h("td", { class: "col-opt col-identity cell-identity" }, h("span", { class: "idmark idmark--none", title: "Not checked" }, "–",
       h("span", { class: "visually-hidden" }, "Not checked")));
   }
   const issues = id.issues.map((i) => ID_ISSUE[i] ?? ["medium", i]);
   const level = issues.some(([sev]) => sev === "high") ? "high" : "medium";
   const words = issues.map(([, word]) => word);
-  return h("td", { class: "col-opt cell-identity" },
+  return h("td", { class: "col-opt col-identity cell-identity" },
     h("span", { class: `sev sev--${level}`, title: words.join(", ") }, words[0],
       words.length > 1 ? h("span", { class: "muted" }, ` +${words.length - 1}`) : null));
 }
@@ -220,7 +220,8 @@ function row(s) {
     h("td", { class: "cell-candidate" },
       h("a", { href }, mark(s.candidate_name)),
       h("span", { class: "sub mono" }, mark(s.candidate_id))),
-    h("td", { class: "col-opt cell-exam" }, mark(s.exam_name),
+    h("td", { class: "col-opt cell-exam", title: [s.exam_name, s.track_name, s.exam_code].filter(Boolean).join(", ") },
+      h("span", {}, mark(s.exam_name)),
       h("span", { class: "sub" }, s.track_name ? mark(s.track_name) : h("span", { class: "mono" }, mark(s.exam_code)))),
     startedCell(s),
     statusCell(s),

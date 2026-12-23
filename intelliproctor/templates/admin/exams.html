@@ -16,7 +16,7 @@
   </div>
 </div>
 
-<div class="table-shell">
+<div class="table-shell handoff is-loading" id="table-shell">
   <table class="sessions exams" id="exams-table" aria-describedby="summary">
     <caption class="visually-hidden">Drives, open ones first</caption>
     <thead>
@@ -30,20 +30,15 @@
         <th scope="col"><span class="visually-hidden">Candidate link</span></th>
       </tr>
     </thead>
-    <tbody id="rows">
-      {% for _ in range(3) %}
-      <tr class="row--skeleton" aria-hidden="true">
-        <td><span class="skeleton sk-name"></span><span class="skeleton sk-id"></span></td>
-        <td><span class="skeleton sk-short"></span></td>
-        <td class="num"><span class="skeleton sk-short"></span></td>
-        <td class="num"><span class="skeleton sk-short"></span></td>
-        <td class="num"><span class="skeleton sk-short"></span></td>
-        <td class="num"><span class="skeleton sk-short"></span></td>
-        <td></td>
-      </tr>
-      {% endfor %}
-    </tbody>
+    <tbody id="rows"></tbody>
   </table>
+  <div class="handoff__skeleton sessions-skeleton drives-skeleton" id="skeleton" aria-hidden="true">
+    {% for _ in range(3) %}
+    <div class="sessions-skeleton__row">
+      <span class="sk sk--line"></span><span class="sk sk--short"></span><span class="sk sk--short"></span><span class="sk sk--num"></span><span class="sk sk--short"></span><span class="sk sk--num"></span><span class="sk sk--line"></span>
+    </div>
+    {% endfor %}
+  </div>
 
   <div class="state" id="state-empty" hidden>
     <h2>No drives yet</h2>

@@ -118,7 +118,7 @@
           <p class="field-error" id="consent-error"></p>
 
           <p class="alert" id="details-error" role="alert"></p>
-          <button class="button button--wide" type="submit" id="details-submit">Continue to setup check</button>
+          <button class="button button--wide" type="submit" id="details-submit"><span class="magnetic__label" id="details-submit-label">Continue to setup check</span></button>
         </form>
       </div>
 
@@ -203,11 +203,8 @@
             <div class="check-item__body">
               <p class="check-item__title">Detection models <span class="visually-hidden" data-sr>checking</span></p>
               <p class="check-item__detail" data-detail>Waiting to download…</p>
-              <div class="progress" role="progressbar" aria-label="Detection models downloaded"
-                   aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="models-progress">
-                <span class="progress__fill"></span>
-              </div>
-              <button class="button button--quiet button--small" type="button" data-retry hidden>Try again</button>
+              <!-- Starts by itself: the button is the progress bar, then says how it went. -->
+              <button class="button button--quiet button--small pbutton" type="button" id="models-button" data-retry disabled><span class="pbutton__face">Load models</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
             </div>
           </li>
           <li class="check-item" data-check="face" data-state="pending">
@@ -413,7 +410,7 @@
       </div>
       <p class="alert" id="calibrate-error" role="alert"></p>
       <button class="button" type="button" id="calibrate-begin">I’m looking at the dot</button>
-      <button class="button" type="button" id="calibrate-start" hidden>Start exam</button>
+      <button class="button" type="button" id="calibrate-start" hidden><span class="magnetic__label" id="calibrate-start-label">Start exam</span></button>
       <video class="calibrate__video" id="calibrate-video" playsinline muted aria-hidden="true"></video>
     </div>
   </section>

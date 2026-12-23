@@ -47,7 +47,7 @@ function paperSize(track, index) {
 
 function button(label, onclick, { primary = false, disabled = false, aria, describedby } = {}) {
   return h("button", {
-    class: `button button--small ${primary ? "button--pill" : "button--quiet"}`, type: "button",
+    class: `button button--small${primary ? "" : " button--quiet"}`, type: "button",
     disabled: disabled || null, onclick, "aria-label": aria, "aria-describedby": describedby,
   }, label);
 }
@@ -83,8 +83,8 @@ function trackItem(exam, track, index, sections) {
       adminFetch(`${ctx.api}/tracks/${track.id}`, { method: "PATCH", json: { enabled: !track.enabled } }),
       track.enabled ? `${track.name} is no longer offered.` : `${track.name} is offered.`),
     { disabled: empty && !track.enabled, describedby: empty ? emptyId : null }),
-    button("Move up", () => moveTrack(index, -1), { disabled: index === 0, aria: `Move ${track.name} up` }),
-    button("Move down", () => moveTrack(index, 1), { disabled: last, aria: `Move ${track.name} down` }),
+    button("Move up", () => moveTrack(index, -1), { disabled: index === 0, aria: `Move up: ${track.name}` }),
+    button("Move down", () => moveTrack(index, 1), { disabled: last, aria: `Move down: ${track.name}` }),
     exam.locked ? null : button("Add section", () => openSection(track)),
     exam.locked ? null : button("Delete track", () => deleteTrack(track)));
 
@@ -136,9 +136,9 @@ function sectionItem(exam, track, section, index, sections) {
     exam.locked ? null : button("Edit section", () => openSection(track, section)),
     exam.locked || shared ? null : button("Add question", () => openQuestion(track, section), { primary: true }),
     exam.locked ? null : button("Move up", () => moveSection(track, index, -1),
-                                { disabled: index === 0, aria: `Move ${section.name} up` }),
+                                { disabled: index === 0, aria: `Move up: ${section.name}` }),
     exam.locked ? null : button("Move down", () => moveSection(track, index, 1),
-                                { disabled: last, aria: `Move ${section.name} down` }),
+                                { disabled: last, aria: `Move down: ${section.name}` }),
     exam.locked ? null : button("Delete section", () => deleteSection(section)));
 
   const spread = [];
@@ -287,8 +287,8 @@ function questionItem(exam, track, section, q, index, list) {
     ...q.tags.map((t) => h("span", { class: "tag tag--quiet" }, t)),
   ].filter(Boolean);
   const actions = exam.locked ? null : h("div", { class: "q__actions" },
-    list ? button("Move up", () => moveQuestion(list, index, -1), { disabled: index === 0, aria: `Move question ${n} up` }) : null,
-    list ? button("Move down", () => moveQuestion(list, index, 1), { disabled: index === list.length - 1, aria: `Move question ${n} down` }) : null,
+    list ? button("Move up", () => moveQuestion(list, index, -1), { disabled: index === 0, aria: `Move up: question ${n}` }) : null,
+    list ? button("Move down", () => moveQuestion(list, index, 1), { disabled: index === list.length - 1, aria: `Move down: question ${n}` }) : null,
     button("Edit", () => openQuestion(track, section, q), { aria: `Edit question ${n}` }),
     button("Delete", () => deleteQuestion(q, n), { aria: `Delete question ${n}` }));
   return h("li", { class: "q", "data-placeholder": q.placeholder ? "" : null, "data-inactive": q.active ? null : "",

@@ -17,7 +17,7 @@ from xml.sax.saxutils import escape
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import current_app, has_request_context, url_for
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import mm
@@ -45,7 +45,7 @@ from .grading import format_marks
 from .identity import identity_detail, roster_photo_for
 from .ladder import auto_end_threshold
 from .models import Event, ExamSession, utcnow
-from .outcome import DEFAULT_MIN_INTEGRITY, NOT_ELIGIBLE, session_outcome
+from .outcome import DEFAULT_MIN_INTEGRITY, NEEDS_REVIEW, NOT_ELIGIBLE, session_outcome
 from .outcome import LABELS as OUTCOME_LABELS
 from .rules import load_rules
 from .scoring import ScoreResult, format_points, format_seconds
@@ -59,18 +59,18 @@ SANS, BOLD, MONO = "InstrumentSans-Regular", "InstrumentSans-SemiBold", "JetBrai
 # The condensed display face, for the big numerals only (its latin subset has no other scripts).
 DISPLAY = "BigShouldersDisplay-ExtraBold"
 
-# The Evidence Locker on paper: ink and stone, and one accent, the signal colour, for what
-# the dashboard marks with it too (below the line, Not eligible, high severity).
-INK = HexColor("#17181a")
-MUTED = HexColor("#57554f")
-STONE = HexColor("#85817a")
-LINE = HexColor("#d2cdc4")
-TRACK = HexColor("#ece9e4")
-SIGNAL = HexColor("#e8492a")
-SIGNAL_INK = HexColor("#b5321a")  # the signal, dark enough for text on white
-ACCENT = INK
-# Told apart by glyph first (draw_glyph); colour only backs it up.
-SEVERITY = {"high": SIGNAL_INK, "medium": HexColor("#6b6458"), "low": STONE}
+# The dashboard's colours on paper: ink for data, red pen for a problem, highlighter for what
+# a person should look at. No grid, so it prints clean.
+PAPER = HexColor("#f5f2ea")
+INK = HexColor("#1c2a5e")
+MUTED = HexColor("#5e6480")
+PENCIL = HexColor("#8a8f99")
+LINE = HexColor("#dde3ee")
+TRACK = HexColor("#fbf9f3")
+RED_PEN = HexColor("#c8102e")
+HIGHLIGHTER = HexColor("#ffe14d")
+# Told apart by glyph first (draw_glyph); colour only backs it up. Medium is ink on highlighter.
+SEVERITY = {"high": RED_PEN, "medium": INK, "low": PENCIL}
 RANK = {"high": 0, "medium": 1, "low": 2}
 LETTERS = "ABCDEF"
 ANSWER_STATUS = {"correct": "Right", "wrong": "Wrong", "blank": "Blank"}
@@ -88,7 +88,9 @@ HEADING = ParagraphStyle("heading", parent=BODY, fontName=BOLD, fontSize=12, lea
                          spaceBefore=16, spaceAfter=6)
 NOTE = ParagraphStyle("note", parent=BODY, leftIndent=8, borderPadding=(2, 0, 2, 0))
 DECISION = ParagraphStyle("decision", parent=BODY, fontName=DISPLAY, fontSize=26, leading=28)
-DECISION_ALERT = ParagraphStyle("decision_alert", parent=DECISION, textColor=SIGNAL_INK)
+DECISION_ALERT = ParagraphStyle("decision_alert", parent=DECISION, textColor=RED_PEN)
+DECISION_REVIEW = ParagraphStyle("decision_review", parent=DECISION, backColor=HIGHLIGHTER,
+                                 borderPadding=(0, 5, 3, 5), leftIndent=5)
 LABEL = ParagraphStyle("label", parent=BODY, fontName=MONO, fontSize=7, leading=10, textColor=MUTED)
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=8.5, leading=11.5)
 HEAD = ParagraphStyle("head", parent=SMALL, fontName=BOLD)
@@ -127,6 +129,9 @@ def resolve_tz(name: str | None) -> ZoneInfo | None:
 def draw_glyph(canvas: Canvas, level: str, x: float, y: float, size: float = 5.5) -> None:
     """Severity shape: square = high, triangle = medium, ring = low (as on the dashboard)."""
     canvas.saveState()
+    if level == "medium":
+        canvas.setFillColor(HIGHLIGHTER)
+        canvas.rect(x - 2, y - 2, size + 4, size + 4, stroke=0, fill=1)
     canvas.setFillColor(SEVERITY[level])
     canvas.setStrokeColor(SEVERITY[level])
     if level == "high":
@@ -144,6 +149,18 @@ def draw_glyph(canvas: Canvas, level: str, x: float, y: float, size: float = 5.5
     canvas.restoreState()
 
 
+def draw_page(c: Canvas, _doc) -> None:
+    """Paper to the edges, with an answer sheet's red margin line down the left."""
+    c.saveState()
+    c.setFillColor(PAPER)
+    c.rect(0, 0, *A4, stroke=0, fill=1)
+    c.setStrokeColor(RED_PEN)
+    c.setStrokeAlpha(0.6)
+    c.setLineWidth(1.4)
+    c.line(MARGIN - 13, 0, MARGIN - 13, A4[1])
+    c.restoreState()
+
+
 class SeverityLabel(Flowable):
     def __init__(self, level: str):
         super().__init__()
@@ -157,14 +174,49 @@ class SeverityLabel(Flowable):
         self.canv.drawString(9, 1.5, self.level.capitalize())
 
 
+def draw_wave(c: Canvas, x: float, y: float, width: float) -> None:
+    """The marker's wavy underline, in red pen."""
+    step, height = 3.2, 1.7
+    path = c.beginPath()
+    path.moveTo(x, y)
+    for i in range(int(width / step)):
+        x0, turn = x + i * step, height if i % 2 else -height
+        path.curveTo(x0 + step * 0.35, y + turn, x0 + step * 0.65, y + turn, x0 + step, y)
+    c.saveState()
+    c.setStrokeColor(RED_PEN)
+    c.setLineWidth(1.3)
+    c.drawPath(path, stroke=1, fill=0)
+    c.restoreState()
+
+
+def draw_stamp(c: Canvas, right: float, y: float, verdict: str) -> None:
+    """The verdict as a rubber stamp ending at ``right``: Flagged in red pen and crooked,
+    Review in ink on highlighter and crooked the other way, Clean thin and straight."""
+    word = verdict.capitalize()
+    size, pad = 15, 7
+    width = pdfmetrics.stringWidth(word, MONO, size) + 2 * pad
+    colour = RED_PEN if verdict == "FLAGGED" else INK
+    c.saveState()
+    c.translate(right - width / 2 - 2, y + 9)
+    c.rotate({"FLAGGED": 2.5, "REVIEW": -2}.get(verdict, 0))
+    c.setFillColor(HIGHLIGHTER if verdict == "REVIEW" else TRACK)
+    c.setStrokeColor(colour)
+    c.setLineWidth(0.8 if verdict == "CLEAN" else 1.8)
+    c.roundRect(-width / 2, -12, width, 24, 2.5, stroke=1, fill=1)
+    c.setFillColor(colour)
+    c.setFont(MONO, size)
+    c.drawCentredString(0, -5, word)
+    c.restoreState()
+
+
 # The dashboard's heater shield, in its 100 x 120 box (y down).
 SHIELD = ((50, 4), (92, 18), ((92, 62), (78, 96), (50, 116)), ((22, 96), (8, 62), (8, 18)))
 
 
 class ScoreBlock(Flowable):
     """Integrity as a static shield filled to the score, with the exam's line dashed across
-    it; the score as a big condensed numeral; the verdict. The liquid is ink, or the signal
-    colour below the line."""
+    it; the score as a big condensed numeral, with a wavy line under it when it's below; and
+    the verdict as a rubber stamp. The liquid is ink, or red pen below the line."""
 
     SCALE = 0.62  # the shield drawn 62 x 74 pt
 
@@ -195,14 +247,17 @@ class ScoreBlock(Flowable):
         c.drawPath(path, stroke=0, fill=1)
         c.saveState()
         c.clipPath(path, stroke=0, fill=0)
-        c.setFillColor(SIGNAL if below else INK)
+        c.setFillColor(RED_PEN if below else INK)
         c.rect(0, 0, 100 * self.SCALE, self._level(score), stroke=0, fill=1)
         c.restoreState()
         line_y = self._level(self.line)
-        c.setStrokeColor(MUTED if below else TRACK)  # inside the ink liquid, it's light
-        c.setDash(2, 1.6)
-        c.setLineWidth(0.8)
-        c.line(8 * self.SCALE, line_y, 92 * self.SCALE, line_y)
+        c.setStrokeColor(TRACK)  # paper under the dashes, so they show on the ink liquid too
+        c.setLineWidth(2)
+        c.line(9 * self.SCALE, line_y, 91 * self.SCALE, line_y)
+        c.setStrokeColor(RED_PEN)
+        c.setDash(2.4, 1.6)
+        c.setLineWidth(0.9)
+        c.line(9 * self.SCALE, line_y, 91 * self.SCALE, line_y)
         c.setDash()
         c.setStrokeColor(INK)
         c.setLineWidth(1.4)
@@ -218,20 +273,19 @@ class ScoreBlock(Flowable):
         c.drawString(left + number + 6, 20, "out of 100")
         c.setFont(SANS, 8.5)
         if below:
-            c.setFillColor(SIGNAL_INK)
-            c.drawString(left, 6, f"Below this exam’s line of {self.line}.")
+            draw_wave(c, left, 15.5, number)
+            c.setFillColor(RED_PEN)
+            c.drawString(left, 4, f"Below this exam’s line of {self.line}.")
         else:
             c.drawString(left, 6, f"At or above this exam’s line of {self.line}.")
 
         c.setFillColor(MUTED)
         c.setFont(SANS, 8)
-        c.drawRightString(WIDTH, 52, "Verdict")
+        c.drawRightString(WIDTH, 58, "Verdict")
         c.setFont(MONO, 7)
         c.drawRightString(WIDTH, 6, f"clean from {thresholds['clean_min']}, "
                                     f"review from {thresholds['review_min']}")
-        c.setFillColor(SIGNAL_INK if self.result.verdict == "FLAGGED" else INK)
-        c.setFont(DISPLAY, 28)
-        c.drawRightString(WIDTH, 22, self.result.verdict.capitalize())
+        draw_stamp(c, WIDTH, 24, self.result.verdict)
 
 
 class MarksBlock(Flowable):
@@ -256,7 +310,9 @@ class MarksBlock(Flowable):
 
         left, width, y = 150, WIDTH - 150 - 110, 20
         c.setFillColor(TRACK)
-        c.rect(left, y, width, 8, stroke=0, fill=1)
+        c.setStrokeColor(MUTED)
+        c.setLineWidth(0.5)
+        c.rect(left, y, width, 8, stroke=1, fill=1)
         c.setFillColor(INK)
         c.rect(left, y, width * min(float(self.percent), 100) / 100, 8, stroke=0, fill=1)
         x = left + width * self.pass_percent / 100
@@ -268,7 +324,7 @@ class MarksBlock(Flowable):
         c.drawCentredString(x, y - 12, f"pass {self.pass_percent}%")
 
         c.setFont(SANS, 8)
-        c.drawRightString(WIDTH, 36, "Result")
+        c.drawRightString(WIDTH, 40, "Result")
         c.setFillColor(INK)
         c.setFont(DISPLAY, 28)
         c.drawRightString(WIDTH, 12, "Passed" if self.passed else "Failed")
@@ -320,12 +376,12 @@ class Timeline(Flowable):
             for at, kind in self.notes:
                 x = left + span * min(max(at / self.total, 0), 1)
                 filled = kind in self.STOPS or kind in ("resume_approved", "resumed")
-                color = STONE if kind in self.RESUMES else INK if kind in self.STOPS else MUTED
+                color = PENCIL if kind in self.RESUMES else INK if kind in self.STOPS else MUTED
                 c.saveState()
                 c.translate(x, y + 8)
                 c.rotate(45)
                 c.setStrokeColor(color)
-                c.setFillColor(color if filled else white)
+                c.setFillColor(color if filled else PAPER)
                 c.setLineWidth(1)
                 c.rect(-3, -3, 6, 6, stroke=1, fill=1)
                 c.restoreState()
@@ -339,8 +395,9 @@ class Timeline(Flowable):
                 at = max((event.started_at - self.start).total_seconds() * 1000, 0)
                 x = left + span * min(at / self.total, 1)
                 w = max(span * min(event.duration_ms, self.total - at) / self.total, 1.8)
-                c.setFillColor(SEVERITY[event.severity])
-                c.setStrokeColor(white)
+                medium = event.severity == "medium"  # highlighter, outlined to be seen
+                c.setFillColor(HIGHLIGHTER if medium else SEVERITY[event.severity])
+                c.setStrokeColor(INK if medium else PAPER)
                 c.setLineWidth(0.6)
                 c.rect(min(x, WIDTH - w), y + 4, w, 8, stroke=1, fill=1)
 
@@ -435,7 +492,7 @@ class SimilarityChart(Flowable):
         def y(sim: float) -> float:
             return bottom + (sim - lo) / (1 - lo) * (top - bottom)
 
-        c.setFillColor(HexColor("#f6ddd5"))
+        c.setFillColor(HexColor("#f3d9d8"))
         for start, end in self.bands:
             c.rect(x(start), bottom, max(x(end) - x(start), 2), top - bottom, stroke=0, fill=1)
         c.setLineWidth(0.5)
@@ -460,7 +517,7 @@ class SimilarityChart(Flowable):
         c.drawRightString(right, y(self.threshold) + 3, f"Match needs {self.threshold:g}")
 
         points = [(x(t), y(s), r) for t, s, r in self.checks if s is not None]
-        c.setStrokeColor(ACCENT)
+        c.setStrokeColor(INK)
         c.setLineWidth(1.2)
         for (x1, y1, _), (x2, y2, _) in zip(points, points[1:], strict=False):
             c.line(x1, y1, x2, y2)
@@ -471,8 +528,8 @@ class SimilarityChart(Flowable):
                 c.line(px - 3, py - 3, px + 3, py + 3)
                 c.line(px - 3, py + 3, px + 3, py - 3)
             else:
-                c.setFillColor(ACCENT)
-                c.setStrokeColor(white)
+                c.setFillColor(INK)
+                c.setStrokeColor(PAPER)
                 c.setLineWidth(0.8)
                 c.circle(px, py, 2.4, stroke=1, fill=1)
         c.setStrokeColor(MUTED)
@@ -669,7 +726,7 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     frame = Frame(MARGIN, 20 * mm, WIDTH, A4[1] - 36 * mm,
                   leftPadding=0, rightPadding=0, topPadding=0, bottomPadding=0)
     BaseDocTemplate(
-        buffer, pagesize=A4, pageTemplates=[PageTemplate(frames=[frame])],
+        buffer, pagesize=A4, pageTemplates=[PageTemplate(frames=[frame], onPage=draw_page)],
         title=f"Session report: {session.candidate_name}", author="IntelliProctor",
         subject=f"{session.exam_name}, {session.candidate_id}",
     ).build(story, canvasmaker=canvas_class)
@@ -855,7 +912,8 @@ def _quote(text: str | None) -> Paragraph:
 
 def _outcome_section(session: ExamSession, when) -> list:
     outcome = session_outcome(session)
-    style = DECISION_ALERT if outcome.value == NOT_ELIGIBLE else DECISION
+    style = {NOT_ELIGIBLE: DECISION_ALERT, NEEDS_REVIEW: DECISION_REVIEW}.get(outcome.value,
+                                                                              DECISION)
     section = [Paragraph("Outcome", HEADING), Paragraph(escape(outcome.label), style),
                Spacer(1, 7)]
     if outcome.override:

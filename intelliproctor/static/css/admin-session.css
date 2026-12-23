@@ -1,8 +1,8 @@
-/* Session detail. The head names the candidate in the display face; under it a machined panel
- * holds the three numbers a reviewer decides on, integrity first as a shield. Tabs split the
- * rest. Inside the tabs, sections are separated by hairlines, not boxed, so the timeline reads
- * across the full width. The signal colour appears only for integrity below the exam's line,
- * high-severity events, Not eligible and Flagged. */
+/* Session detail. The head names the candidate in the display face; under it a sheet holds the
+ * three numbers a reviewer decides on, integrity first as a shield. Tabs split the rest, each
+ * on its own sheet with ruled lines, so nothing is read over the grid. Red pen marks integrity
+ * below the exam's line, high severity, Not eligible and Flagged; highlighter marks what waits
+ * for a reviewer. */
 
 .back {
   display: inline-block;
@@ -70,7 +70,7 @@
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr) minmax(0, 1fr);
   margin-top: var(--space-5);
-  border: 1px solid #000;
+  border: 1px solid var(--edge);
   border-radius: var(--radius-l);
   background: var(--surface);
   box-shadow: var(--machined);
@@ -114,10 +114,12 @@
   font-size: clamp(3.25rem, 5vw, 4.75rem);
 }
 
-/* Below the line, the shield's liquid and the remark carry the signal; the numeral stays
- * plain so the panel isn't all orange. */
+/* Below the line, the score gets a marker's wavy underline; the numeral itself stays ink. */
 .hero__num--below {
-  color: var(--text);
+  padding-bottom: 0.1em;
+  text-decoration: underline wavy var(--red-pen) 4px;
+  text-underline-offset: 0.06em;
+  text-decoration-skip-ink: none;
 }
 
 .hero__of {
@@ -126,8 +128,8 @@
 }
 
 .hero .annotation {
-  margin-top: var(--space-2);
-  font-size: var(--step-1);
+  margin: var(--space-2) 0 var(--space-1);
+  font-size: var(--step-2);
 }
 
 .hero .label {
@@ -173,16 +175,19 @@
   height: 4rem;
 }
 
-/* Check-in access: a machined panel under the hero, with a bone edge like the other things
- * that wait for a reviewer. */
+/* Check-in access: a sheet under the hero, highlighted down its edge while the candidate waits
+ * for a reviewer. */
 .access {
   margin-top: var(--space-5);
   padding: var(--space-5);
-  border: 1px solid #000;
-  border-left: 4px solid var(--bone);
+  border: 1px solid var(--edge);
   border-radius: var(--radius-l);
   background: var(--surface);
   box-shadow: var(--machined);
+}
+
+.access[data-state="review"] {
+  border-left: 8px solid var(--highlighter);
 }
 
 .access[hidden],
@@ -311,6 +316,22 @@
   display: none;
 }
 
+/* Each tab's content, and each part of the drive page, is a sheet of plain paper. */
+.tabpanel,
+.exam-edit > .band {
+  margin-top: var(--space-4);
+  padding: 0 var(--space-5);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
+}
+
+.exam-edit > .band {
+  margin-top: var(--space-5);
+  padding-block: var(--space-5) var(--space-6);
+}
+
 .tabpanel:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 4px;
@@ -332,6 +353,12 @@
   line-height: 0.95;
   letter-spacing: 0.005em;
   text-transform: uppercase;
+}
+
+.decision__value .outcome--needs_review {
+  margin-inline: -0.12em 0;
+  padding: 0.08em 0.4em 0.02em 0.3em;
+  font-size: clamp(1.9rem, 2.9vw, 2.6rem);
 }
 
 /* Not decided yet: plain words, not a stamp. */
@@ -358,7 +385,7 @@
 
 .qa > li {
   padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 
 .qa__head {
@@ -456,7 +483,7 @@
   gap: var(--space-3);
   align-items: baseline;
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--rule);
 }
 
 .why__list li:last-child {
@@ -598,7 +625,7 @@
   inset: 10px 0;
   border-radius: 2px;
   background: currentColor;
-  box-shadow: 0 0 0 2px var(--bg);
+  box-shadow: 0 0 0 2px var(--surface);
 }
 
 .tl__mark::after {
@@ -622,19 +649,24 @@
 }
 
 .tl__mark:focus-visible::before {
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--focus);
+  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--focus);
 }
 
 .tl__mark--high {
   color: var(--sev-high);
 }
 
+/* Highlighter alone is too pale for a thin bar, so it's outlined in ink. */
 .tl__mark--medium {
-  color: var(--sev-medium);
+  color: var(--highlighter);
+}
+
+.tl__mark--medium:not(:focus-visible)::before {
+  box-shadow: 0 0 0 1px var(--ink);
 }
 
 .tl__mark--low {
-  color: var(--sev-low);
+  color: var(--pencil);
 }
 
 .tl__axis {
@@ -727,6 +759,11 @@
   object-fit: cover;
 }
 
+.thumb__frame > .sk {
+  height: auto; /* the whole frame, not a line of text */
+  border-radius: 0;
+}
+
 .thumb:hover .thumb__frame {
   outline: 2px solid var(--line-strong);
 }
@@ -791,7 +828,7 @@
   min-height: 12rem;
   margin: var(--space-4) 0;
   border-radius: var(--radius-s);
-  background: var(--bg);
+  background: var(--surface-2);
 }
 
 .lightbox__stage img {
@@ -848,6 +885,11 @@ textarea.input {
   border-radius: 999px;
   font-size: var(--step--1);
   font-weight: 600;
+}
+
+.idstate[data-state="warn"] {
+  border-color: var(--ink);
+  background: var(--highlighter);
 }
 
 .idstate[data-state="ok"],
@@ -990,7 +1032,7 @@ a.idphoto__frame:hover img {
 }
 
 .simchart__band {
-  fill: var(--sev-high-soft);
+  fill: color-mix(in srgb, var(--red-pen) 12%, var(--paper-raised));
 }
 
 .simchart__line {
@@ -1075,7 +1117,7 @@ a.idphoto__frame:hover img {
 
 .simchart__key--band::before {
   width: 1.1em;
-  background: var(--sev-high-soft);
+  background: color-mix(in srgb, var(--red-pen) 12%, var(--paper-raised));
   border: 1px solid var(--sev-high);
 }
 
@@ -1193,7 +1235,7 @@ a.idphoto__frame:hover img {
   grid-template-columns: 4.5rem minmax(0, 1fr);
   gap: var(--space-4);
   padding: var(--space-3) 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
 }
 
 .audit__title {
