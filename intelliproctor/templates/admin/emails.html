@@ -16,12 +16,12 @@
   <section class="email-preview" aria-labelledby="preview-title">
     <h2 class="visually-hidden" id="preview-title">Preview</h2>
     <div class="email-toolbar">
-      <nav class="link-tabs" aria-label="Which email">
+      <nav class="pill-group" data-pill aria-label="Which email">
         {% for key, label in samples.items() %}
         <a href="{{ url_for('email_admin.preview_page', sample=key, dark='1' if dark else None) }}"{% if key == sample %} aria-current="page"{% endif %}>{{ label }}</a>
         {% endfor %}
       </nav>
-      <nav class="link-tabs" aria-label="Colours">
+      <nav class="pill-group" data-pill aria-label="Colours">
         <a href="{{ url_for('email_admin.preview_page', sample=sample) }}"{% if not dark %} aria-current="page"{% endif %}>Light</a>
         <a href="{{ url_for('email_admin.preview_page', sample=sample, dark='1') }}"{% if dark %} aria-current="page"{% endif %}>Dark</a>
       </nav>
@@ -39,9 +39,11 @@
     <dl class="email-facts">
       <div><dt>Provider</dt><dd class="mono">{{ provider }}</dd></div>
       <div><dt>From</dt><dd>{% if sender %}{{ sender_name }} &lt;{{ sender }}&gt;{% else %}<span class="muted">Not set</span>{% endif %}</dd></div>
-      <div><dt>Waiting</dt><dd>{{ counts.get('queued', 0) }}</dd></div>
-      <div><dt>Sent</dt><dd>{{ counts.get('sent', 0) }}</dd></div>
-      <div><dt>Failed</dt><dd>{{ counts.get('failed', 0) }}</dd></div>
+    </dl>
+    <dl class="email-counts">
+      <div><dt class="label">Waiting</dt><dd class="bignum display">{{ counts.get('queued', 0) }}</dd></div>
+      <div><dt class="label">Sent</dt><dd class="bignum display">{{ counts.get('sent', 0) }}</dd></div>
+      <div><dt class="label">Failed</dt><dd class="bignum display{% if counts.get('failed', 0) %} bignum--alert{% endif %}">{{ counts.get('failed', 0) }}</dd></div>
     </dl>
     {% if problem %}
     <p class="alert">{{ problem }}</p>

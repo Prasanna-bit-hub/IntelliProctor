@@ -563,6 +563,37 @@
   margin-top: var(--space-4);
 }
 
+/* The preview's figures: big numerals over mono labels, between hairlines. */
+.preview__counts {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.preview__counts div {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-5) var(--space-3) 0;
+}
+
+.preview__counts div + div {
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--line);
+}
+
+.preview__counts dd {
+  margin: 0;
+}
+
+/* Rows with problems block the import: the figure is underlined in ink. */
+.preview__counts .is-problem dd {
+  text-decoration: underline;
+  text-decoration-thickness: 3px;
+  text-underline-offset: 0.18em;
+}
+
 .preview__summary {
   margin: 0 !important;
   color: var(--text) !important;

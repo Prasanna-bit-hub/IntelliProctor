@@ -17,9 +17,14 @@ from .grading import format_marks
 from .outcome import ELIGIBLE, NOT_ELIGIBLE, session_outcome
 
 KINDS = ("receipt", "result", "correction")
-# Inline on every text element: Outlook and Gmail drop inherited fonts in places.
-FONT = ("font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,"
-        "sans-serif;")
+# Inline on every text element: Outlook and Gmail drop inherited fonts in places. Email
+# clients don't load the site's fonts, so each face falls back to one every client has:
+# the condensed display face to Arial Narrow (then Arial, bold), the mono labels to Courier.
+FONT = "font-family:Arial,Helvetica,sans-serif;"
+DISPLAY = ("font-family:'Arial Narrow','Helvetica Neue',Arial,sans-serif;font-weight:700;"
+           "text-transform:uppercase;letter-spacing:0.01em;")
+MONO = ("font-family:'Courier New',Courier,monospace;text-transform:uppercase;"
+        "letter-spacing:0.12em;")
 SHORTLISTED = "Shortlisted for the next round"
 NOT_SHORTLISTED = "Not shortlisted this time"
 
@@ -105,6 +110,7 @@ def render(kind: str, data: dict) -> tuple[str, str, str]:
     if kind not in KINDS:
         raise ValueError(kind)
     context = {"kind": kind, "d": data, "subject": subject(kind, data), "font": FONT,
+               "display": DISPLAY, "mono": MONO,
                "sender_name": current_app.config["EMAIL_FROM_NAME"] or "IntelliProctor",
                "SHORTLISTED": SHORTLISTED, "NOT_SHORTLISTED": NOT_SHORTLISTED}
     # Straight from the template environment: no page context processors (they need a

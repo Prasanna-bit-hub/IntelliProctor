@@ -72,6 +72,14 @@ function render() {
   if (summary.errors) text += " Fix the rows with problems in your file, then choose it again.";
   if (rows.length > SHOWN) text += ` Showing the first ${SHOWN} rows.`;
   setText($("#import-summary"), text);
+  // The same figures as big numerals; only those that aren't zero, rows always.
+  const counts = [
+    ["Rows", summary.rows], ["Ready", summary.ready - summary.duplicates], ["Problems", summary.errors],
+    ["Duplicates", summary.duplicates], ["New", summary.new], ["To update", summary.updated],
+    ["To bring back", summary.reactivated], ["Unchanged", summary.unchanged], ["Inactive", summary.deactivate],
+  ].filter(([label, n], i) => i === 0 || n);
+  $("#import-counts").replaceChildren(...counts.map(([label, n]) => h("div", { class: label === "Problems" ? "is-problem" : null },
+    h("dt", { class: "label" }, label), h("dd", { class: "bignum display" }, String(n)))));
   $("#import-skip-row").hidden = summary.duplicates === 0;
   $("#import-preview").hidden = false;
   updateButton();

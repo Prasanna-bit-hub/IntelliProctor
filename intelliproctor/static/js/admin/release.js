@@ -40,7 +40,9 @@ function row(r) {
     h("td", null, h("a", { href: `/admin/sessions/${encodeURIComponent(r.id)}` }, r.name),
       h("span", { class: "sub mono" }, r.candidate_id)),
     h("td", null, r.track || "–"),
-    h("td", { class: "num mono" }, r.percent == null ? "–" : `${r.percent}%`),
+    h("td", { class: "num" }, r.percent == null
+      ? h("span", { class: "bignum bignum--none display" }, "–")
+      : h("span", { class: "bignum display" }, String(r.percent), h("span", { class: "bignum__unit" }, "%"))),
     h("td", null, r.outcome ? h("span", { class: `outcome outcome--${r.outcome}` }, OUTCOME_LABEL[r.outcome]) : h("span", { class: "muted" }, r.outcome_label)),
     h("td", { class: "release__email" }, r.address || h("span", { class: "muted" }, "None")),
     stateCell(r),

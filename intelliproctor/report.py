@@ -44,8 +44,8 @@ from .grading import format_marks
 from .identity import identity_detail, roster_photo_for
 from .ladder import auto_end_threshold
 from .models import Event, ExamSession, utcnow
+from .outcome import DEFAULT_MIN_INTEGRITY, NOT_ELIGIBLE, session_outcome
 from .outcome import LABELS as OUTCOME_LABELS
-from .outcome import session_outcome
 from .rules import load_rules
 from .scoring import ScoreResult, format_points, format_seconds
 from .services import score_session, status_label
@@ -55,14 +55,21 @@ log = logging.getLogger(__name__)
 
 FONT_DIR = Path(__file__).parent / "assets" / "fonts"
 SANS, BOLD, MONO = "InstrumentSans-Regular", "InstrumentSans-SemiBold", "JetBrainsMono-Regular"
+# The condensed display face, for the big numerals only (its latin subset has no other scripts).
+DISPLAY = "BigShouldersDisplay-ExtraBold"
 
-INK = HexColor("#23252a")
-MUTED = HexColor("#5c5f66")
-LINE = HexColor("#dcdbd7")
-TRACK = HexColor("#ecebe8")
-ACCENT = HexColor("#2f48d4")
-# Darker steps than the dashboard's, checked for contrast and colour blindness on white paper.
-SEVERITY = {"high": HexColor("#b3152a"), "medium": HexColor("#c98300"), "low": HexColor("#56657a")}
+# The Evidence Locker on paper: ink and stone, and one accent, the signal colour, for what
+# the dashboard marks with it too (below the line, Not eligible, high severity).
+INK = HexColor("#17181a")
+MUTED = HexColor("#57554f")
+STONE = HexColor("#85817a")
+LINE = HexColor("#d2cdc4")
+TRACK = HexColor("#ece9e4")
+SIGNAL = HexColor("#e8492a")
+SIGNAL_INK = HexColor("#b5321a")  # the signal, dark enough for text on white
+ACCENT = INK
+# Told apart by glyph first (draw_glyph); colour only backs it up.
+SEVERITY = {"high": SIGNAL_INK, "medium": HexColor("#6b6458"), "low": STONE}
 RANK = {"high": 0, "medium": 1, "low": 2}
 LETTERS = "ABCDEF"
 ANSWER_STATUS = {"correct": "Right", "wrong": "Wrong", "blank": "Blank"}
@@ -79,14 +86,16 @@ TITLE = ParagraphStyle("title", parent=BODY, fontName=BOLD, fontSize=22, leading
 HEADING = ParagraphStyle("heading", parent=BODY, fontName=BOLD, fontSize=12, leading=16,
                          spaceBefore=16, spaceAfter=6)
 NOTE = ParagraphStyle("note", parent=BODY, leftIndent=8, borderPadding=(2, 0, 2, 0))
-DECISION = ParagraphStyle("decision", parent=BODY, fontName=BOLD, fontSize=17, leading=21)
+DECISION = ParagraphStyle("decision", parent=BODY, fontName=DISPLAY, fontSize=26, leading=28)
+DECISION_ALERT = ParagraphStyle("decision_alert", parent=DECISION, textColor=SIGNAL_INK)
+LABEL = ParagraphStyle("label", parent=BODY, fontName=MONO, fontSize=7, leading=10, textColor=MUTED)
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=8.5, leading=11.5)
 HEAD = ParagraphStyle("head", parent=SMALL, fontName=BOLD)
 
 
 def _register_fonts() -> None:
     if SANS not in pdfmetrics.getRegisteredFontNames():
-        for name in (SANS, BOLD, MONO):
+        for name in (SANS, BOLD, MONO, DISPLAY):
             pdfmetrics.registerFont(TTFont(name, str(FONT_DIR / f"{name}.ttf")))
 
 
@@ -147,44 +156,81 @@ class SeverityLabel(Flowable):
         self.canv.drawString(9, 1.5, self.level.capitalize())
 
 
-class ScoreBlock(Flowable):
-    """The score, its 0-100 bar with ticks at the verdict thresholds, and the verdict."""
+# The dashboard's heater shield, in its 100 x 120 box (y down).
+SHIELD = ((50, 4), (92, 18), ((92, 62), (78, 96), (50, 116)), ((22, 96), (8, 62), (8, 18)))
 
-    def __init__(self, result: ScoreResult):
+
+class ScoreBlock(Flowable):
+    """Integrity as a static shield filled to the score, with the exam's line dashed across
+    it; the score as a big condensed numeral; the verdict. The liquid is ink, or the signal
+    colour below the line."""
+
+    SCALE = 0.62  # the shield drawn 62 x 74 pt
+
+    def __init__(self, result: ScoreResult, line: int):
         super().__init__()
-        self.result = result
-        self.width, self.height = WIDTH, 58
+        self.result, self.line = result, line
+        self.width, self.height = WIDTH, 120 * self.SCALE + 4
+
+    def _point(self, x: float, y: float) -> tuple[float, float]:
+        return x * self.SCALE, (120 - y) * self.SCALE + 2
+
+    def _level(self, value: float) -> float:
+        return self._point(0, 116 - max(0, min(100, value)) / 100 * 112)[1]
 
     def draw(self):
         c, score = self.canv, self.result.score
+        below = score < self.line
         thresholds = load_rules()["scoring"]["verdict"]
-        c.setFillColor(INK)
-        c.setFont(BOLD, 44)
-        c.drawString(0, 18, str(score))
-        number = pdfmetrics.stringWidth(str(score), BOLD, 44)
-        c.setFont(SANS, 9)
-        c.setFillColor(MUTED)
-        c.drawString(number + 5, 18, "out of 100")
 
-        left, width, y = 150, WIDTH - 150 - 110, 26
+        (x0, y0), (x1, y1), curve1, curve2 = SHIELD
+        path = c.beginPath()
+        path.moveTo(*self._point(x0, y0))
+        path.lineTo(*self._point(x1, y1))
+        path.curveTo(*(v for p in curve1 for v in self._point(*p)))
+        path.curveTo(*(v for p in curve2 for v in self._point(*p)))
+        path.close()
         c.setFillColor(TRACK)
-        c.rect(left, y, width, 8, stroke=0, fill=1)
-        c.setFillColor(INK)
-        c.rect(left, y, width * score / 100, 8, stroke=0, fill=1)
-        c.setStrokeColor(MUTED)
+        c.drawPath(path, stroke=0, fill=1)
+        c.saveState()
+        c.clipPath(path, stroke=0, fill=0)
+        c.setFillColor(SIGNAL if below else INK)
+        c.rect(0, 0, 100 * self.SCALE, self._level(score), stroke=0, fill=1)
+        c.restoreState()
+        line_y = self._level(self.line)
+        c.setStrokeColor(MUTED if below else TRACK)  # inside the ink liquid, it's light
+        c.setDash(2, 1.6)
         c.setLineWidth(0.8)
-        c.setFont(MONO, 7)
-        c.setFillColor(MUTED)
-        for tick in (thresholds["review_min"], thresholds["clean_min"]):
-            x = left + width * tick / 100
-            c.line(x, y - 4, x, y + 12)
-            c.drawCentredString(x, y - 12, str(tick))
+        c.line(8 * self.SCALE, line_y, 92 * self.SCALE, line_y)
+        c.setDash()
+        c.setStrokeColor(INK)
+        c.setLineWidth(1.4)
+        c.drawPath(path, stroke=1, fill=0)
 
-        c.setFont(SANS, 8)
-        c.drawRightString(WIDTH, 38, "Verdict")
+        left = 100 * self.SCALE + 16
         c.setFillColor(INK)
-        c.setFont(BOLD, 17)
-        c.drawRightString(WIDTH, 19, self.result.verdict.capitalize())
+        c.setFont(DISPLAY, 66)
+        c.drawString(left, 20, f"{score} ")  # the space keeps copied text readable
+        number = pdfmetrics.stringWidth(str(score), DISPLAY, 66)
+        c.setFont(MONO, 8)
+        c.setFillColor(MUTED)
+        c.drawString(left + number + 6, 20, "out of 100")
+        c.setFont(SANS, 8.5)
+        if below:
+            c.setFillColor(SIGNAL_INK)
+            c.drawString(left, 6, f"Below this exam’s line of {self.line}.")
+        else:
+            c.drawString(left, 6, f"At or above this exam’s line of {self.line}.")
+
+        c.setFillColor(MUTED)
+        c.setFont(SANS, 8)
+        c.drawRightString(WIDTH, 52, "Verdict")
+        c.setFont(MONO, 7)
+        c.drawRightString(WIDTH, 6, f"clean from {thresholds['clean_min']}, "
+                                    f"review from {thresholds['review_min']}")
+        c.setFillColor(SIGNAL_INK if self.result.verdict == "FLAGGED" else INK)
+        c.setFont(DISPLAY, 28)
+        c.drawRightString(WIDTH, 22, self.result.verdict.capitalize())
 
 
 class MarksBlock(Flowable):
@@ -200,11 +246,11 @@ class MarksBlock(Flowable):
         c = self.canv
         marks = f"{format_marks(self.awarded)} / {format_marks(self.total)}"
         c.setFillColor(INK)
-        c.setFont(BOLD, 26)
-        c.drawString(0, 16, marks)
-        c.setFont(SANS, 9)
+        c.setFont(DISPLAY, 40)
+        c.drawString(0, 14, f"{marks} ")
+        c.setFont(MONO, 8)
         c.setFillColor(MUTED)
-        c.drawString(pdfmetrics.stringWidth(marks, BOLD, 26) + 5, 16,
+        c.drawString(pdfmetrics.stringWidth(marks, DISPLAY, 40) + 6, 14,
                      f"marks, {format_marks(self.percent)}%")
 
         left, width, y = 150, WIDTH - 150 - 110, 20
@@ -221,10 +267,10 @@ class MarksBlock(Flowable):
         c.drawCentredString(x, y - 12, f"pass {self.pass_percent}%")
 
         c.setFont(SANS, 8)
-        c.drawRightString(WIDTH, 32, "Result")
+        c.drawRightString(WIDTH, 36, "Result")
         c.setFillColor(INK)
-        c.setFont(BOLD, 17)
-        c.drawRightString(WIDTH, 13, "Passed" if self.passed else "Failed")
+        c.setFont(DISPLAY, 28)
+        c.drawRightString(WIDTH, 12, "Passed" if self.passed else "Failed")
 
 
 class Timeline(Flowable):
@@ -273,7 +319,7 @@ class Timeline(Flowable):
             for at, kind in self.notes:
                 x = left + span * min(max(at / self.total, 0), 1)
                 filled = kind in self.STOPS or kind in ("resume_approved", "resumed")
-                color = ACCENT if kind in self.RESUMES else INK if kind in self.STOPS else MUTED
+                color = STONE if kind in self.RESUMES else INK if kind in self.STOPS else MUTED
                 c.saveState()
                 c.translate(x, y + 8)
                 c.rotate(45)
@@ -388,7 +434,7 @@ class SimilarityChart(Flowable):
         def y(sim: float) -> float:
             return bottom + (sim - lo) / (1 - lo) * (top - bottom)
 
-        c.setFillColor(HexColor("#f6dfe1"))
+        c.setFillColor(HexColor("#f6ddd5"))
         for start, end in self.bands:
             c.rect(x(start), bottom, max(x(end) - x(start), 2), top - bottom, stroke=0, fill=1)
         c.setLineWidth(0.5)
@@ -539,7 +585,7 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         return format_seconds(event.duration_ms) if event.duration_ms else "–"
 
     name = printable(session.candidate_name, BOLD)
-    story: list = [Paragraph("IntelliProctor session report", SMALL),
+    story: list = [Paragraph("INTELLIPROCTOR SESSION REPORT", LABEL),
                    Paragraph(escape(name), TITLE)]
     if "?" in name and "?" not in session.candidate_name:
         story.append(Paragraph("Some characters in this name can’t be printed here. "
@@ -558,7 +604,8 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
     else:
         story.append(Paragraph(escape(session_outcome(session).reason), BODY))
 
-    story += [Paragraph("Integrity score", HEADING), ScoreBlock(result)]
+    line = int((session.policy or {}).get("eligibility_min_integrity", DEFAULT_MIN_INTEGRITY))
+    story += [Paragraph("Integrity score", HEADING), ScoreBlock(result, line)]
     if session.verdict_override:
         story.append(Paragraph(
             f"{_reviewer(session.overridden_by)} set this verdict"
@@ -804,8 +851,9 @@ def _quote(text: str | None) -> Paragraph:
 
 def _outcome_section(session: ExamSession, when) -> list:
     outcome = session_outcome(session)
-    section = [Paragraph("Outcome", HEADING), Paragraph(escape(outcome.label), DECISION),
-               Spacer(1, 2)]
+    style = DECISION_ALERT if outcome.value == NOT_ELIGIBLE else DECISION
+    section = [Paragraph("Outcome", HEADING), Paragraph(escape(outcome.label), style),
+               Spacer(1, 7)]
     if outcome.override:
         calculated = OUTCOME_LABELS.get(outcome.computed, "not decided").lower()
         section += [

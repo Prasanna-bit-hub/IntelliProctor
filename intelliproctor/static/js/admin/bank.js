@@ -47,7 +47,7 @@ function paperSize(track, index) {
 
 function button(label, onclick, { primary = false, disabled = false, aria, describedby } = {}) {
   return h("button", {
-    class: `button button--small${primary ? "" : " button--quiet"}`, type: "button",
+    class: `button button--small ${primary ? "button--pill" : "button--quiet"}`, type: "button",
     disabled: disabled || null, onclick, "aria-label": aria, "aria-describedby": describedby,
   }, label);
 }
