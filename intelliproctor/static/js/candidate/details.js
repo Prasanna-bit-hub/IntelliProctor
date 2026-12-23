@@ -34,6 +34,7 @@ function fieldError(id, message) {
 function clientInfo() {
   return {
     user_agent: navigator.userAgent.slice(0, 300),
+    brands: navigator.userAgentData?.brands?.map((b) => b.brand.slice(0, 40)).slice(0, 6),
     language: navigator.language,
     timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     screen: `${screen.width}x${screen.height}`,

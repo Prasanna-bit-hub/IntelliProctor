@@ -41,6 +41,7 @@ function lockItem({ lock, session: s, earlier }, decide) {
       h("p", { class: "lock-why__reason" }, lock.label),
       h("p", { class: "muted" }, `Locked at ${formatClock(lock.locked_at)}, `,
         h("span", { dataset: { ago: lock.locked_at } }, minutesAgo(lock.locked_at)), "."),
+      lock.detail && h("p", { class: "muted" }, lock.detail),
       viewportLine(lock) && h("p", { class: "muted" }, viewportLine(lock)),
       earlier.length ? h("details", {},
         h("summary", {}, `Locked ${earlier.length === 1 ? "once" : `${earlier.length} times`} before`),
@@ -81,7 +82,7 @@ export function renderLocks(d, { openPhoto }) {
   if (waiting) {
     setText($("#lock-when"), `Locked at ${formatClock(waiting.locked_at)}`);
     setText($("#lock-reason"), waiting.label);
-    setText($("#lock-facts"), [viewportLine(waiting), "Their questions are hidden and the clock has stopped."].filter(Boolean).join(" "));
+    setText($("#lock-facts"), [waiting.detail, viewportLine(waiting), "Their questions are hidden and the clock has stopped."].filter(Boolean).join(" "));
   }
   $("#locks").hidden = d.locks.length === 0;
   const start = Date.parse(s.started_at || s.created_at);
@@ -89,7 +90,7 @@ export function renderLocks(d, { openPhoto }) {
     h("span", { class: "mono muted" }, formatDuration(Math.max(0, Date.parse(x.locked_at) - start))),
     h("div", {},
       h("span", { class: "audit__title" }, x.label),
-      h("p", { class: "audit__text" }, [viewportLine(x), decisionLine(x)].filter(Boolean).join(" "),
+      h("p", { class: "audit__text" }, [x.detail, viewportLine(x), decisionLine(x)].filter(Boolean).join(" "),
         x.snapshot_url ? " " : null,
         x.snapshot_url ? h("button", { class: "link", type: "button", onclick: () => openPhoto(x.event_id) }, "View photo") : null),
       x.note && h("blockquote", { class: "audit__note" }, x.note)))));

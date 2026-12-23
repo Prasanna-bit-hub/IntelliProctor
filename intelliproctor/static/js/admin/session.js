@@ -302,7 +302,7 @@ function renderTimeline(s) {
   const notes = data.log.filter((e) => !e.kind.endsWith("_changed") && !isAccessEntry(e))
     .map((e) => ({ ...e, at: Math.max(0, Date.parse(e.at) - start) }));
   const last = Math.max(...events.map((e) => e.at + e.duration_ms));
-  timeline.render(events, Math.max(lengthMs(s), last, 30000), notes);
+  timeline.render(events, Math.max(lengthMs(s), last, 30000), notes, data.questions.path);
 }
 
 function selectEvent(e) {
@@ -339,7 +339,8 @@ function renderLog(s, fresh) {
   $("#log").replaceChildren(...events.map((e) => h("tr", { dataset: { id: e.id } },
     h("td", { class: "mono", title: formatClockSeconds(e.started_at) }, formatDuration(e.at)),
     h("td", { class: "log__event" }, e.label,
-      e.meta.typed_name ? h("span", { class: "sub" }, `As “${e.meta.typed_name}”${e.meta.tries > 1 ? `, ${e.meta.tries} times` : ""}`) : null),
+      e.detail || e.question ? h("span", { class: "sub" },
+        [e.detail, e.question && `On question ${e.question}.`].filter(Boolean).join(" ")) : null),
     h("td", {}, h("span", { class: `sev sev--${e.severity}` }, SEVERITY_LABEL[e.severity])),
     h("td", { class: "num mono" }, e.ongoing ? `${formatSeconds(e.duration_ms)}…` : e.duration_ms ? formatSeconds(e.duration_ms) : "–"),
     h("td", {}, snapshotCell(e)))));
@@ -380,14 +381,26 @@ function renderGallery() {
 // ---------------------------------------------------------------- answers and device
 
 const LETTERS = "ABCDEF";
-const STATUS_WORD = { correct: "Correct", wrong: "Wrong", blank: "Blank" };
+const STATUS_WORD = { correct: "Correct", partial: "Partly right", wrong: "Wrong", blank: "Blank" };
 
-function answerLine(q, index) {
-  if (index === null || index === undefined) return h("dd", { class: "muted" }, "Not answered");
-  return h("dd", {}, h("span", { class: "qa__letter mono" }, LETTERS[q.order.indexOf(index)] ?? "?"), q.options[index]);
+/** `chosen`: one option's index, or a list of them for a question with several right answers. */
+function answerLine(q, chosen) {
+  const picked = [chosen ?? []].flat();
+  if (!picked.length) return h("dd", { class: "muted" }, "Not answered");
+  return h("dd", {}, picked.map((index) => [index, q.order.indexOf(index)]).sort((a, b) => a[1] - b[1])
+    .map(([index, place]) => h("div", {},
+      h("span", { class: "qa__letter mono" }, LETTERS[place] ?? "?"), q.options[index])));
 }
 
-function renderContext({ session: s, breakdown: b, answers, client_info: info, calibration }) {
+/** "42 s on screen, opened twice, answer changed 3 times", or "" when it was never opened. */
+function timeLine(t) {
+  if (!t) return "";
+  const times = (n) => (n === 2 ? "twice" : `${n} times`);
+  return [`${formatSeconds(t.seconds * 1000)} on screen`, t.visits > 1 && `opened ${times(t.visits)}`,
+          t.changes > 1 && `answer changed ${t.changes === 2 ? "once" : times(t.changes - 1)}`].filter(Boolean).join(", ");
+}
+
+function renderContext({ session: s, breakdown: b, answers, questions, client_info: info, calibration }) {
   const r = s.result || {};
   if (!b) {
     setText($("#answers-note"), s.status === "live"
@@ -407,7 +420,9 @@ function renderContext({ session: s, breakdown: b, answers, client_info: info, c
         h("dl", { class: "qa__lines" },
           h("dt", {}, STATUS_WORD[q.status]), answerLine(q, q.chosen),
           q.status !== "correct" && h("dt", {}, "Right answer"),
-          q.status !== "correct" && answerLine(q, q.correct)));
+          q.status !== "correct" && answerLine(q, q.correct),
+          questions.times[q.id] && h("dt", {}, "Time"),
+          questions.times[q.id] && h("dd", {}, timeLine(questions.times[q.id]))));
     }));
   }
 

@@ -14,8 +14,9 @@ from PIL import Image, UnidentifiedImageError
 from sqlalchemy import func, select
 
 from . import access as access_rules
+from . import event_text
 from .audit import log_entry
-from .exams import grade_session, result_summary
+from .exams import grade_session, paper_questions, result_summary
 from .extensions import db, socketio
 from .identity import identity_keys, identity_state, purge_identity
 from .models import VERDICTS, Event, ExamSession, SessionLock, iso, utcnow
@@ -165,7 +166,9 @@ def phase_of(session: ExamSession) -> str:
     return "exam" if session.started_at else "setup"
 
 
-def event_dict(event: ExamSession | Event) -> dict:
+def event_dict(event: Event) -> dict:
+    from .question_clock import number_at  # it builds on this module
+
     rule = load_rules()["rules"].get(event.type, {})
     return {
         "id": event.id,
@@ -180,6 +183,8 @@ def event_dict(event: ExamSession | Event) -> dict:
         "has_snapshot": bool(event.snapshot_url),
         "snapshot_url": f"/admin/snapshots/{event.id}" if event.snapshot_url else None,
         "meta": event.meta or {},
+        "detail": event_text.detail(event),
+        "question": number_at(event.session, event.started_at),
     }
 
 
@@ -254,6 +259,8 @@ def end_session(session: ExamSession, status: str, at: datetime | None = None,
                 reason: str | None = None, by: str | None = None) -> ScoreResult:
     """Close the session, mark its answers and score it. ``reason`` is one of END_REASONS and
     ``by`` the reviewer who ended it, if one did."""
+    from . import answer_patterns  # it builds on this module
+
     at = at or utcnow()
     close_open_events(session, at)
     if session.lock_id is not None:
@@ -261,7 +268,8 @@ def end_session(session: ExamSession, status: str, at: datetime | None = None,
     session.status = status
     session.end_reason = reason
     session.ended_at = session.ended_at or at
-    grade_session(session)
+    result = grade_session(session)
+    answer_patterns.note(session, paper_questions(session), result)
     return score_session(session)
 
 

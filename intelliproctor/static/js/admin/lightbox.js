@@ -13,7 +13,7 @@ export function createLightbox() {
     const e = items[index];
     setText($("#lightbox-title"), e.label);
     setText($("#lightbox-meta"), `${SEVERITY_LABEL[e.severity]} severity. Began ${formatDuration(e.at)} into the exam (${
-      formatClockSeconds(e.started_at)}), ${lasted(e)}.`);
+      formatClockSeconds(e.started_at)}), ${lasted(e)}.${e.detail ? ` ${e.detail}` : ""}`);
     setText($("#lightbox-count"), `${index + 1} of ${items.length}`);
     $("#lightbox-error").hidden = true;
     img.hidden = false;

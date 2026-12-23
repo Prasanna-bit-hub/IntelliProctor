@@ -17,6 +17,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, make_response, requ
 
 from . import (
     access,
+    ai_browsers,
     exam_lock,
     heartbeats,
     id_verification,
@@ -50,7 +51,7 @@ from .ladder import apply_ladder, in_exam, rearm_final_warning
 from .mail import queue_receipt
 from .models import Event, ExamSession, Question, candidate_key, iso, new_uuid, utcnow
 from .resume import REASON_MAX, ResumeError, announce, candidate_view, request_resume
-from .rules import load_rules
+from .rules import load_rules, public_rules
 from .services import (
     SnapshotError,
     announce_duplicate,
@@ -170,7 +171,7 @@ def authed_session(session_id: str, allow_closed: bool = False,
 
 @bp.get("/rules")
 def rules():
-    resp = make_response(jsonify(load_rules()))
+    resp = make_response(jsonify(public_rules()))
     resp.headers["Cache-Control"] = "no-cache"
     resp.add_etag()
     return resp.make_conditional(request)
@@ -299,6 +300,7 @@ def _new_session(exam, facts, decision, *, name, candidate_id, email, assigned, 
     db.session.add(session)
     if decision.uses_grant:
         access.use_grant(facts)
+    ai_browsers.note(session, request.headers)
     db.session.flush()
     score_session(session)
     db.session.commit()

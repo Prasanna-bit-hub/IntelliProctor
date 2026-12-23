@@ -212,7 +212,7 @@ def test_time_on_each_question_is_measured_across_visits(app, client):
     assert times[first]["seconds"] == pytest.approx(25, abs=5)
     assert times[second]["seconds"] == pytest.approx(40, abs=4)
     assert (times[first]["visits"], times[first]["changes"]) == (2, 2)
-    assert times[second]["answered"] is None and times[second]["changes"] == 0
+    assert times[second]["took"] is None and times[second]["changes"] == 0
 
 
 def test_the_time_per_question_is_an_admin_setting_that_copies_with_the_drive(app, admin_client):

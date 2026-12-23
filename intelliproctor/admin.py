@@ -28,7 +28,7 @@ from werkzeug.utils import secure_filename
 from wtforms import PasswordField, StringField
 from wtforms.validators import DataRequired, Length
 
-from . import access, exam_lock, mail, results, text_version
+from . import access, exam_lock, mail, question_clock, results, text_version
 from .audit import log_dict, log_entry
 from .exams import result_breakdown
 from .extensions import db, limiter, login_manager, socketio
@@ -273,6 +273,8 @@ def api_session(session_id: str):
         "calibration": session.calibration,
         "client_info": session.client_info,
         "answers": session.answers,
+        "questions": {"path": question_clock.path(session),
+                      "times": question_clock.times(session)},
     })
 
 

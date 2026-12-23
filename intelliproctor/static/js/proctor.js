@@ -11,8 +11,10 @@ import { createVisionWorker } from "./detectors/vision.js";
 import { IdentitySchedule, alignmentPoints, goodForIdentity } from "./engine/face-id.js";
 import { alignmentPointsYunet } from "./engine/id-card.js";
 import { RELOADED } from "./engine/leave-watch.js";
+import { LookWatch, lookDirection } from "./engine/look-watch.js";
 import { RuleEngine } from "./engine/rules-engine.js";
 import {
+  InARow,
   TalkDetector,
   computeBaseline,
   faceConditions,
@@ -20,7 +22,7 @@ import {
   objectConditions,
 } from "./engine/signals.js";
 import { clock, sleep } from "./lib/net.js";
-import { Uploader, captureSnapshot, lockReport } from "./uploader.js";
+import { Uploader, captureSnapshot, copyFrame, frameJpeg, lockReport } from "./uploader.js";
 
 // Events after which the face is compared with the check-in reference again.
 const IDENTITY_AFTER = { no_face: "face_back", multiple_faces: "people", multiple_people: "people" };
@@ -178,8 +180,10 @@ export class Proctor {
                                                          onError: (e) => console.warn(e),
                                                          onReply: (state) => this.#serverState(state) }) : null;
     this.engine = new RuleEngine(this.rules, { onEvent: (e) => this.#onEvent(e) });
+    this.looks = new LookWatch(this.rules.looks, this.det.event_end_grace_ms);
+    this.phone = new InARow(this.rules.lock.phone_frames);
     this.watcher = createBrowserWatcher(this.rules, {
-      onLeave: (reason, views) => this.#left(reason, views),
+      onLeave: (reason, details) => this.#left(reason, details),
       onState: (type, active, meta) => this.engine.update(clock(), { [type]: { active, meta } }),
       onInstant: (type, meta) => this.engine.trigger(type, clock(), meta),
     });
@@ -255,7 +259,10 @@ export class Proctor {
       conditions.speech_audio = a.speech;
     }
     this.engine.update(now, conditions);
+    const repeated = this.looks.push(now, lookDirection(conditions, this.rules.looks.gaze_deg));
+    if (repeated) this.engine.trigger("repeated_looks", now, repeated);
     this.watcher.poll();
+    if (!this.running) return; // that locked it
     if (this.identitySchedule && !this.identityBusy) this.#identityTick(now, m);
     this.onTick({ face: m, audio: this.last.audio, objects: this.last.objects,
                   active: this.engine.active() });
@@ -263,10 +270,18 @@ export class Proctor {
 
   async #objectTick() {
     if (this.video.readyState < 2) return;
-    const r = await this.objects.detect(this.video);
+    const looking = this.objects.detect(this.video);
+    // The frame that settles it is the evidence, so copy it now if the one before had a phone.
+    const frame = this.phone.count > 0 ? copyFrame(this.video) : null;
+    const r = await looking;
     if (r.skipped || !this.running) return;
     this.last.objects = r;
     this.engine.update(clock(), objectConditions(r));
+    const score = r.maxPhoneScore ?? 0;
+    if (this.phone.push(score >= this.rules.lock.phone_score)) {
+      this.#left("phone_confirmed",
+                 { meta: { score: Math.round(score * 100) / 100, frames: this.phone.count } }, frame);
+    }
   }
 
   async #heartbeat() {
@@ -323,11 +338,12 @@ export class Proctor {
     else this.onServerState(state);
   }
 
-  /** The candidate left the exam: stop, and hand over what the server and reviewers need. */
-  #left(reason, views) {
+  /** The exam has to lock: stop, and hand over what the server and reviewers need. `frame`: the
+   *  camera frame that shows why, when it isn't the one on screen now. */
+  #left(reason, details, frame = null) {
     if (!this.running) return;
-    const report = lockReport(reason, clock(), views);
-    const photo = reason === RELOADED ? null : captureSnapshot(this.video);
+    const report = lockReport(reason, clock(), details);
+    const photo = reason === RELOADED ? null : frame ? frameJpeg(frame) : captureSnapshot(this.video);
     this.stop();
     this.onLocked(report, photo);
   }
@@ -353,8 +369,8 @@ export class Proctor {
         this.uploader.snapshot(e.id, captureSnapshot(this.video));
       }
     }
-    if (e.kind === "start") this.onToast(e.type, rule.toast, e);
-    if (e.kind === "instant") this.onToast(e.type, rule.toast, e, 4000);
+    if (e.kind === "start" && rule.toast) this.onToast(e.type, rule.toast, e);
+    if (e.kind === "instant" && rule.toast) this.onToast(e.type, rule.toast, e, 4000);
     if (e.kind === "end") this.onClearToast(e.type);
   }
 

@@ -1,14 +1,17 @@
 // Has the candidate left the exam? Decides when to lock it, from measurements the page takes.
 // No DOM here: tests/js/leave-watch.test.mjs runs it under Node.
 //
-// Hidden and out of fullscreen lock at once. A lost focus or a changed window size is measured
-// again after `recheck_ms` first, because both also happen for harmless reasons.
+// Hidden and out of fullscreen lock at once. A lost focus, a changed window size or something
+// covering the page is measured again after `recheck_ms` first, because all three also happen for
+// harmless reasons.
 //
 // A view is { width, height, screen_width, screen_height, zoom, fullscreen }, where width and
 // height are the page's (innerWidth, innerHeight) and zoom is devicePixelRatio.
 
 /** The reason when the page itself goes away. The others are named in LeaveWatch. */
 export const RELOADED = "page_reloaded";
+/** The reason when something added to the page covers too much of it. */
+export const OVERLAY = "page_overlay";
 
 const shape = (width, height) => width / Math.max(height, 1);
 
@@ -53,15 +56,18 @@ export class Baseline {
 
 /**
  * Watches from start() until something locks the exam, then calls onLeave(reason, { before,
- * after }) once. `measure()` answers { visible, focused, view } for this moment.
+ * after, meta }) once. `measure()` answers { visible, focused, view, overlay } for this moment;
+ * overlay, if anything was added to the page, is { share, what } (engine/overlay.js). onBlip()
+ * runs when the focus was lost and back before the second look.
  */
 export class LeaveWatch {
-  constructor({ rules, measure, onLeave, onZoom = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { rules, measure, onLeave, onZoom });
+  constructor({ rules, measure, onLeave, onZoom = () => {}, onBlip = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { rules, measure, onLeave, onZoom, onBlip });
     // Called as plain functions: a browser's own refuse any other `this`.
     this.setTimer = (fn, ms) => setTimer(fn, ms);
     this.clearTimer = (id) => clearTimer(id);
     this.timer = null;
+    this.suspected = null; // what the second look is waiting to confirm
     this.on = false;
   }
 
@@ -83,8 +89,9 @@ export class LeaveWatch {
     const now = this.measure();
     if (!now.visible) this.#leave("tab_hidden", now);
     else if (!now.view.fullscreen) this.#leave("fullscreen_exit", now);
-    else if (this.timer === null && this.#suspect(now)) {
-      this.timer = this.setTimer(() => this.#recheck(), this.rules.recheck_ms);
+    else if (this.timer === null) {
+      this.suspected = this.#suspect(now);
+      if (this.suspected) this.timer = this.setTimer(() => this.#recheck(), this.rules.recheck_ms);
     }
   }
 
@@ -92,6 +99,7 @@ export class LeaveWatch {
     const change = this.baseline.compare(now.view, this.rules.shrink_tolerance);
     if (change === "zoomed") this.onZoom();
     if (change === "shrunk") return "viewport_shrunk"; // says more than the focus it also takes
+    if ((now.overlay?.share ?? 0) >= this.rules.overlay_share) return OVERLAY;
     return now.focused ? null : "window_blur";
   }
 
@@ -101,7 +109,10 @@ export class LeaveWatch {
     const now = this.measure();
     const reason = this.#suspect(now);
     if (reason && now.visible && now.view.fullscreen) this.#leave(reason, now);
-    else this.check();
+    else {
+      if (!reason && this.suspected === "window_blur") this.onBlip();
+      this.check();
+    }
   }
 
   /** The page itself is going: a reload, a closed tab, a followed link. */
@@ -112,6 +123,6 @@ export class LeaveWatch {
   #leave(reason, now) {
     const before = this.baseline.view;
     this.stop();
-    this.onLeave(reason, { before, after: now.view });
+    this.onLeave(reason, { before, after: now.view, ...(reason === OVERLAY && { meta: now.overlay }) });
   }
 }

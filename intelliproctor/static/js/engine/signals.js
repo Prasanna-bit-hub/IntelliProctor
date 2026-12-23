@@ -146,6 +146,19 @@ export function objectConditions(summary) {
   };
 }
 
+/** Counts hits in a row: push(hit) is true from the `needed`-th one on, until a miss. */
+export class InARow {
+  constructor(needed) {
+    this.needed = needed;
+    this.count = 0;
+  }
+
+  push(hit) {
+    this.count = hit ? this.count + 1 : 0;
+    return this.count >= this.needed;
+  }
+}
+
 /**
  * Speech-like audio: loud relative to the room's noise floor AND energy concentrated in the
  * voice band. `spectrum` is linear power per FFT bin, `binHz` the bin width.

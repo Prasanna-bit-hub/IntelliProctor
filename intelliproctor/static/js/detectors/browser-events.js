@@ -1,11 +1,12 @@
 // Browser-level signals. Leaving the exam (another tab, window or app, out of fullscreen, a
-// panel opened beside the page) locks it; engine/leave-watch.js decides when. Copy/paste,
+// panel opened beside the page or over it) locks it; engine/leave-watch.js decides when. Copy/paste,
 // printing, right-click and developer tools below the page only raise events, and selecting or
 // dragging anything does nothing. Nothing is watched until arm() is called, while the exam runs:
 // camera and microphone prompts come before that.
 //
 // These are deterrents, not a lockdown: a determined user can bypass any of them.
 import { LeaveWatch } from "../engine/leave-watch.js";
+import { createOverlayWatch } from "./overlays.js";
 
 /** The page's size and state right now, as engine/leave-watch.js reads it. */
 export const measureView = () => ({
@@ -36,17 +37,21 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
     h: Math.max(0, window.outerHeight - window.innerHeight),
   });
 
+  const overlays = createOverlayWatch({ onChange: () => { if (armed) leave.check(); } });
+
   const leave = new LeaveWatch({
     rules: rules.lock,
     // hasFocus() is also true while an iframe on this page has the focus, and our own dialogs
     // are part of the page, so neither counts as leaving.
     measure: () => ({ visible: document.visibilityState !== "hidden",
-                      focused: document.hasFocus(), view: measureView() }),
+                      focused: document.hasFocus(), view: measureView(),
+                      overlay: overlays.look() }),
     onLeave: (reason, views) => {
       armed = false;
       onLeave(reason, views);
     },
     onZoom: () => { baseGap = gap(); }, // the gap is in page pixels, so zooming changes it
+    onBlip: () => onInstant("focus_blip"),
   });
 
   const onClipboard = (event) => {
@@ -80,6 +85,13 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
     onState("devtools_open", open, { gap_w: g.w - baseGap.w, gap_h: g.h - baseGap.h });
   };
 
+  // Small or hidden additions are only noted: password managers and grammar checkers make them.
+  const reportAdded = () => {
+    if (!armed || overlays.look().share >= rules.lock.overlay_share) return;
+    const names = overlays.news();
+    if (names.length) onInstant("page_injection", { added: names.slice(0, 6), count: names.length });
+  };
+
   onViewChange(() => leave.check(), signal);
   for (const type of ["copy", "cut", "paste"]) document.addEventListener(type, onClipboard, { signal });
   document.addEventListener("contextmenu", onContextMenu, { signal });
@@ -97,6 +109,7 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
     poll() {
       leave.check();
       checkDevtools();
+      reportAdded();
     },
     /** The page is being closed or reloaded. */
     gone(reason) {
@@ -108,6 +121,7 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
     destroy() {
       armed = false;
       leave.stop();
+      overlays.close();
       off.abort();
     },
   };

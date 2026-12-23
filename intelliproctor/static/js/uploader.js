@@ -100,19 +100,26 @@ export class Uploader {
   }
 }
 
-/** What the server is told when the candidate leaves the exam (CandidateApi.lock). `views` is
- *  { before, after }: the page's size at the start and at that moment. */
-export const lockReport = (reason, startedAt, views = {}) => ({ id: uuid(), reason, startedAt, ...views });
+/** What the server is told when the exam has to lock (CandidateApi.lock). `details` is { before,
+ *  after, meta }: the page's size at the start and at that moment, and anything else to record. */
+export const lockReport = (reason, startedAt, details = {}) => ({ id: uuid(), reason, startedAt, ...details });
 
-/** Grab the current camera frame as a JPEG (the raw frame: no overlay, not mirrored). */
-export function captureSnapshot(video, { maxWidth = 640, quality = 0.78 } = {}) {
+/** A copy of the current camera frame (raw: no overlay, not mirrored) on a canvas, or null. */
+export function copyFrame(video, maxWidth = 640) {
   const w = video.videoWidth;
   const h = video.videoHeight;
-  if (!w || !h) return Promise.resolve(null);
+  if (!w || !h) return null;
   const scale = Math.min(1, maxWidth / w);
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(w * scale);
   canvas.height = Math.round(h * scale);
   canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  return canvas;
 }
+
+/** A copied frame as a JPEG. */
+export const frameJpeg = (canvas, quality = 0.78) =>
+  (canvas ? new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality)) : Promise.resolve(null));
+
+/** The current camera frame as a JPEG. */
+export const captureSnapshot = (video) => frameJpeg(copyFrame(video));

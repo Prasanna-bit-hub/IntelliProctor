@@ -3,8 +3,10 @@
 <ol class="ledger">
   <li><span class="label ledger__n">01 / 07</span><h3 class="ledger__term">Watched on this device</h3>
     <p class="ledger__text">Whether your face is in view and where you’re looking, other people or a phone in
-      the frame, and talking. Leaving the exam’s tab, window or fullscreen, or opening a panel
-      beside it, locks the exam until an admin unlocks it.</p></li>
+      the frame, and talking. We also note which browser you use, anything an extension adds to the
+      page, and how long you spend on each question. Leaving the exam’s tab, window or fullscreen,
+      opening a panel beside or over it, or a phone in clear view locks the exam until an admin
+      unlocks it.</p></li>
   <li><span class="label ledger__n">02 / 07</span><h3 class="ledger__term">Your face</h3>
     <p class="ledger__text">We compare your face to your check-in photo to confirm it’s you, at check-in and
       now and then during the exam.</p></li>
@@ -427,6 +429,8 @@
         <ul>
           <li><strong>Opening a side panel</strong> or AI assistant in your browser, such as Copilot, Gemini or Comet’s.</li>
           <li><strong>Switching</strong> to another tab, window or app.</li>
+          <li><strong>A browser extension’s panel</strong> covering part of the page.</li>
+          <li><strong>A phone</strong> in view of the camera.</li>
           <li><strong>Leaving fullscreen.</strong></li>
           <li><strong>Reloading or closing</strong> this page.</li>
         </ul>
@@ -446,7 +450,7 @@
           <li class="check-item" id="ready-check-beside" data-state="pending">
             <span class="check-item__mark" aria-hidden="true"></span>
             <div class="check-item__body">
-              <p class="check-item__title">Nothing beside the exam <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__title">Nothing beside or over the exam <span class="visually-hidden" data-sr>checking</span></p>
               <p class="check-item__detail" data-detail>Checking…</p>
             </div>
           </li>

@@ -2,6 +2,7 @@
 // locks the exam, then fullscreen with nothing open beside the page. Start stays off until both
 // are true, and is checked again when it's pressed.
 import { enterFullscreen, measureView, onViewChange } from "../detectors/browser-events.js";
+import { createOverlayWatch } from "../detectors/overlays.js";
 import { missingWidth } from "../engine/leave-watch.js";
 import { $, setText } from "../lib/dom.js";
 import { clock } from "../lib/net.js";
@@ -17,6 +18,7 @@ const BESIDE = {
   running: "Checking…",
   pass: "Nothing is open beside this page.",
   fail: "Something is taking up space beside this page, such as a browser side panel or AI assistant. Close it to carry on.",
+  over: "Something is covering part of this page, such as a browser extension’s panel. Close it or turn that extension off to carry on.",
 };
 
 /** onStart(view) starts the exam; it may reject to show why it couldn't. */
@@ -28,6 +30,7 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
   const full = $("#ready-fullscreen");
   const problem = $("#ready-error");
   const items = { fullscreen: $("#ready-check-fullscreen"), beside: $("#ready-check-beside") };
+  const overlays = createOverlayWatch();
   let starting = false;
   let since = 0;      // how long the answer below has been the same
   let last = null;
@@ -39,11 +42,12 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
     setText(li.querySelector("[data-sr]"), SR_STATE[state]);
   }
 
-  /** "off" (not in fullscreen), "beside" or "clear", for the page as it is now. */
+  /** "off" (not in fullscreen), "beside", "over" or "clear", for the page as it is now. */
   function look() {
     const view = measureView();
     if (!view.fullscreen) return "off";
-    return missingWidth(view) > rules.lock.screen_tolerance ? "beside" : "clear";
+    if (missingWidth(view) > rules.lock.screen_tolerance) return "beside";
+    return overlays.look().share >= rules.lock.overlay_share ? "over" : "clear";
   }
 
   // Going fullscreen is animated, so an answer counts once it has held for a moment.
@@ -54,9 +58,9 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
       since = clock();
     }
     const settled = clock() - since >= rules.lock.recheck_ms;
-    const beside = now === "off" ? "pending" : !settled ? "running" : now === "beside" ? "fail" : "pass";
+    const beside = now === "off" ? "pending" : !settled ? "running" : now === "clear" ? "pass" : "fail";
     set("fullscreen", now === "off" ? "fail" : "pass", FULLSCREEN[now === "off" ? "fail" : "pass"]);
-    set("beside", beside, BESIDE[beside]);
+    set("beside", beside, BESIDE[beside === "fail" && now === "over" ? "over" : beside]);
     full.hidden = now !== "off";
     start.classList.toggle("button--quiet", now === "off");
     start.disabled = starting || beside !== "pass";
@@ -64,6 +68,7 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
 
   function close() {
     off.abort();
+    overlays.close();
     clearInterval(timer);
   }
 

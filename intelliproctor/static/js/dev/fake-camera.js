@@ -1,11 +1,12 @@
 // Development only: replaces the camera, microphone and fullscreen with simulated ones so the
 // whole candidate flow can be exercised in a browser without them. Loaded by /dev/exam; never
 // referenced by a page in production. Drive it from the console, for example:
-//   __cam.mode = "normal" | "away" | "gone" | "other";
+//   __cam.mode = "normal" | "away" | "gone" | "other" | "phone";
 //   __cam.tab(true)      hide the tab            __cam.focus(false)   select another window
 //   __cam.panel(true)    open a side panel       __cam.zoom(1.5)      zoom the page
 //   document.exitFullscreen()                    (undo each with the opposite value)
-// "other" is a different person in the seat, for the identity check.
+// "other" is a different person in the seat, for the identity check. "phone" holds up a drawing of
+// a phone that the real detector takes for one.
 // For the ID check: "card" (an ID close up, with the seated person's photo on it), "together"
 // (the person holding that ID beside their face), and "card_other" / "together_other" (an ID
 // with someone else's photo).
@@ -35,6 +36,21 @@ function drawCard(x, y, w, portrait) {
   for (let i = 0; i < 4; i += 1) g.fillRect(x + w * 0.42, y + h * (0.3 + i * 0.13), w * (0.48 - i * 0.06), h * 0.05);
 }
 
+function drawPhone(x, y, w, h) {
+  const box = (bx, by, bw, bh, radius, fill) => {
+    g.fillStyle = fill;
+    g.beginPath();
+    g.roundRect(bx, by, bw, bh, radius);
+    g.fill();
+  };
+  box(x, y, w, h, w * 0.13, "#111");
+  box(x + w * 0.05, y + h * 0.03, w * 0.9, h * 0.94, w * 0.09, "#dfe8f5");
+  for (let i = 0; i < 24; i += 1) {
+    box(x + w * (0.12 + (i % 4) * 0.2), y + h * (0.12 + Math.floor(i / 4) * 0.12), w * 0.14, w * 0.14,
+        w * 0.03, `hsl(${i * 37} 70% 55%)`);
+  }
+}
+
 const cam = { mode: "normal", stream: null };
 setInterval(() => {
   g.setTransform(1, 0, 0, 1, 0, 0);
@@ -51,6 +67,7 @@ setInterval(() => {
   }
   if (cam.mode === "away") g.setTransform(-1, 0, 0, 1, 960, 0); // mirrored: gaze flips sides
   g.drawImage(img, 700, 0, 520, 390, 0, 0, 960, 720);
+  if (cam.mode === "phone") drawPhone(380, 420, 150, 300);
   if (cam.mode === "together" || cam.mode === "together_other") {
     drawCard(40, 450, 300, cam.mode === "together" ? "own" : "other");
   }

@@ -13,7 +13,7 @@ from conftest import (
 
 from intelliproctor.extensions import db
 from intelliproctor.models import Event, ExamSession
-from intelliproctor.rules import load_rules
+from intelliproctor.rules import public_rules
 from intelliproctor.scoring import compute_score
 
 
@@ -26,7 +26,7 @@ def events_url(session_id):
 def test_rules_endpoint_serves_rules_json_with_etag(client):
     resp = client.get("/api/rules")
     assert resp.status_code == 200
-    assert resp.get_json() == load_rules()
+    assert resp.get_json() == public_rules()
     assert resp.headers["Cache-Control"] == "no-cache"
     again = client.get("/api/rules", headers={"If-None-Match": resp.headers["ETag"]})
     assert again.status_code == 304

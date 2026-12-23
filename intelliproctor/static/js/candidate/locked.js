@@ -12,6 +12,8 @@ const WHY = {
   fullscreen_exit: "The exam left fullscreen.",
   window_blur: "Another window, app or browser panel was selected.",
   viewport_shrunk: "Something opened beside the exam, such as a browser side panel.",
+  page_overlay: "Something covered part of the exam page, such as a browser extension’s panel.",
+  phone_confirmed: "The camera saw a phone. Put it out of reach before you go back.",
   page_reloaded: "The exam page was reloaded, closed, or opened again somewhere else.",
 };
 

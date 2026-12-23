@@ -27,15 +27,35 @@ RULE_FIELDS = {
 # computed verdict FLAGGED. needs_review: one of them makes a pass Needs review, whatever the
 # score. locks_exam: it locks the exam (exam_lock.py).
 OPTIONAL_FLAGS = ("server_only", "flags_session", "needs_review", "locks_exam")
-# When the exam locks, and how soon a page that has gone quiet is flagged: (default, lowest,
-# highest) for each setting. The tolerances are shares of the width (0.05 = 5% narrower).
+# When the exam locks, how soon a page that has gone quiet is flagged, which looks away from the
+# screen repeat, and which answers are worth a look: (default, lowest, highest) for each setting.
+# The tolerances are shares of the width (0.05 = 5% narrower).
 LOCK_SETTINGS = {
     "recheck_ms": (500, 0, 5000),           # blur and resize are checked again after this
     "screen_tolerance": (0.05, 0.01, 0.5),  # before the start: window against screen
     "shrink_tolerance": (0.05, 0.01, 0.5),  # during the exam: window against its start
     "poll_ms": (3000, 2000, 60000),         # how often a locked page asks for the decision
+    "overlay_share": (0.1, 0.02, 1),        # how much of the page something added may cover
+    "phone_score": (0.65, 0.3, 0.99),       # how sure the detector must be of a phone, and in
+    "phone_frames": (4, 2, 60),             # how many frames in a row (two a second)
 }
 HEARTBEAT_SETTINGS = {"interval_ms": (15000, 3000, 60000), "flag_after_ms": (60000, 5000, 600000)}
+LOOK_SETTINGS = {
+    "min_ms": (3000, 500, 30000),           # a look this long counts
+    "repeats": (3, 2, 20),                  # so many at one spot
+    "window_ms": (180000, 10000, 3600000),  # within this time
+    "gaze_deg": (35, 10, 60),               # how far the eyes turn when the gaze reads 1
+    "spot_deg": (15, 3, 45),                # looks closer together than this are at one spot
+}
+ANSWER_SETTINGS = {
+    "fast_base_s": (5, 0, 120),       # a hard question takes the time to read it and this long
+    "read_wpm": (300, 100, 1000),     # reading speed, in words a minute
+    "fast_min": (2, 1, 50),           # so many hard questions answered faster are recorded
+    "rhythm_min": (8, 4, 200),        # so many answers make a rhythm
+    "rhythm_spread": (0.2, 0, 1),     # steady: standard deviation over average, at most
+}
+# For the server only: sending them would tell a candidate how to stay under them.
+NOT_PUBLIC = ("answers", "ai_browsers")
 IDENTITY_DEFAULTS = {
     "check_interval_ms": 45000,
     "grace_ms": 15000,
@@ -92,8 +112,15 @@ def validate_rules(data: dict) -> dict:
         for flag in OPTIONAL_FLAGS:
             if not isinstance(rule.get(flag, False), bool):
                 raise RulesError(f"rule {name}: {flag} must be true or false")
-    for name, known in (("lock", LOCK_SETTINGS), ("heartbeat", HEARTBEAT_SETTINGS)):
+    for name, known in (("lock", LOCK_SETTINGS), ("heartbeat", HEARTBEAT_SETTINGS),
+                        ("looks", LOOK_SETTINGS), ("answers", ANSWER_SETTINGS)):
         _check_settings(name, data.get(name, {}), known)
+    browsers = data.get("ai_browsers", {})
+    if not isinstance(browsers, dict) or not all(
+            isinstance(words, list) and words
+            and all(isinstance(w, str) and w and w == w.lower() for w in words)
+            for words in browsers.values()):
+        raise RulesError("ai_browsers must list lower-case words for each browser")
     beat = _with_defaults(data.get("heartbeat", {}), HEARTBEAT_SETTINGS)
     if beat["flag_after_ms"] < 2 * beat["interval_ms"]:
         raise RulesError("heartbeat.flag_after_ms must be at least two intervals")
@@ -129,6 +156,15 @@ def _with_defaults(given: dict, known: dict) -> dict:
 
 def heartbeat_settings(rules: dict | None = None) -> dict:
     return _with_defaults((rules or load_rules()).get("heartbeat", {}), HEARTBEAT_SETTINGS)
+
+
+def answer_settings(rules: dict | None = None) -> dict:
+    return _with_defaults((rules or load_rules()).get("answers", {}), ANSWER_SETTINGS)
+
+
+def public_rules() -> dict:
+    """The rule set as the candidate's page gets it."""
+    return {key: value for key, value in load_rules().items() if key not in NOT_PUBLIC}
 
 
 def lock_reasons(rules: dict | None = None) -> frozenset[str]:

@@ -579,6 +579,25 @@
   border-bottom: 1px dashed var(--line);
 }
 
+/* Which question was on screen: numbered stretches, in the page's own lines. They clip their
+   number rather than overlap the next one. */
+.tl__lane--questions {
+  border-bottom: 1px dashed var(--line);
+}
+
+.tl__q {
+  position: absolute;
+  top: 7px;
+  bottom: 7px;
+  overflow: hidden;
+  padding-left: 3px;
+  border-left: 1px solid var(--text-muted);
+  background: var(--surface-2);
+  color: var(--text-muted);
+  font-size: var(--step--2);
+  line-height: 20px;
+}
+
 .tl__note {
   position: absolute;
   top: 50%;
@@ -667,6 +686,11 @@
 
 .tl__mark--low {
   color: var(--pencil);
+}
+
+.tl__detail {
+  max-width: 34ch;
+  white-space: normal;
 }
 
 .tl__axis {

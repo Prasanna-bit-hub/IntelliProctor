@@ -38,7 +38,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from . import access
+from . import access, event_text
 from .audit import log_dict
 from .exams import result_breakdown
 from .grading import format_marks
@@ -93,6 +93,7 @@ DECISION_REVIEW = ParagraphStyle("decision_review", parent=DECISION, backColor=H
                                  borderPadding=(0, 5, 3, 5), leftIndent=5)
 LABEL = ParagraphStyle("label", parent=BODY, fontName=MONO, fontSize=7, leading=10, textColor=MUTED)
 CELL = ParagraphStyle("cell", parent=BODY, fontSize=8.5, leading=11.5)
+ROW = ParagraphStyle("row", parent=BODY, fontSize=8.5, leading=11)
 HEAD = ParagraphStyle("head", parent=SMALL, fontName=BOLD)
 
 
@@ -600,6 +601,12 @@ def _table(rows: list[list], widths: list[float], numeric: tuple[int, ...] = ())
     return table
 
 
+def _event_cell(label: str, detail: str):
+    if not detail:
+        return label
+    return [Paragraph(escape(label), ROW), Paragraph(escape(printable(detail)), SMALL)]
+
+
 def _facts(session: ExamSession, when, length_ms: float | None) -> Table:
     pairs = [
         ("Candidate ID", printable(session.candidate_id)),
@@ -705,7 +712,7 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
                                    Timeline(events, start, total, notes)]))
         rows = [["At", "Clock", "Event", "Severity", "Lasted"]]
         rows += [[at(e), f"{local(e.started_at):%H:%M:%S}",
-                  rules.get(e.type, {}).get("label", e.type),
+                  _event_cell(rules.get(e.type, {}).get("label", e.type), event_text.detail(e)),
                   SeverityLabel(e.severity), lasted(e)] for e in events]
         story += [CondPageBreak(90), Paragraph("Event log", HEADING),
                   _table(rows, [56, 70, WIDTH - 266, 70, 70], numeric=(0, 1, 4))]

@@ -130,12 +130,12 @@ export class CandidateApi {
 
   /** Lock the exam: the candidate left it. `report` = { id, reason, startedAt, before, after }.
    *  Sent so that it still arrives when the page is closing. */
-  lock({ id, reason, startedAt, before, after }) {
+  lock({ id, reason, startedAt, before, after, meta }) {
     return request("POST", this.#url("/lock"), {
       token: this.token,
       keepalive: true,
       json: { id, reason, started_at: Math.round(startedAt), client_now: Math.round(clock()),
-              viewport_before: before, viewport_after: after },
+              viewport_before: before, viewport_after: after, meta },
     });
   }
 

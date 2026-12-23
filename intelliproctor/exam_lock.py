@@ -1,7 +1,8 @@
 """Locking the exam: the candidate left it (or opened something beside it), so nothing more is
 shown or saved until a reviewer decides.
 
-* The candidate's page notices and asks for the lock; from then on the server enforces it. A
+* The candidate's page notices and asks for the lock (they left, something covers the page, or the
+  camera saw a phone in several frames in a row); from then on the server enforces it. A
   locked session gets no questions or images and can't save, open a section, start or submit,
   from any tab or browser. Reloading the page during the exam is itself a reason to lock.
 * Locking stops the clock the way an emergency resume does: ``paused_since`` is set, and the
@@ -155,6 +156,7 @@ def lock_dicts(session: ExamSession) -> list[dict]:
             "label": (rule_for(lock.reason) or {}).get("label", lock.reason),
             "locked_at": iso(lock.locked_at), "event_id": lock.event_id,
             "snapshot_url": shown.get("snapshot_url"), "meta": shown.get("meta", {}),
+            "detail": shown.get("detail", ""), "question": shown.get("question"),
             "viewport_before": lock.viewport_before, "viewport_after": lock.viewport_after,
             "decision": lock.decision, "decided_at": iso(lock.decided_at),
             "decided_by": lock.decided_by, "note": lock.note, "resumed_at": iso(lock.resumed_at),

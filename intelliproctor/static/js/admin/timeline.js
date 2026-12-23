@@ -42,9 +42,26 @@ function notesLane(allNotes, totalMs) {
     })));
 }
 
+/** Which question was on screen when, as a lane of numbered stretches. */
+function questionsLane(path, totalMs) {
+  const shown = path.filter((p) => p.number && p.at < totalMs);
+  if (!shown.length) return null;
+  return h("div", { class: "tl__lane tl__lane--questions", role: "group", "aria-label": "Question on screen" },
+    h("div", { class: "tl__label" }, h("span", { class: "tl__name" }, "Question on screen")),
+    h("div", { class: "tl__track" }, shown.map((p) => {
+      const until = Math.min(p.until, totalMs);
+      const words = `Question ${p.number}, ${formatDuration(p.at)} to ${formatDuration(until)}`;
+      const part = h("span", { class: "tl__q", role: "img", "aria-label": words, title: words },
+        h("span", { class: "mono" }, String(p.number)));
+      part.style.left = `${(p.at / totalMs) * 100}%`;
+      part.style.width = `${((until - p.at) / totalMs) * 100}%`;
+      return part;
+    })));
+}
+
 /**
- * `events` and `notes` carry `at` (ms from the start). Returns { render(events, totalMs, notes),
- * clear(message) }.
+ * `events` and `notes` carry `at` (ms from the start); `path` is the questions' { number, at,
+ * until }. Returns { render(events, totalMs, notes, path), clear(message) }.
  */
 export function createTimeline(root, { onSelect }) {
   const tip = h("div", { class: "tl__tip", role: "presentation", hidden: true });
@@ -56,7 +73,9 @@ export function createTimeline(root, { onSelect }) {
       h("strong", {}, e.duration_ms || e.ongoing
         ? `${formatSeconds(e.duration_ms)}${e.ongoing ? " so far" : ""}` : "Instant"),
       h("span", {}, e.label),
-      h("span", { class: "muted" }, `${SEVERITY_LABEL[e.severity]} severity, at ${formatDuration(e.at)}`));
+      e.detail && h("span", { class: "tl__detail" }, e.detail),
+      h("span", { class: "muted" }, `${SEVERITY_LABEL[e.severity]} severity, at ${formatDuration(e.at)}${
+        e.question ? `, on question ${e.question}` : ""}`));
     tip.hidden = false;
     const box = root.getBoundingClientRect();
     const m = mark.getBoundingClientRect();
@@ -72,6 +91,7 @@ export function createTimeline(root, { onSelect }) {
       type: "button", class: `tl__mark tl__mark--${e.severity}`, dataset: { id: e.id, ongoing: e.ongoing },
       tabindex: e.id === current ? "0" : "-1",
       "aria-label": `${e.label}, ${SEVERITY_LABEL[e.severity].toLowerCase()} severity, at ${formatDuration(e.at)}, ${lasted(e)}${
+        e.question ? `, on question ${e.question}` : ""}${e.detail ? `. ${e.detail}` : ""}${
         e.has_snapshot ? ", has a snapshot" : ""}`,
       onclick: () => { setCurrent(e.id); onSelect(e); },
       onpointerenter: () => showTip(mark, e), onpointerleave: hideTip,
@@ -101,7 +121,7 @@ export function createTimeline(root, { onSelect }) {
   });
 
   return {
-    render(events, totalMs, notes = []) {
+    render(events, totalMs, notes = [], path = []) {
       const focused = root.contains(document.activeElement) ? document.activeElement.dataset.id : null;
       order = events.map((e) => e.id);
       if (!order.includes(current)) current = order[0] ?? null;
@@ -119,11 +139,11 @@ export function createTimeline(root, { onSelect }) {
       const lanes = lanesOf(events).map((lane) => h("div", { class: "tl__lane", role: "group", "aria-label": lane.label },
         h("div", { class: "tl__label" },
           h("span", { class: `sev sev--${lane.severity}` }, h("span", { class: "visually-hidden" }, `${SEVERITY_LABEL[lane.severity]}: `)),
-          h("span", { class: "tl__name" }, lane.label),
+          h("span", { class: "tl__name", title: lane.label }, lane.label),
           lane.events.length > 1 && h("span", { class: "muted mono" }, `${lane.events.length}×`)),
         h("div", { class: "tl__track" }, lane.events.map((e) => bar(e, totalMs)))));
       hideTip();
-      root.replaceChildren(grid, notesLane(notes, totalMs) ?? "", ...lanes, axis, tip);
+      root.replaceChildren(grid, notesLane(notes, totalMs) ?? "", questionsLane(path, totalMs) ?? "", ...lanes, axis, tip);
       if (focused) setCurrent(focused, true);
     },
     clear(message) {
