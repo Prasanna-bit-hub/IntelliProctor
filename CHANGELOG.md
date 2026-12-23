@@ -1,8 +1,26 @@
 # Changelog
 
+## 4.0.0 (unreleased)
+
+Version 4 redesigns every page and closes the biggest hole in check-in: a flagged or finished candidate could simply check in again. It's built on version 5, so it covers those screens too.
+
+- **Red pen on graph paper.** Every page, the PDF and the emails now look like an exam script on a marker's desk. Ink is data. Red pen is a problem: flagged, high severity, below the line, not eligible, dangerous actions. Highlighter means a person should look. Nothing else has a colour, and each also has a glyph and a word. The verdicts are rubber stamps, a score below the line gets a wavy underline, and the grid stays on the page, never behind text or tables.
+- **Big numbers.** Integrity and marks are set large in Big Shoulders Display. The session page opens with integrity as a shield that fills to the score, with the drive's line dashed across it, then marks and outcome, and puts the rest in tabs.
+- **Ten interactions**, in plain JavaScript under `static/js/ui/` and all on `/admin/components`: squash switches, hold to confirm, magnetic primary buttons, a gliding tab pill, skeletons that hand over to the content, buttons that become progress bars, menus that grow from their button, an expanding search (Ctrl+K), tilting sliders and the liquid shield. They work with mouse, touch and keyboard, and jump to their end state when reduced motion is on. The exam page only has two of them, because detection runs there.
+- **Submitting is held** for 1.2 seconds, so nobody hands in by accident. So are deleting, ending an exam and blocking.
+- **Attempts, blocks and retakes**, decided on the server. An ID that is in an exam, blocked, held for review or out of attempts can't check in. The candidate sees a neutral message and a reference code, never a reason. Reviewers can **unflag**, **allow a retake**, **block** (for one exam or all) and **unblock**, each with a note. See [Attempts, blocks and retakes](README.md#attempts-blocks-and-retakes).
+- **Duplicate check-in alert.** Trying the ID of someone who is in the exam puts a high event on their session and alerts every reviewer. It costs them no points.
+- **Drives** gain **Attempts for each candidate ID** and **Roster only**.
+- **Attempts everywhere.** An Attempt column and a Blocked tab in the sessions list, the chain of attempts with links and the access history on the session page and in the PDF, and an Attempt column in the CSV. Only the latest attempt's result is emailed and counted per track.
+- **Tables fit 1024 to 1440 px.** Long exam names are shortened with the whole name in a tooltip, less important columns give way first, and narrower screens scroll inside the table.
+
+**When you upgrade:** drives that exist already allow one attempt per candidate ID, so someone who could check in twice before now can't. Raise **Attempts for each candidate ID** on a drive to allow more. Migration `0009` runs when the app starts and only adds a table and columns; sessions from before are numbered and linked then.
+
+Also fixed while building it: a number copied from the PDF ran into the words after it.
+
 ## 5.0.0 (unreleased)
 
-Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles, questions loaded from a spreadsheet, results that reach candidates by email, and an ID check that the right person is taking the test. It's built before version 4 (the redesign), so the redesign covers these screens too.
+Version 5 makes IntelliProctor fit a recruitment drive: one exam for many roles, questions loaded from a spreadsheet, results that reach candidates by email, and an ID check that the right person is taking the test. It was built before version 4 (the redesign), so the redesign covers these screens too.
 
 - **Drives and tracks.** Exams are now drives, managed under **Drives**. A drive offers tracks (roles such as Frontend Developer), each with its own pass mark and sections. A new drive starts with eight common tracks holding placeholder questions, and can't open while an offered track still has one.
 - **Sections.** Each section draws its own random set of questions for every candidate, can share another track's pool (one Aptitude bank for every role), can have a cut-off below which the candidate isn't eligible, and can have a time limit. A timed section's clock starts when the candidate opens it, and answers in it close when it runs out.

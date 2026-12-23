@@ -62,6 +62,7 @@ Every threshold, cooldown and point value is in [`rules.json`](intelliproctor/ru
 | Exited fullscreen | Medium | at once | 10 |
 | Developer tools suspected | Medium | 1 s | 10 |
 | Copy or paste attempt | Medium | at once | 4 |
+| Someone else tries to check in with this candidate's ID | High | at once | 0 |
 | Talking, speech-like audio | Low | 2 s | 5 |
 | Right-click attempt | Low | at once | 1 |
 
@@ -106,6 +107,32 @@ Several files at once, from the command line, with a report of rows per track, t
 
 `--create "Campus drive"` makes the drive first, `--dry-run` saves nothing, and `--stop-offering-empty` turns off the tracks that still have no questions. Like the page, it needs a drive nobody has checked in to yet; after that, duplicate the drive and import into the copy.
 
+### Attempts, blocks and retakes
+
+A candidate is their ID in one drive. `demo-2041` and `DEMO-2041 ` are the same candidate; the name is only shown. The server decides who may check in, in [`access.py`](intelliproctor/access.py), and the first rule that applies wins:
+
+| Situation | What happens | What the candidate sees |
+| --- | --- | --- |
+| The ID is in an exam now | Refused. A high event goes on that exam and every reviewer is alerted, since it may be impersonation. It costs no points, so a stranger can't lower anyone's score. | “This candidate ID is already in an exam.” |
+| The same, from the browser that is taking it | They go back into their own exam, also after closing the tab | The setup check |
+| A reviewer blocked the ID, or rejected its ID card | Refused, and noted on their last attempt | “You can't take this exam right now”, and a reference such as `IP-7F3A` |
+| A reviewer granted another attempt | Let in, and the grant is used up | The normal check-in |
+| The last attempt is flagged, or was ended by the system or a reviewer | Refused, and noted | The same screen as a blocked ID |
+| The drive's attempts aren't used up | Let in as the next attempt | The normal check-in |
+| They are used up | Refused, and noted | “You've already completed this exam.” |
+
+A refused candidate is never told why. Reviewers find them by the reference with the sessions search. Someone who closed the page before the exam began hasn't used an attempt, and someone whose connection dropped with no attempts left waits for a reviewer.
+
+Reviewers decide from the session page or the ⋯ menu, always with a note:
+
+- **Unflag** sets the verdict to clean or review, and the outcome follows. If the attempt ended early they never finished, so it also gives them a fresh attempt; the dialog says so first. A submitted attempt only gets the new verdict.
+- **Allow retake** gives one more attempt. **Resume** carries on with the one that stopped, and takes back a fresh attempt they haven't used.
+- **Block** (held to confirm) stops the ID in this exam or in all of them, until **Unblock**.
+
+The sessions list shows each attempt (“2 / 2”) and has a **Blocked** tab. The session page and the PDF list every attempt with links, and who decided what. Only the latest attempt's result is emailed and counted.
+
+Two settings on each drive go with this: **Attempts for each candidate ID** (1 to 5) and **Roster only**, which lets in only IDs on the candidate list or with a roster photo. Without Roster only, someone who is blocked or out of attempts can check in by typing a different ID.
+
 ### Results by email
 
 The candidate gets three kinds of email: a **receipt** when they submit, their **result** when it's released, and a **correction** if the outcome changes after the result went out. You can see each one under **Emails** in the admin.
@@ -138,7 +165,7 @@ When the server ends an exam, or the candidate's page stops responding for too l
 
 Each candidate can ask three times and be resumed as often as the exam's "Emergency resumes per candidate" allows (1 unless you change it). After that the button is gone. A reviewer can also resume any session that ended early, including one they ended, from its page. Every warning, stop, request and decision is listed under **Warnings and decisions** on the session page and in the PDF, with who did it and when, and marked on the timeline.
 
-The results CSV (Exams, then an exam, then **Download results (CSV)**) has one row per candidate: name, ID, marks, percent, pass or fail, integrity, verdict, outcome and who set it, status, resumes, and start and end times in your time zone. Cells that a spreadsheet would run as a formula are prefixed with `'`.
+The results CSV (Exams, then an exam, then **Download results (CSV)**) has one row per attempt: name, ID, which attempt, marks, percent, pass or fail, integrity, verdict, outcome and who set it, status, resumes, and start and end times in your time zone. Cells that a spreadsheet would run as a formula are prefixed with `'`.
 
 ### Identity check
 
@@ -319,6 +346,9 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 - **Question explanations and sources** are admin-only. Candidates get each question's text, options and marks, never its answer, explanation, source, topic or difficulty.
 - Emails hold the candidate's name, the drive, their track, their marks and whether they're shortlisted. Never integrity, the verdict or a flag. The content of each email is kept with the session, so you can see what was sent, and is deleted with it.
 
+- **Blocked IDs** outlive the sessions they came from: the ID, the reason, who blocked it and when are kept until someone unblocks it or the drive is deleted.
+- While an exam is going on, the candidate's browser keeps the exam's access token so they can come back after closing the tab. It's removed when the exam ends.
+
 You are responsible for having a lawful basis to proctor people where you are.
 
 ## Limitations
@@ -326,6 +356,7 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
 - **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
 - **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often. Face recognition is known to be less accurate for some groups; measure it on your own candidates with `scripts/identity_eval.py` before relying on it.
+- **Attempts are counted by candidate ID.** On a drive without Roster only, a different ID is a different person.
 - **The ID check can be fooled** by a good fake ID with the impostor's own photo, and its bands aren't measured until you measure them. See [ID document check](#id-document-check).
 - **Laptop webcams focus poorly up close**, so some candidates will struggle to get a sharp photo of their card. They can send it for a person to check after three tries.
 - **Liveness stops photos, not deepfakes.** A virtual camera playing a video of someone else blinking and turning can pass it.
@@ -354,6 +385,7 @@ intelliproctor/
   mail.py                  the email queue and the providers (Brevo, Resend, console)
   email_content.py         what each email says; templates/email/ lays them out
   results.py               releasing results, corrections, figures per track
+  access.py                who may check in: attempts, blocks, unflagging and retakes
   outcome.py               eligibility: the one outcome function
   ladder.py, resume.py     warnings, the automatic end, and emergency resume
   audit.py                 the warnings-and-decisions log
@@ -363,6 +395,7 @@ intelliproctor/
   id_verification.py       the ID document check: bands, waiting, decisions, retention
   id_admin.py              the ID checks page and its decisions
   storage.py               local folder or Supabase bucket
+  static/js/ui/            the ten interactions, shown on /admin/components
   static/js/detectors/     face, object, audio and browser-event detectors
   static/js/engine/        rule engine (no DOM, tested under Node)
   static/models/           models the browser downloads
@@ -377,7 +410,7 @@ The YOLO model is exported with `scripts/export_yolo.py`, which needs `requireme
 - YOLOv8n is from [Ultralytics](https://github.com/ultralytics/ultralytics) under AGPL-3.0, which also applies to network use. Read it before using this project commercially or in a closed-source product.
 - The SFace face recognition model is from the [OpenCV Zoo](https://github.com/opencv/opencv_zoo/tree/main/models/face_recognition_sface) under Apache 2.0; its licence is next to it in `static/models/`. YuNet, which only `scripts/identity_eval.py` downloads, is MIT.
 - MediaPipe is Apache 2.0. ONNX Runtime Web, Chart.js and Socket.IO are MIT.
-- Instrument Sans and JetBrains Mono are under the SIL Open Font License.
+- Big Shoulders Display, Instrument Sans, JetBrains Mono and Kalam are under the SIL Open Font License; each licence is next to its font.
 
 What changed since version 1, bug by bug, is in [CHANGELOG.md](CHANGELOG.md).
 
