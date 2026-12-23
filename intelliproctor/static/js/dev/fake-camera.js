@@ -1,7 +1,10 @@
 // Development only: replaces the camera, microphone and fullscreen with simulated ones so the
 // whole candidate flow can be exercised in a browser without them. Loaded by /dev/exam; never
 // referenced by a page in production. Drive it from the console, for example:
-//   __cam.mode = "normal" | "away" | "gone" | "other";   __cam.tab(true)   // true = hide the tab
+//   __cam.mode = "normal" | "away" | "gone" | "other";
+//   __cam.tab(true)      hide the tab            __cam.focus(false)   select another window
+//   __cam.panel(true)    open a side panel       __cam.zoom(1.5)      zoom the page
+//   document.exitFullscreen()                    (undo each with the opposite value)
 // "other" is a different person in the seat, for the identity check.
 // For the ID check: "card" (an ID close up, with the seated person's photo on it), "together"
 // (the person holding that ID beside their face), and "card_other" / "together_other" (an ID
@@ -87,6 +90,30 @@ document.exitFullscreen = async () => {
 cam.tab = (hidden) => {
   visibility = hidden ? "hidden" : "visible";
   emit("visibilitychange");
+};
+
+// The window: focused, as large as its screen, and at 100%, whatever it's really like.
+let focused = true;
+let panel = false;
+let zoom = 1;
+const real = { width: window.innerWidth, height: window.innerHeight };
+Object.defineProperty(document, "hasFocus", { value: () => focused });
+Object.defineProperty(window, "innerWidth", { get: () => Math.round((real.width * (panel ? 0.8 : 1)) / zoom) });
+Object.defineProperty(window, "innerHeight", { get: () => Math.round(real.height / zoom) });
+Object.defineProperty(window, "devicePixelRatio", { get: () => zoom });
+Object.defineProperty(window.screen, "width", { get: () => real.width });
+Object.defineProperty(window.screen, "height", { get: () => real.height });
+cam.focus = (on) => {
+  focused = on;
+  window.dispatchEvent(new Event(on ? "focus" : "blur"));
+};
+cam.panel = (open) => {
+  panel = open;
+  window.dispatchEvent(new Event("resize"));
+};
+cam.zoom = (factor) => {
+  zoom = factor;
+  window.dispatchEvent(new Event("resize"));
 };
 
 window.__cam = cam;

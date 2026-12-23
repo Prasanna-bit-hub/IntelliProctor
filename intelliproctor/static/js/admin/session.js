@@ -16,6 +16,7 @@ import { renderIdentity } from "./identity.js";
 import { adminFetch } from "./http.js";
 import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
+import { renderLocks } from "./locks.js";
 import { createTimeline } from "./timeline.js";
 import { initMagnetic } from "../ui/magnetic.js";
 import { initMenuButton } from "../ui/menu.js";
@@ -442,6 +443,7 @@ function render() {
   renderWhy(data.score);
   renderTimeline(s);
   renderPending(data);
+  renderLocks(data, { openPhoto: (eventId) => selectEvent(events.find((e) => e.id === eventId)) });
   renderAccess(data);
   renderAudit(data);
   renderLog(s, fresh.map((e) => e.id));
@@ -498,6 +500,7 @@ function menuItems() {
   if (!data) return [];
   const s = data.session;
   const items = [...accessItems(s, access.open, () => decision.open("resume", who(data))), { separator: true }];
+  if (s.locked) items.push({ label: "Unlock…", onSelect: () => decision.open("unlock", who(data)) });
   if (s.status === "live") {
     items.push({
       label: "End exam now", danger: true, hold: true, hint: "Hold",
@@ -634,6 +637,9 @@ $("#resume-session").addEventListener("click", () => decision.open("resume", who
 initMagnetic($("#pending-resume"));
 $("#pending-resume").addEventListener("click", () => decision.open("resume", who(data)));
 $("#pending-decline").addEventListener("click", () => decision.open("decline", who(data)));
+
+$("#lock-unlock").addEventListener("click", () => decision.open("unlock", who(data)));
+$("#lock-end").addEventListener("click", () => decision.open("end", who(data)));
 
 $("#retry").addEventListener("click", load);
 

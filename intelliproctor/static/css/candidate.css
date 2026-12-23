@@ -38,6 +38,8 @@
 .notice,
 .tracks-pick__grid,
 .check__panel .checklist,
+.ready__rules,
+.ready__checks .checklist,
 .identity-card,
 .id-capture,
 .id-wait,
@@ -1072,6 +1074,70 @@
   pointer-events: none;
 }
 
+/* ------------------------------------------------------------------ ready, and locked */
+
+.ready {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: var(--space-7);
+  align-items: start;
+  margin-top: var(--space-6);
+}
+
+.step--ready h1 {
+  font-size: clamp(2.5rem, 1.8rem + 2.4vw, 3.75rem);
+}
+
+.ready__rules {
+  padding: var(--space-5) var(--space-6) var(--space-6);
+}
+
+.ready__rules h2 {
+  font-size: var(--step-1);
+}
+
+.ready__rules ul {
+  margin: var(--space-4) 0;
+  padding-left: 1.2em;
+}
+
+.ready__rules li + li {
+  margin-top: var(--space-2);
+}
+
+.ready__rules li::marker {
+  color: var(--red-pen);
+}
+
+.ready__rules p + p {
+  margin-top: var(--space-3);
+}
+
+.ready__checks {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.ready__checks .checklist {
+  margin-top: 0;
+}
+
+@media (max-width: 760px) {
+  .ready {
+    grid-template-columns: 1fr;
+    gap: var(--space-5);
+  }
+}
+
+/* Like the stopped exam: the title's underline runs its full width. */
+.step--locked h1 {
+  background-size: 100% 5px;
+}
+
+.step--locked .alert[hidden] {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ 4. exam */
 
 [data-step="exam"] .topbar {
@@ -1169,8 +1235,8 @@
   margin-top: var(--space-7);
 }
 
-.exam[inert] {
-  opacity: 0.45;
+.exam[hidden] {
+  display: none;
 }
 
 .question {

@@ -207,6 +207,31 @@ def test_reviewers_see_what_is_locked(app, client, admin_client, candidate):
     assert [x["reason"] for x in item["earlier"]] == ["fullscreen_exit"]
 
 
+def test_the_pages_count_locks_and_the_log_says_how_the_page_changed(client, admin_client,
+                                                                     candidate):
+    session_id, _ = candidate
+    lock(client, candidate, "viewport_shrunk",
+         viewport_before={"width": 1920, "height": 1080},
+         viewport_after={"width": 1536, "height": 1080})
+    page = admin_client.get("/admin/exams").get_data(as_text=True)
+    assert 'data-locked="1"' in page and 'id="emergency-count">1<' in page
+
+    detail = admin_client.get(f"/admin/api/sessions/{session_id}").get_json()
+    [entry] = [e for e in detail["log"] if e["kind"] == "locked"]
+    assert "The page went from 1920 × 1080 to 1536 × 1080." in entry["text"]
+    assert detail["locks"][0]["viewport_after"]["width"] == 1536
+
+
+def test_a_lock_without_a_change_of_size_does_not_mention_one(client, admin_client, candidate):
+    session_id, _ = candidate
+    same = {"width": 1920, "height": 1080}
+    lock(client, candidate, "tab_hidden", viewport_before=same, viewport_after=same)
+    detail = admin_client.get(f"/admin/api/sessions/{session_id}").get_json()
+    assert detail["locks"][0]["viewport_after"]["width"] == 1920
+    [entry] = [e for e in detail["log"] if e["kind"] == "locked"]
+    assert "The page went" not in entry["text"]
+
+
 # --------------------------------------------------------------------------- setting it
 
 def test_a_reload_locks_the_exam(app, client):

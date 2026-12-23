@@ -8,11 +8,11 @@ const MAX_BACKOFF_MS = 15000;
 
 /**
  * onState(state): "saving" | "saved" | "offline". onClosed(status): the session ended
- * on the server side. onTimeUp(): the server no longer accepts changes. onRejected(id, err):
+ * on the server side. onLocked(): the exam is locked. onTimeUp(): the server no longer accepts changes. onRejected(id, err):
  * the server refused one answer for good (its section's time is up, say).
  */
-export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}, onTimeUp = () => {},
-                                         onRejected = () => {} } = {}) {
+export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}, onLocked = () => {},
+                                         onTimeUp = () => {}, onRejected = () => {} } = {}) {
   const pending = new Map(); // question id -> option id, a list of them, or null to clear
   let timer = 0;
   let running = false;
@@ -38,6 +38,11 @@ export function createAnswerSaver(api, { onState = () => {}, onClosed = () => {}
         if (err.code === "session_closed") {
           stopped = true;
           onClosed(err.body?.status);
+          break;
+        }
+        if (err.code === "exam_locked") {
+          stopped = true; // the choice stays in this tab, and goes when they're back in the exam
+          onLocked();
           break;
         }
         if (err.code === "time_up") {

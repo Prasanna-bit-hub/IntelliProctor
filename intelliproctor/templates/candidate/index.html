@@ -3,7 +3,8 @@
 <ol class="ledger">
   <li><span class="label ledger__n">01 / 07</span><h3 class="ledger__term">Watched on this device</h3>
     <p class="ledger__text">Whether your face is in view and where you’re looking, other people or a phone in
-      the frame, talking, and leaving the exam tab or fullscreen.</p></li>
+      the frame, and talking. Leaving the exam’s tab, window or fullscreen, or opening a panel
+      beside it, locks the exam until an admin unlocks it.</p></li>
   <li><span class="label ledger__n">02 / 07</span><h3 class="ledger__term">Your face</h3>
     <p class="ledger__text">We compare your face to your check-in photo to confirm it’s you, at check-in and
       now and then during the exam.</p></li>
@@ -410,8 +411,48 @@
       </div>
       <p class="alert" id="calibrate-error" role="alert"></p>
       <button class="button" type="button" id="calibrate-begin">I’m looking at the dot</button>
-      <button class="button" type="button" id="calibrate-start" hidden><span class="magnetic__label" id="calibrate-start-label">Start exam</span></button>
       <video class="calibrate__video" id="calibrate-video" playsinline muted aria-hidden="true"></video>
+    </div>
+  </section>
+
+  <!-- The last screen before the exam, and before going back to it: what locks it, then fullscreen
+       with nothing open beside the page. Start stays off until both checks pass. -->
+  <section class="step step--ready" id="step-ready" data-step="ready" aria-labelledby="ready-title" hidden>
+    <h1 id="ready-title" tabindex="-1">Before you start.</h1>
+    <p class="lede" id="ready-text"></p>
+    <div class="ready">
+      <section class="ready__rules" aria-labelledby="ready-rules-title">
+        <h2 id="ready-rules-title">These lock your exam</h2>
+        <ul>
+          <li><strong>Opening a side panel</strong> or AI assistant in your browser, such as Copilot, Gemini or Comet’s.</li>
+          <li><strong>Switching</strong> to another tab, window or app.</li>
+          <li><strong>Leaving fullscreen.</strong></li>
+          <li><strong>Reloading or closing</strong> this page.</li>
+        </ul>
+        <p>A locked exam hides your questions and stops the clock. Only an admin can unlock it, so you may have to wait. Your saved answers are kept.</p>
+        <p class="muted">Turn off notifications and close your other apps now, so nothing pops up over the exam.</p>
+      </section>
+      <div class="ready__checks">
+        <ul class="checklist">
+          <li class="check-item" id="ready-check-fullscreen" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Fullscreen <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+          <li class="check-item" id="ready-check-beside" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Nothing beside the exam <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+        </ul>
+        <p class="alert" id="ready-error" role="alert"></p>
+        <button class="button button--wide" type="button" id="ready-fullscreen">Go fullscreen</button>
+        <button class="button button--wide" type="button" id="ready-start" disabled>Start exam</button>
+      </div>
     </div>
   </section>
 
@@ -505,6 +546,22 @@
         <button class="button hold" type="button" id="submit-confirm" data-hold-ms="1200" aria-describedby="submit-hold-hint"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to submit</span></button>
       </div>
     </dialog>
+  </section>
+
+  <!-- Locked: the candidate left the exam. The questions are gone from the page, and the server
+       sends none until a reviewer unlocks it. -->
+  <section class="step step--done step--locked" id="step-locked" data-step="locked" aria-labelledby="locked-title" hidden>
+    <h1 id="locked-title" class="display" tabindex="-1">Exam locked.</h1>
+    <p class="lede" id="locked-text"></p>
+    <div class="emergency emergency--waiting" role="status">
+      <span class="emergency__pulse" aria-hidden="true"></span>
+      <div>
+        <p class="emergency__title">Waiting for an admin to unlock it.</p>
+        <p class="muted">The clock has stopped and your saved answers are kept. Keep this page open: it moves on by itself. If nobody comes, contact whoever runs your exam.</p>
+      </div>
+    </div>
+    <p class="alert" id="locked-offline" role="alert" hidden>Can’t reach the exam server. Check your internet connection; we keep trying.</p>
+    <p class="done__note" id="locked-camera" hidden>Your camera is still on so you can carry on quickly, but nothing is being checked or recorded.</p>
   </section>
 
   <!-- Stopped by the server (repeated issues, or the connection was lost). The candidate can ask

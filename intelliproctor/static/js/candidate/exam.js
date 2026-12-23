@@ -1,13 +1,12 @@
 // Step 4: the exam. Timer, the candidate's questions from the server in their sections,
 // timed sections that open on request, answer sheet, autosave and gentle notices. The answer
 // key never reaches the browser.
-import { enterFullscreen } from "../detectors/browser-events.js";
 import { $, h, setText } from "../lib/dom.js";
 import { formatMarks, marksLabel } from "../lib/format.js";
 import { clock, sleep } from "../lib/net.js";
 import { renderInline, renderRich } from "../lib/richtext.js";
 import { initHold } from "../ui/hold.js";
-import { handoff } from "../ui/skeleton.js";
+import { handoff, showSkeleton } from "../ui/skeleton.js";
 import { createAnswerSaver } from "./answers.js";
 import { createToasts } from "./toasts.js";
 
@@ -54,12 +53,20 @@ function localAnswers(saved, questions) {
 const isAnswered = (value) => value !== undefined && value !== null && !(Array.isArray(value) && !value.length);
 const sameAnswer = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
+// One hold on the submit button for the life of the page: the exam can run here again after a lock.
+let submitHold = null;
+let onHeld = () => {};
+
 /**
- * `times` is the server's reply to /start. onDone(reason) runs once, when the exam is over:
- * "submitted", "time_up" or "closed" (ended from the server side: by a reviewer, or by the
- * proctoring system, which the caller asks the server about).
+ * `times` is the server's reply to /start, `view` the page's size when it passed the check just
+ * before. One of these runs once: onDone(reason) when the exam is over ("submitted", "time_up"
+ * or "closed": ended from the server side, by a reviewer or by the proctoring system, which the
+ * caller asks the server about), or onLocked(report, photo) when the candidate left it, with the
+ * questions already gone from the page.
  */
-export function startExam({ api, proctor, times, onDone, identity = null }) {
+export function startExam({ api, proctor, times, view, onDone, onLocked, identity = null }) {
+  const listeners = new AbortController();
+  const { signal } = listeners;
   const toasts = createToasts();
   // Count down on the server's clock, so a wrong device clock or a refresh changes nothing.
   const skew = Date.parse(times.server_now) - clock();
@@ -88,6 +95,7 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
       setText($("#save-state"), SAVE_TEXT[state]);
     },
     onClosed: () => proctor.onClosed(),
+    onLocked: () => leave(null, null),
     onTimeUp: () => finish("time_up"),
     onRejected: (questionId, err) => {
       if (err.code !== "section_closed") return;
@@ -304,6 +312,10 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
         proctor.onClosed();
         return;
       }
+      if (err.code === "exam_locked") {
+        leave(null, null);
+        return;
+      }
       setText($("#gate-error"), err.status === 0
         ? "Can’t reach the server. Check your internet connection, then try again."
         : err.message);
@@ -318,6 +330,10 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
       } catch (err) {
         if (err.code === "session_closed") {
           proctor.onClosed();
+          return null;
+        }
+        if (err.code === "exam_locked") {
+          leave(null, null);
           return null;
         }
         setText($("#question-count"), "Can’t load your questions yet. Retrying…");
@@ -387,12 +403,38 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
 
   function teardown() {
     clearInterval(timer);
-    window.removeEventListener("beforeunload", warnOnLeave);
+    listeners.abort();
     toasts.clearAll();
     if (dialog.open) dialog.close();
     if (warningDialog.open) warningDialog.close();
     for (const url of images.values()) URL.revokeObjectURL(url);
     images.clear();
+  }
+
+  /** Take the questions off the page: from here on there's nothing to read behind the lock. */
+  function hideQuestions() {
+    $("#question-text").replaceChildren();
+    $("#question-options").replaceChildren();
+    $("#sheet").replaceChildren();
+    const img = $("#question-image");
+    img.removeAttribute("src");
+    img.hidden = true;
+    $("#section-gate").hidden = true;
+    $("#question-body").hidden = false;
+    $("#question-body").classList.add("is-loading");
+    showSkeleton($("#question-skeleton"));
+    setText($("#question-count"), "Loading your questions…");
+  }
+
+  /** The exam is locked: by this page (`report` says why), or already on the server (null). */
+  function leave(report, photo) {
+    if (over) return;
+    over = true;
+    hideQuestions();
+    onLocked(report, photo); // before the rest: the page may be closing
+    saver.stop();
+    teardown();
+    proctor.stop();
   }
 
   async function submit() {
@@ -410,7 +452,7 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
     if (over) return;
     over = true;
     teardown();
-    $("#exam-body").inert = true;
+    $("#exam-body").hidden = true; // nobody is watching any more, so nothing to read either
     $("#submitting").hidden = false;
     setText($("#submitting-text"), reason === "time_up" ? "Time’s up. Submitting your answers…" : "Submitting your answers…");
     $("#submit-retry").hidden = true;
@@ -420,6 +462,11 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
       saver.stop();
       onDone(status === "completed" ? reason : "closed");
     } catch (err) {
+      if (err.code === "exam_locked") { // locked in another tab meanwhile
+        over = false;
+        leave(null, null);
+        return;
+      }
       console.warn("submit failed", err);
       setText($("#submitting-text"), "Your answers haven’t been submitted yet. They’re saved in this tab: keep it open, check your internet connection, then submit again.");
       $("#submit-retry").hidden = false;
@@ -442,11 +489,11 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
 
   // ---------------------------------------------------------------- wiring
 
-  $("#question-prev").addEventListener("click", () => goTo(current - 1));
+  $("#question-prev").addEventListener("click", () => goTo(current - 1), { signal });
   $("#question-next").addEventListener("click", () => {
     if (current === slots.length - 1) askToSubmit();
     else goTo(current + 1);
-  });
+  }, { signal });
   $("#question-clear").addEventListener("click", () => {
     const { q } = slots[current];
     answers[q.id] = null;
@@ -454,23 +501,21 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
     saver.queue(q.id, null);
     renderSlot();
     $("#question-options input")?.focus();
-  });
-  $("#gate-open").addEventListener("click", openGate);
-  $("#exam-submit").addEventListener("click", askToSubmit);
-  $("#submit-cancel").addEventListener("click", () => dialog.close());
+  }, { signal });
+  $("#gate-open").addEventListener("click", openGate, { signal });
+  $("#exam-submit").addEventListener("click", askToSubmit, { signal });
+  $("#submit-cancel").addEventListener("click", () => dialog.close(), { signal });
   // Held for 1.2 s, so a slip of the finger can't end the exam.
-  const submitHold = initHold($("#submit-confirm"), { onConfirm: () => finish("submitted") });
-  $("#submit-retry").addEventListener("click", () => finish("submitted"));
-  $("#warning-ack").addEventListener("click", acknowledgeWarning);
+  onHeld = () => finish("submitted");
+  submitHold ??= initHold($("#submit-confirm"), { onConfirm: () => onHeld() });
+  $("#submit-retry").onclick = () => finish("submitted"); // outlives the exam's other listeners
+  $("#warning-ack").addEventListener("click", acknowledgeWarning, { signal });
   // It has to be read: Escape doesn't dismiss it.
-  warningDialog.addEventListener("cancel", (event) => event.preventDefault());
-  window.addEventListener("beforeunload", warnOnLeave);
+  warningDialog.addEventListener("cancel", (event) => event.preventDefault(), { signal });
+  window.addEventListener("beforeunload", warnOnLeave, { signal });
 
   proctor.api = api;
-  proctor.onToast = (type, message, _event, ttl) => toasts.show(type, message, {
-    ttl,
-    action: type === "fullscreen_exit" ? { label: "Return to fullscreen", run: enterFullscreen } : null,
-  });
+  proctor.onToast = (type, message, _event, ttl) => toasts.show(type, message, { ttl });
   proctor.onClearToast = (type) => toasts.clear(type);
   proctor.onServerState = onServerState;
   proctor.onClosed = () => {
@@ -481,6 +526,10 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
     onDone("closed");
   };
 
+  proctor.onLocked = leave;
+
+  $("#exam-body").hidden = false;
+  $("#submitting").hidden = true;
   setText($("#exam-name"), api.exam.name);
   setText($("#exam-candidate"), [api.saved.candidateName, api.saved.track?.name].filter(Boolean).join(" · "));
   $("#exam-submit").disabled = true;
@@ -489,7 +538,8 @@ export function startExam({ api, proctor, times, onDone, identity = null }) {
   tick();
   if (over) return;
   timer = setInterval(tick, 500);
-  proctor.start({ identity });
+  proctor.start({ identity, view });
+  if (over) return; // they had already left: locked
 
   const questionsIn = () => {
     $("#question-body").classList.remove("is-loading");

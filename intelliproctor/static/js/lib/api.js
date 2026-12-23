@@ -121,11 +121,31 @@ export class CandidateApi {
     return `/api/sessions/${encodeURIComponent(this.sessionId)}${path}`;
   }
 
-  start(calibration, checks) {
-    return request("POST", this.#url("/start"), { token: this.token, json: { calibration, checks } });
+  /** `pageId` names this load of the page: starting a running exam from another one locks it. */
+  start(calibration, checks, pageId) {
+    return request("POST", this.#url("/start"), {
+      token: this.token, json: { calibration, checks, page_id: pageId },
+    });
   }
 
-  /** { status, warning, acknowledged, resuming, identity } while live; { status } once ended. */
+  /** Lock the exam: the candidate left it. `report` = { id, reason, startedAt, before, after }.
+   *  Sent so that it still arrives when the page is closing. */
+  lock({ id, reason, startedAt, before, after }) {
+    return request("POST", this.#url("/lock"), {
+      token: this.token,
+      keepalive: true,
+      json: { id, reason, started_at: Math.round(startedAt), client_now: Math.round(clock()),
+              viewport_before: before, viewport_after: after },
+    });
+  }
+
+  /** { status, locked, resuming, reason }: the locked screen waits on this. */
+  lockState() {
+    return request("GET", this.#url("/lock"), { token: this.token });
+  }
+
+  /** { status, warning, acknowledged, started, locked, resuming, identity } while live;
+   *  { status } once ended. */
   heartbeat() {
     return request("POST", this.#url("/heartbeat"), { token: this.token });
   }

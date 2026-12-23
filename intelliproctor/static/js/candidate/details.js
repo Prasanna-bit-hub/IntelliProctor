@@ -1,5 +1,6 @@
 // Step 1: candidate details, the email their result goes to, and consent. When the candidate
 // is on the drive's list with an email, that address is used and the email fields go away.
+import { deviceProblem } from "../detectors/browser-events.js";
 import { CandidateApi } from "../lib/api.js";
 import { $, setText } from "../lib/dom.js";
 import { initMagnetic } from "../ui/magnetic.js";
@@ -88,6 +89,10 @@ export function initDetails({ onCreated, onRefused }) {
   const submitLabel = $("#details-submit-label");
   const letGo = initMagnetic(submit); // until the exam page, which has no pointer effects
   const formError = $("#details-error");
+  // Said before they fill anything in, not after the setup check.
+  const wrongDevice = deviceProblem();
+  setText(formError, wrongDevice);
+  submit.disabled = Boolean(wrongDevice);
 
   for (const id of [...Object.keys(REQUIRED), "email", "email-confirm", "consent"]) {
     $(`#${id}`).addEventListener("input", () => fieldError(id, ""));
@@ -103,6 +108,7 @@ export function initDetails({ onCreated, onRefused }) {
 
   form.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (wrongDevice) return;
     setText(formError, "");
     await lookup();
     let firstInvalid = null;

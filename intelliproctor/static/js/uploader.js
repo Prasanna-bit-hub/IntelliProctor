@@ -3,7 +3,7 @@
 // Events go out in the order they happened. A snapshot is sent only after its event has been
 // created on the server. Network failures, 429 and 5xx are retried with backoff; other errors
 // are dropped (logged), except "session closed", which stops the exam.
-import { sleep } from "./lib/net.js";
+import { sleep, uuid } from "./lib/net.js";
 
 const MAX_ATTEMPTS = 6;
 
@@ -99,6 +99,10 @@ export class Uploader {
     }
   }
 }
+
+/** What the server is told when the candidate leaves the exam (CandidateApi.lock). `views` is
+ *  { before, after }: the page's size at the start and at that moment. */
+export const lockReport = (reason, startedAt, views = {}) => ({ id: uuid(), reason, startedAt, ...views });
 
 /** Grab the current camera frame as a JPEG (the raw frame: no overlay, not mirrored). */
 export function captureSnapshot(video, { maxWidth = 640, quality = 0.78 } = {}) {

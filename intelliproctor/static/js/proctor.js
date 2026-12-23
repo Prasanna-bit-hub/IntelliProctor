@@ -10,6 +10,7 @@ import { createFaceDetector } from "./detectors/face.js";
 import { createVisionWorker } from "./detectors/vision.js";
 import { IdentitySchedule, alignmentPoints, goodForIdentity } from "./engine/face-id.js";
 import { alignmentPointsYunet } from "./engine/id-card.js";
+import { RELOADED } from "./engine/leave-watch.js";
 import { RuleEngine } from "./engine/rules-engine.js";
 import {
   TalkDetector,
@@ -19,9 +20,8 @@ import {
   objectConditions,
 } from "./engine/signals.js";
 import { clock, sleep } from "./lib/net.js";
-import { Uploader, captureSnapshot } from "./uploader.js";
+import { Uploader, captureSnapshot, lockReport } from "./uploader.js";
 
-const HEARTBEAT_MS = 15000;
 // Events after which the face is compared with the check-in reference again.
 const IDENTITY_AFTER = { no_face: "face_back", multiple_faces: "people", multiple_people: "people" };
 
@@ -38,17 +38,16 @@ export function bitmapJpeg(bitmap, { maxWidth = 640, quality = 0.8, box = null }
 
 /** Embedding values to send: five decimals is far finer than the model's own precision. */
 export const roundVector = (vector) => Array.from(vector, (x) => Math.round(x * 1e5) / 1e5);
-// Shown when the candidate comes back, not while they're away.
-const TOAST_ON_END = new Set(["tab_hidden"]);
 
 export const isMobile = () =>
   Boolean(navigator.userAgentData?.mobile) || window.matchMedia("(pointer: coarse)").matches;
 
 export class Proctor {
   constructor({ rules, video, stream, api = null, onToast = () => {}, onClearToast = () => {},
-                onClosed = () => {}, onTick = () => {}, onServerState = () => {} }) {
-    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onTick,
-                          onServerState });
+                onClosed = () => {}, onLocked = () => {}, onTick = () => {},
+                onServerState = () => {} }) {
+    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onLocked,
+                          onTick, onServerState });
     this.det = rules.detection;
     this.identity = rules.identity;
     this.identitySchedule = null;
@@ -166,9 +165,10 @@ export class Proctor {
   /**
    * Start proctoring. `identity`: null when this session has no check-in reference, or
    * { trigger } to compare faces during the exam, first right away when trigger is set
-   * ("resume" after an emergency resume, "rejoin" after a reload).
+   * ("resume" after an emergency resume or an unlock, "rejoin" after a reload). `view`: the
+   * page's size when it passed the check before the start.
    */
-  start({ identity = null } = {}) {
+  start({ identity = null, view } = {}) {
     if (this.running) return;
     if (!this.baseline) throw new Error("calibrate() before start()");
     this.running = true;
@@ -178,18 +178,22 @@ export class Proctor {
                                                          onError: (e) => console.warn(e),
                                                          onReply: (state) => this.#serverState(state) }) : null;
     this.engine = new RuleEngine(this.rules, { onEvent: (e) => this.#onEvent(e) });
-    this.watcher = createBrowserWatcher(this.det, {
+    this.watcher = createBrowserWatcher(this.rules, {
+      onLeave: (reason, views) => this.#left(reason, views),
       onState: (type, active, meta) => this.engine.update(clock(), { [type]: { active, meta } }),
       onInstant: (type, meta) => this.engine.trigger(type, clock(), meta),
     });
-    this.watcher.arm({ inFullscreen: Boolean(document.fullscreenElement) });
 
     this.#loop(() => this.#faceTick(), this.det.face_interval_ms);
     this.#loop(() => this.#objectTick(),
                isMobile() ? this.det.yolo_interval_mobile_ms : this.det.yolo_interval_ms);
-    if (this.api) this.#loop(() => this.#heartbeat(), HEARTBEAT_MS);
-    this._onExit = () => this.uploader?.flushOnExit(clock());
+    if (this.api) this.#loop(() => this.#heartbeat(), this.rules.heartbeat.interval_ms);
+    this._onExit = () => {
+      this.uploader?.flushOnExit(clock());
+      this.watcher.gone(RELOADED);
+    };
     window.addEventListener("pagehide", this._onExit);
+    this.watcher.arm(view); // last: it locks at once if they've already left
   }
 
   async stop() {
@@ -303,6 +307,7 @@ export class Proctor {
       this.#serverState(reply.proctoring);
     } catch (err) {
       if (err.code === "session_closed") this.#closed(err.body?.status || "completed");
+      else if (err.code === "exam_locked") this.#lockedElsewhere();
       else if (err.code === "not_enrolled") this.identitySchedule = null; // an older session
       else console.warn("identity check failed", err);
     } finally {
@@ -314,7 +319,24 @@ export class Proctor {
   #serverState(state) {
     if (!this.running || !state) return;
     if (state.status !== "live") this.#closed(state.status);
+    else if (state.locked) this.#lockedElsewhere();
     else this.onServerState(state);
+  }
+
+  /** The candidate left the exam: stop, and hand over what the server and reviewers need. */
+  #left(reason, views) {
+    if (!this.running) return;
+    const report = lockReport(reason, clock(), views);
+    const photo = reason === RELOADED ? null : captureSnapshot(this.video);
+    this.stop();
+    this.onLocked(report, photo);
+  }
+
+  /** The server says it's locked, and it wasn't this page that asked. */
+  #lockedElsewhere() {
+    if (!this.running) return;
+    this.stop();
+    this.onLocked(null, null);
   }
 
   // ------------------------------------------------------------------ events
@@ -331,10 +353,9 @@ export class Proctor {
         this.uploader.snapshot(e.id, captureSnapshot(this.video));
       }
     }
-    if (e.kind === "start" && !TOAST_ON_END.has(e.type)) this.onToast(e.type, rule.toast, e);
-    if (e.kind === "end" && TOAST_ON_END.has(e.type)) this.onToast(e.type, rule.toast, e, 6000);
+    if (e.kind === "start") this.onToast(e.type, rule.toast, e);
     if (e.kind === "instant") this.onToast(e.type, rule.toast, e, 4000);
-    if (e.kind === "end" && !TOAST_ON_END.has(e.type)) this.onClearToast(e.type);
+    if (e.kind === "end") this.onClearToast(e.type);
   }
 
   async #closed(status) {

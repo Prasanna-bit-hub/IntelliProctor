@@ -17,6 +17,7 @@ import { initPill } from "../ui/tabs.js";
 import { accessItems, accessNotes, createAccessDialog, createBlockedPanel, doneText, needsReviewer } from "./access.js";
 import { createDecisionDialog, createRequestsPanel } from "./emergency.js";
 import { resultEmailLine } from "./emails-ui.js";
+import { createLocksPanel } from "./locks.js";
 import { adminFetch } from "./http.js";
 import { adminToast, connectLive } from "./live.js";
 
@@ -56,12 +57,14 @@ function startedCell(s) {
 }
 
 function statusCell(s) {
+  const times = (n) => (n === 1 ? "once" : `${n} times`);
   const extra = s.resume_pending ? "Emergency request waiting"
-    : s.resume_count ? `Resumed ${s.resume_count === 1 ? "once" : `${s.resume_count} times`}` : null;
+    : [s.lock_count ? `Locked ${times(s.lock_count)}` : null,
+       s.resume_count ? `Resumed ${times(s.resume_count)}` : null].filter(Boolean).join(", ") || null;
   if (s.status === "live") {
     return h("td", {},
       h("span", { class: "status status--live" }, h("span", { class: "status__pulse", "aria-hidden": "true" }), "Live"),
-      h("span", { class: "sub" }, PHASE_LABEL[s.phase] || "In the exam"),
+      h("span", { class: `sub${s.locked ? " sub--attention" : ""}` }, PHASE_LABEL[s.phase] || "In the exam"),
       extra && h("span", { class: `sub${s.resume_pending ? " sub--attention" : ""}` }, extra));
   }
   return h("td", {},
@@ -183,6 +186,7 @@ function rowActions(s) {
     { label: "Download PDF", hint: "PDF", href: `/admin/sessions/${id}/report.pdf`, download: true },
   ];
   items.push({ separator: true }, ...accessItems(s, access.open, (x) => decision.open("resume", x)));
+  if (s.locked) items.push({ separator: true }, { label: "Unlock…", onSelect: () => decision.open("unlock", s) });
   if (s.status === "live") {
     items.push({ separator: true }, {
       label: "End exam now", danger: true, hold: true, hint: "Hold",
@@ -509,16 +513,18 @@ const retention = initHold($("#retention-run"), {
   },
 });
 
-const requests = createRequestsPanel($("#requests"), {
-  onDecided: (session) => {
-    state.sessions.set(session.id, session);
-    render();
-  },
-});
+const decided = (session) => {
+  state.sessions.set(session.id, session);
+  render();
+};
+const requests = createRequestsPanel($("#requests"), { onDecided: decided });
+const locks = createLocksPanel($("#locks-panel"), { onDecided: decided });
 
 connectLive({
   onEmergency: () => requests.refresh(),
-  onUpdate: (session) => {
+  onLock: () => locks.refresh(),
+  onUpdate: (session, event) => {
+    if (session.locked && event) locks.refresh(); // its photo has arrived
     if (!state.loaded) return;
     state.sessions.set(session.id, session);
     render();
@@ -528,10 +534,11 @@ connectLive({
     state.sessions.delete(id);
     render();
   },
-  onReconnect: () => { load(); requests.refresh(); },
+  onReconnect: () => { load(); requests.refresh(); locks.refresh(); },
 });
 
 $("#table-shell").classList.add("is-loading");
 setInterval(tickLengths, 1000);
 load();
 requests.refresh();
+locks.refresh();

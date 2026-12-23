@@ -9,14 +9,20 @@ const STATUS_TEXT = {
   off: "Live updates off. Reload to retry.",
 };
 
-/** The count on the Sessions link. */
-export function showEmergencyCount(count) {
+/** The count on the Sessions link: emergency requests and locked exams waiting. */
+export function showWaiting(counts) {
   const badge = $("#emergency-count");
   if (!badge) return;
-  badge.hidden = !count;
-  setText(badge, String(count));
-  setText($("#emergency-count-label"), count
-    ? ` (${count} emergency ${count === 1 ? "request" : "requests"} waiting)` : "");
+  Object.assign(badge.dataset, counts);
+  const emergency = Number(badge.dataset.emergency) || 0;
+  const locked = Number(badge.dataset.locked) || 0;
+  badge.hidden = !(emergency + locked);
+  setText(badge, String(emergency + locked));
+  const parts = [
+    locked ? `${locked} locked ${locked === 1 ? "exam" : "exams"}` : null,
+    emergency ? `${emergency} emergency ${emergency === 1 ? "request" : "requests"}` : null,
+  ].filter(Boolean);
+  setText($("#emergency-count-label"), parts.length ? ` (${parts.join(" and ")} waiting)` : "");
 }
 
 /** The count on the ID checks link. */
@@ -51,7 +57,7 @@ function onEmergencyDefault(payload) {
 }
 
 export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onReconnect = () => {},
-                              onEmergency = () => {}, onIdCheck = () => {} } = {}) {
+                              onEmergency = () => {}, onLock = () => {}, onIdCheck = () => {} } = {}) {
   const indicator = document.getElementById("conn");
   const text = document.getElementById("conn-text");
   const show = (state) => {
@@ -75,13 +81,30 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
     show(reason === "io server disconnect" ? "off" : "reconnecting");
   });
   socket.on("connect_error", () => show(socket.active ? "reconnecting" : "off"));
-  socket.on("session:update", (payload) => payload?.session && onUpdate(payload.session, payload.event));
+  socket.on("session:update", (payload) => {
+    if (!payload?.session) return;
+    const { session, event } = payload;
+    if (event?.type === "heartbeat_gap" && event.ongoing) {
+      adminToast(`${session.candidate_name}’s exam page has gone quiet.`,
+                 { href: `/admin/sessions/${encodeURIComponent(session.id)}`, linkText: "Open session" });
+    }
+    onUpdate(session, event);
+  });
   socket.on("session:deleted", (payload) => payload?.id && onDeleted(payload.id));
   socket.on("emergency", (payload) => {
     if (!payload) return;
-    showEmergencyCount(payload.pending);
+    showWaiting({ emergency: payload.pending });
     onEmergencyDefault(payload);
     onEmergency(payload);
+  });
+  socket.on("lock", (payload) => {
+    if (!payload) return;
+    showWaiting({ locked: payload.waiting });
+    if (payload.kind === "locked") {
+      adminToast(`${payload.candidate_name}’s exam is locked: ${payload.label}.`,
+                 { href: `/admin/sessions/${encodeURIComponent(payload.session_id)}`, linkText: "Open session" });
+    }
+    onLock(payload);
   });
   socket.on("idcheck", (payload) => {
     if (!payload) return;

@@ -1,12 +1,12 @@
 // Step 2: system check. Camera, microphone, browser, lighting, face framing, models, fullscreen.
 // Each item shows a tick or a cross with a plain fix. Nothing here leaves the device.
-import { enterFullscreen, fullscreenSupported } from "../detectors/browser-events.js";
+import { deviceProblem, enterFullscreen } from "../detectors/browser-events.js";
 import { faceFraming } from "../engine/signals.js";
 import { $, $$, setText } from "../lib/dom.js";
 import { Proctor } from "../proctor.js";
 import { progressButton } from "../ui/progress.js";
 
-const REQUIRED = ["browser", "camera", "microphone", "lighting", "models", "face"];
+const REQUIRED = ["browser", "camera", "microphone", "lighting", "models", "face", "fullscreen"];
 const SR_STATE = { pending: "waiting", running: "checking", pass: "passed", fail: "needs attention" };
 const HOLD_MS = 1000; // lighting and framing must hold this long before they pass
 
@@ -104,9 +104,9 @@ export function createSystemCheck({ rules, onReady }) {
     } else {
       set("browser", "pass", `${browserName()} is supported.`);
     }
-    set("fullscreen", "pass", fullscreenSupported()
-      ? "You’ll switch to fullscreen when you continue. Stay in it until you submit."
-      : "Not available on this device. That’s fine.");
+    const problem = deviceProblem();
+    set("fullscreen", problem ? "fail" : "pass",
+        problem || "You’ll switch to fullscreen when you continue. Stay in it until you submit.");
   }
 
   // ---------------------------------------------------------------- camera + microphone
@@ -270,7 +270,7 @@ export function createSystemCheck({ rules, onReady }) {
     if (done) return;
     continueBtn.disabled = true;
     proctor.audio?.resume().catch(() => {}); // the click is the user gesture audio needs
-    await enterFullscreen(); // the exam continues if the browser refuses; we just won't expect it
+    await enterFullscreen(); // if the browser refuses now, the last screen before the exam asks again
     done = true;
     for (const t of timers) clearInterval(t);
     onReady({ proctor, stream, checks: summary() });

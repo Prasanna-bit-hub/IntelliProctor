@@ -180,7 +180,7 @@
       "min_seconds": 3,
       "max_points": 20,
       "snapshot": true,
-      "toast": "You left the exam tab. Please stay on this page until you submit.",
+      "toast": "",
       "locks_exam": true
     },
     "fullscreen_exit": {
@@ -191,7 +191,7 @@
       "min_seconds": 2,
       "max_points": 10,
       "snapshot": true,
-      "toast": "Please return to fullscreen to continue.",
+      "toast": "",
       "locks_exam": true
     },
     "window_blur": {

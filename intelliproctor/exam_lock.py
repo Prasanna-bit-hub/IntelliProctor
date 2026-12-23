@@ -99,7 +99,7 @@ def lock_exam(session: ExamSession, lock_id: str, reason: str, *, at: datetime |
     session.lock_id = lock.id
     session.lock_count = (session.lock_count or 0) + 1
     session.paused_since = at
-    log_entry(session, "locked", at=at, reason=reason)
+    log_entry(session, "locked", at=at, reason=reason, before=before, after=after)
     return lock, event
 
 

@@ -85,6 +85,15 @@ def _minutes(seconds: int) -> str:
     return f"{minutes} min {rest} s" if rest else f"{minutes} min"
 
 
+def _resized(before: dict | None, after: dict | None) -> str:
+    """How the page's size changed when the exam locked: evidence of a side panel."""
+    sizes = [f"{round(v['width'])} × {round(v['height'])}" for v in (before, after)
+             if v and v.get("width") and v.get("height")]
+    if len(sizes) < 2 or sizes[0] == sizes[1]:
+        return ""
+    return f"The page went from {sizes[0]} to {sizes[1]}. "
+
+
 def describe(entry: SessionLog) -> str:
     """One plain sentence about the entry, for reviewers."""
     data = entry.data or {}
@@ -106,8 +115,9 @@ def describe(entry: SessionLog) -> str:
             return "No contact from the candidate’s page, so the session was closed."
         case "locked":
             rule = rule_for(data.get("reason", "")) or {}
-            return (f"{rule.get('label', 'The candidate left the exam')}. The questions were "
-                    "hidden and the clock stopped.")
+            return (f"{rule.get('label', 'The candidate left the exam')}. "
+                    f"{_resized(data.get('before'), data.get('after'))}The questions were hidden "
+                    "and the clock stopped.")
         case "unlocked":
             return "The candidate can go back once they’re in fullscreen with no side panel open."
         case "resume_requested":

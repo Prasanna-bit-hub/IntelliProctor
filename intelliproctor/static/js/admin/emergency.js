@@ -1,5 +1,6 @@
-// Emergency requests: the panel on the sessions list and the Resume / Decline dialog, which
-// the session detail page shares. The server decides what's allowed; this only asks.
+// Emergency requests: the panel on the sessions list, and the dialog for a reviewer's decision
+// (Resume, Decline, and Unlock or End exam for a locked one), which the session detail page
+// shares. The server decides what's allowed; this only asks.
 import { $, h, setText } from "../lib/dom.js";
 import { formatClock, formatDay, SEVERITY_LABEL } from "../lib/format.js";
 import { initMagnetic } from "../ui/magnetic.js";
@@ -7,18 +8,34 @@ import { adminFetch } from "./http.js";
 
 const RESUME_DROP = 15;
 
-function minutesAgo(iso) {
+export function minutesAgo(iso) {
   const minutes = Math.max(0, Math.round((Date.now() - Date.parse(iso)) / 60000));
   if (minutes < 1) return "just now";
   if (minutes < 60) return `${minutes} min ago`;
   return `at ${formatClock(iso)}`;
 }
 
+// The decisions that say the same whoever they're about.
+const PLAIN = {
+  unlock: {
+    title: (name) => `Unlock ${name}’s exam?`,
+    text: (name) => `${name} goes back to fullscreen, passes the check for side panels, and carries on with the answers they saved. ` +
+      "The time it was locked is given back.",
+    save: "Unlock exam",
+  },
+  end: {
+    title: (name) => `End ${name}’s exam?`,
+    text: () => "The answers they saved are marked, and they can’t go on. You can still resume the exam afterwards.",
+    save: "End exam",
+  },
+};
+const PATH = { end: "terminate" }; // where it isn't the decision's own name
+
 let shared = null; // one dialog in the page, however many places open it
 const listeners = new Set();
 
 /**
- * open("resume" | "decline", { id, candidate_name, auto_end_below }) shows the dialog;
+ * open("resume" | "decline" | "unlock" | "end", { id, candidate_name, auto_end_below }) shows the dialog;
  * onDone(session) runs after the server accepted the decision.
  */
 export function createDecisionDialog({ onDone = () => {} } = {}) {
@@ -37,7 +54,13 @@ function buildDecisionDialog(onDone) {
     kind = nextKind;
     target = session;
     const name = session.candidate_name;
-    if (kind === "resume") {
+    if (PLAIN[kind]) {
+      setText($("#decision-title"), PLAIN[kind].title(name));
+      setText($("#decision-text"), PLAIN[kind].text(name));
+      setText($("#decision-label"), "Note (optional)");
+      setText($("#decision-hint"), "Kept with the decision for other reviewers and the PDF. The candidate doesn’t see it.");
+      setText($("#decision-save"), PLAIN[kind].save);
+    } else if (kind === "resume") {
       const next = Math.max(0, (session.auto_end_below ?? 50) - RESUME_DROP);
       setText($("#decision-title"), `Resume ${name}’s exam?`);
       setText($("#decision-text"), `${name} redoes the camera check and calibration, then continues with the answers they saved. ` +
@@ -72,7 +95,7 @@ function buildDecisionDialog(onDone) {
     const save = $("#decision-save");
     save.disabled = true;
     try {
-      const data = await adminFetch(`/admin/api/sessions/${encodeURIComponent(target.id)}/${kind}`,
+      const data = await adminFetch(`/admin/api/sessions/${encodeURIComponent(target.id)}/${PATH[kind] || kind}`,
                                     { method: "POST", json: { note: text } });
       dialog.close();
       onDone(data.session);

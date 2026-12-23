@@ -51,7 +51,8 @@ export function formatDay(iso) {
 export const VERDICT_LABEL = { CLEAN: "Clean", REVIEW: "Review", FLAGGED: "Flagged" };
 export const SEVERITY_LABEL = { high: "High", medium: "Medium", low: "Low" };
 export const OUTCOME_LABEL = { eligible: "Eligible", needs_review: "Needs review", not_eligible: "Not eligible" };
-export const PHASE_LABEL = { exam: "In the exam", setup: "Checking in", resuming: "Back after a resume, redoing the camera check" };
+export const PHASE_LABEL = { exam: "In the exam", setup: "Checking in", resuming: "Let back in, redoing the check",
+                             locked: "Locked, waiting for a decision" };
 
 const ENDED = { completed: "Submitted", auto_ended: "Ended automatically" };
 const ENDED_BY = { admin: "Ended by a reviewer", connection_lost: "Connection lost",
