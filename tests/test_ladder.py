@@ -64,7 +64,8 @@ def test_warnings_come_first_then_the_server_ends_the_exam(app, client, candidat
     assert state(client, candidate)["warning"] == 0                        # 80
     assert state(client, candidate) == {"status": "live", "warning": 1,    # 60: below 70
                                         "acknowledged": False, "resuming": False,
-                                        "started": True, "locked": False, "identity": "off"}
+                                        "started": True, "locked": False, "identity": "off",
+                                        "lock_mode": "grace", "brief_exits_left": 1}
     assert state(client, candidate)["warning"] == 2                        # 40: below 60
     # Below the limit of 50 already, but only just warned: the exam goes on.
     assert state(client, candidate)["status"] == "live"                    # 20
@@ -162,7 +163,8 @@ def test_the_final_warning_is_acknowledged_once(app, client, candidate):
 
 
 def test_the_candidate_never_learns_the_score(app, client, candidate):
-    known = {"status", "warning", "acknowledged", "resuming", "started", "locked", "identity"}
+    known = {"status", "warning", "acknowledged", "resuming", "started", "locked", "identity",
+             "lock_mode", "brief_exits_left"}  # both are said on the page before the start
     for _ in range(3):
         assert set(send(client, candidate).get_json()["proctoring"]) == known
     assert set(heartbeat(client, candidate).get_json()) == known

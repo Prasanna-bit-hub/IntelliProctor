@@ -39,8 +39,12 @@ SESSION_STATUSES = ("live", "completed", "terminated", "auto_ended")
 # candidate's ID was rejected.
 END_REASONS = ("submitted", "admin", "auto_end", "connection_lost", "id_rejected")
 VERDICTS = ("CLEAN", "REVIEW", "FLAGGED")
-# How a reviewer settles a locked exam (exam_lock.py).
-LOCK_DECISIONS = ("unlocked", "ended")
+# What leaving the exam does in a drive (exam_lock.py): every lock waits for a reviewer; or the
+# first brief exit is forgiven; or nothing locks and each one is only recorded.
+LOCK_MODES = ("strict", "grace", "flag_only")
+# How a lock was settled: a reviewer let them back in or ended the exam, the server forgave a
+# brief exit, or the drive only records.
+LOCK_DECISIONS = ("unlocked", "ended", "forgiven", "flagged")
 # When the exam compares the candidate's face with their check-in: every ~45 s, when a face
 # comes back after none was visible, after more than one person was seen, after a resume,
 # and when the page is reloaded mid-exam.
@@ -119,6 +123,9 @@ class Exam(db.Model):
     # whether only the IDs on the drive's candidate list or with a roster photo may.
     attempts_allowed: Mapped[int] = mapped_column(Integer, default=1, server_default=text("1"))
     roster_only: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
+    # One of LOCK_MODES. Read when an exam locks, not copied at check-in, so a change applies to
+    # candidates who are in the exam too. Each lock keeps the mode it happened under.
+    lock_mode: Mapped[str] = mapped_column(String(16), default="grace", server_default="grace")
 
     # Every question of the drive, whichever section holds it. Deleting a drive deletes its
     # children through the ORM (not passive_deletes): SQLite here doesn't enforce foreign
@@ -359,6 +366,13 @@ class ExamSession(db.Model):
     # Heartbeats only, unlike last_seen_at: a page that saves answers but has stopped sending
     # them isn't being monitored.
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime)
+    # Exits that never waited for a reviewer, so they aren't in lock_count: forgiven ones, and
+    # ones a flag-only drive just recorded.
+    brief_exits: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    flagged_exits: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    # The page's size when it last passed the check before the exam: what a brief exit has to
+    # come back to. Kept here so that the page can't choose it when it returns.
+    start_view: Mapped[dict | None] = mapped_column(JSON)
     # Why a person should look at this session whatever its score, in words. Cached output of
     # scoring, like final_verdict.
     review_reasons: Mapped[list | None] = mapped_column(JSON)
@@ -432,8 +446,9 @@ class SessionLog(db.Model):
 
 
 class SessionLock(db.Model):
-    """One time the exam was locked because the candidate left it, and how it was settled.
-    Its photo and its cost in points are those of ``event_id``, the event that caused it."""
+    """One time the candidate left the exam, and how it was settled: by a reviewer, by the
+    server (a brief exit), or not at all (a drive that only records). Its photo and its cost in
+    points are those of ``event_id``, the event that caused it."""
 
     __tablename__ = "session_locks"
 
@@ -453,6 +468,16 @@ class SessionLock(db.Model):
     decided_by: Mapped[str | None] = mapped_column(String(255))
     note: Mapped[str | None] = mapped_column(Text)
     resumed_at: Mapped[datetime | None] = mapped_column(DateTime)  # back in the exam
+    # The drive's lock mode at the time. NULL on locks from before there were modes: strict.
+    mode: Mapped[str | None] = mapped_column(String(16))
+    # Until when a brief exit can still be forgiven. NULL once it can't be: the lock then waits
+    # for a reviewer.
+    grace_until: Mapped[datetime | None] = mapped_column(DateTime)
+    # From the lock until the page passed the check again, on the server's clock.
+    away_seconds: Mapped[float | None] = mapped_column(Float)
+    return_view: Mapped[dict | None] = mapped_column(JSON)  # the page's size as it came back
+    # Unlocked together with others after a possible network outage.
+    outage: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
     session: Mapped[ExamSession] = relationship(back_populates="locks")
 

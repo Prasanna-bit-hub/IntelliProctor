@@ -84,6 +84,15 @@
     "interval_ms": 15000,
     "flag_after_ms": 60000
   },
+  "grace": {
+    "grace_away_seconds": 8,
+    "grace_per_session": 1,
+    "grace_penalty": 3
+  },
+  "outage": {
+    "outage_min_sessions": 5,
+    "outage_window_seconds": 60
+  },
   "looks": {
     "min_ms": 3000,
     "repeats": 3,
@@ -245,7 +254,8 @@
       "max_points": 20,
       "snapshot": true,
       "toast": "",
-      "locks_exam": true
+      "locks_exam": true,
+      "forgivable": true
     },
     "fullscreen_exit": {
       "label": "Exited fullscreen",
@@ -256,7 +266,8 @@
       "max_points": 10,
       "snapshot": true,
       "toast": "",
-      "locks_exam": true
+      "locks_exam": true,
+      "forgivable": true
     },
     "window_blur": {
       "label": "Switched to another window",
@@ -267,7 +278,8 @@
       "max_points": 20,
       "snapshot": true,
       "toast": "",
-      "locks_exam": true
+      "locks_exam": true,
+      "forgivable": true
     },
     "viewport_shrunk": {
       "label": "Side panel suspected",
@@ -292,7 +304,7 @@
       "locks_exam": true
     },
     "page_reloaded": {
-      "label": "Reloaded or reopened the exam",
+      "label": "Reloaded or reopened exam",
       "severity": "medium",
       "persist_ms": 0,
       "cooldown_ms": 0,
@@ -300,7 +312,8 @@
       "max_points": 10,
       "snapshot": false,
       "toast": "",
-      "locks_exam": true
+      "locks_exam": true,
+      "forgivable": true
     },
     "copy_paste": {
       "label": "Copy / paste attempt",
@@ -409,7 +422,20 @@
       "snapshot": false,
       "toast": "",
       "server_only": true,
-      "needs_review": true
+      "needs_review": true,
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "brief_exit": {
+      "label": "Brief exit, auto-resumed",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
     },
     "ai_browser": {
       "label": "AI browser",

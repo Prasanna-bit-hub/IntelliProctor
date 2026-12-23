@@ -52,12 +52,14 @@
   </div>
 </div>
 
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
 <section class="requests" id="locks-panel" aria-labelledby="locks-h" hidden>
   <div class="requests__head">
     <h2 id="locks-h">Locked exams</h2>
     <span class="muted" id="locks-count"></span>
   </div>
   <p class="muted">These candidates left the exam, or something opened beside it. Their questions are hidden and the clock has stopped until you decide. A pop-up can cause this too, so look at the reason and the photo first.</p>
+  <div id="outages"></div>
   <ul class="requests__list" id="locks-list"></ul>
 </section>
 
@@ -151,6 +153,22 @@
 </div>
 
 {% include "admin/_decision_dialog.html" %}
+<dialog class="dialog" id="outage-dialog" aria-labelledby="outage-title" aria-describedby="outage-text">
+  <h2 id="outage-title">Unlock these exams?</h2>
+  <p class="dialog__text" id="outage-text">Each candidate still has to go back to fullscreen and pass the check for side panels. The time they were locked is given back.</p>
+  <ul class="outage-names" id="outage-names" tabindex="0" aria-label="Candidates"></ul>
+  <div class="field">
+    <label for="outage-note">Note (required)</label>
+    <textarea class="input" id="outage-note" rows="3" maxlength="500" aria-describedby="outage-hint outage-error"></textarea>
+    <p class="hint" id="outage-hint">Kept with every one of these unlocks, under your name. The candidates don’t see it.</p>
+    <p class="field-error" id="outage-error" role="alert"></p>
+  </div>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="outage-cancel">Cancel</button>
+    <button class="button hold" type="button" id="outage-hold" data-hold-ms="1000" aria-describedby="outage-hold-hint"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to unlock all</span></button>
+    <span class="visually-hidden" id="outage-hold-hint">Press and hold for 1 second.</span>
+  </div>
+</dialog>
 {% include "admin/_access_dialog.html" %}
 
 <div class="retention">

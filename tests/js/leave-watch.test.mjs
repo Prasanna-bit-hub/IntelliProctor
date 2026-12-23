@@ -181,3 +181,65 @@ test("nothing locks after stop()", () => {
   pass(1000);
   assert.deepEqual(reasons(), []);
 });
+
+// ------------------------------------------------------------------ a drive that only records
+
+function recording() {
+  const s = setup();
+  s.watch.locks = () => false;
+  return s;
+}
+
+test("where nothing locks, each exit is told once and the watch goes on", () => {
+  const { page, watch, reasons, pass } = recording();
+  page.visible = false;
+  for (let i = 0; i < 3; i += 1) watch.check();
+  assert.deepEqual(reasons(), ["tab_hidden"]);
+  page.visible = true;
+  watch.check();
+  page.visible = false;
+  watch.check();
+  assert.deepEqual(reasons(), ["tab_hidden", "tab_hidden"], "a second time counts again");
+  page.visible = true;
+  watch.check();
+  page.view = at({ width: 1536 });
+  watch.check();
+  pass(rules.recheck_ms);
+  watch.check();
+  pass(rules.recheck_ms);
+  assert.deepEqual(reasons().slice(2), ["viewport_shrunk"], "a panel left open is told once");
+});
+
+test("where nothing locks, leaving windows is still told while out of fullscreen", () => {
+  const { page, watch, reasons, pass } = recording();
+  page.view = at({ fullscreen: false, width: 1400, height: 800 });
+  watch.check();
+  watch.check();
+  page.focused = false;
+  watch.check();
+  pass(rules.recheck_ms);
+  page.focused = true;
+  watch.check();
+  page.focused = false;
+  watch.check();
+  pass(rules.recheck_ms);
+  assert.deepEqual(reasons(), ["fullscreen_exit", "window_blur", "window_blur"]);
+});
+
+test("a drive that starts locking again locks the next time", () => {
+  const { page, watch, reasons } = recording();
+  page.visible = false;
+  watch.check();
+  page.visible = true;
+  watch.check();
+  watch.locks = () => true;
+  watch.check();
+  assert.deepEqual(reasons(), ["tab_hidden"]);
+  page.visible = false;
+  watch.check();
+  page.visible = true;
+  watch.check();
+  page.visible = false;
+  watch.check();
+  assert.deepEqual(reasons(), ["tab_hidden", "tab_hidden"], "and then only once");
+});

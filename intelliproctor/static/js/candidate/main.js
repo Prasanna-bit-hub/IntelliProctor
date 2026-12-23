@@ -3,10 +3,12 @@
 // carry through every step. Leaving the exam goes to the locked screen, and from there back to
 // ready once a reviewer has unlocked it.
 import { RELOADED } from "../engine/leave-watch.js";
+import { measureView } from "../detectors/browser-events.js";
 import { CandidateApi, fetchRules } from "../lib/api.js";
 import { $, $$, setText } from "../lib/dom.js";
 import { clock, uuid } from "../lib/net.js";
 import { lockReport } from "../uploader.js";
+import { showBrief } from "./brief.js";
 import { initCalibration } from "./calibrate.js";
 import { createSystemCheck } from "./check.js";
 import { initDetails } from "./details.js";
@@ -21,9 +23,9 @@ import { chooseTrack } from "./track.js";
 const ALL_STEPS = ["details", "check", "identity", "idcheck", "calibrate", "exam"];
 const LABELS = { details: "Your details", track: "Choose your track", check: "Setup check",
                  identity: "Identity", idcheck: "ID check", calibrate: "Calibrate",
-                 ready: "Ready to start", exam: "Exam", locked: "Exam locked", stopped: "Exam stopped", refused: "Check-in", done: "Finished" };
+                 ready: "Ready to start", exam: "Exam", brief: "Left for a moment", locked: "Exam locked", stopped: "Exam stopped", refused: "Check-in", done: "Finished" };
 // Steps shown as part of another in the progress list.
-const PART_OF = { track: "details", refused: "details", ready: "calibrate", locked: "exam" };
+const PART_OF = { track: "details", refused: "details", ready: "calibrate", brief: "exam", locked: "exam" };
 // This load of the page. The server locks a running exam that another one tries to start.
 const PAGE_ID = uuid();
 // Ended without a submit. A reviewer can resume it, so the page keeps the session and waits.
@@ -41,8 +43,11 @@ const DONE_TEXT = {
 // (compare during the exam) or "off" (no reference; nothing to compare with).
 // startedBefore: the exam had started before this page loaded (a reload or a resume).
 // idCheck: the drive asks for an ID ("capture", "waiting" or "done"), or null if it doesn't.
+// running: reloaded in a drive that only records, so the clock never stopped.
+// leaving: what leaving the exam does, as the server last said: { mode, left, used }.
 const ctx = { api: null, rules: null, proctor: null, stream: null, resuming: false,
-              identity: "enroll", startedBefore: false, idCheck: null };
+              identity: "enroll", startedBefore: false, idCheck: null, running: false,
+              leaving: null };
 
 /** The steps this candidate goes through: the ID check only where the drive asks for it. */
 const steps = () => ALL_STEPS.filter((s) => s !== "idcheck" || ctx.idCheck);
@@ -157,49 +162,94 @@ async function startCalibration(checks) {
   });
 }
 
+/** Remember what the server says leaving the exam does now. */
+function noteLeaving({ lock_mode: mode, brief_exits_left: left }) {
+  if (!mode) return;
+  ctx.leaving = { mode, left, used: mode === "grace" && left === 0 };
+  if (ctx.proctor) ctx.proctor.recordsOnly = mode === "flag_only";
+}
+
+async function askLeaving() {
+  try {
+    noteLeaving(await ctx.api.heartbeat());
+  } catch {
+    /* offline: what it said last still stands */
+  }
+  return ctx.leaving;
+}
+
+/** Start the exam, or go back to it. `view`: the page's size, which has just passed the check. */
+async function begin(view, checks) {
+  let times;
+  try {
+    times = await ctx.api.start(ctx.proctor.baseline, checks, PAGE_ID, view);
+  } catch (err) {
+    if (err.code === "exam_locked") locked(null, null);
+    throw err;
+  }
+  ctx.api.save({ inExam: true });
+  ctx.proctor.recordsOnly = ctx.leaving?.mode === "flag_only";
+  go("exam");
+  await ctx.proctor.attachVideo($("#exam-camera")); // not shown: see .camera-feed
+  startExam({ api: ctx.api, proctor: ctx.proctor, times, view, onDone: finish,
+              onLocked: locked, onState: noteLeaving, identity: identityStart() });
+}
+
 /** Fullscreen, nothing beside the page, and what locks the exam. Then the exam itself. */
 function ready(checks) {
   go("ready");
   showReady({
     rules: ctx.rules,
     exam: ctx.api.exam,
+    leaving: askLeaving(),
     resuming: ctx.resuming, // back after an emergency resume or an unlock
-    onStart: async (view) => {
-      let times;
-      try {
-        times = await ctx.api.start(ctx.proctor.baseline, checks, PAGE_ID);
-      } catch (err) {
-        if (err.code === "exam_locked") locked(null, null);
-        throw err;
-      }
-      ctx.api.save({ inExam: true });
-      go("exam");
-      await ctx.proctor.attachVideo($("#exam-camera")); // not shown: see .camera-feed
-      startExam({ api: ctx.api, proctor: ctx.proctor, times, view, onDone: finish,
-                  onLocked: locked, identity: identityStart() });
-    },
+    running: ctx.running,
+    onStart: (view) => begin(view, checks),
   });
 }
 
-/** The exam is locked. `report` is what to tell the server, or null when it knows already. */
+/** The candidate left: the exam is locked, or has yet to be. `report` is what to tell the server,
+ *  or null when it knows already. */
 function locked(report, photo) {
   $("#locked-camera").hidden = !ctx.stream?.active; // off after a reload
-  const shown = showLocked({
+  let wasBrief = false;
+  // The camera and the models are still running, unless the page was reloaded meanwhile.
+  const warm = () => Boolean(ctx.proctor?.baseline);
+  go("locked");
+  return showLocked({
     api: ctx.api,
     rules: ctx.rules,
     report,
     photo,
+    brief: Boolean(report && ctx.leaving?.mode === "grace" && ctx.leaving.left > 0
+                   && ctx.rules?.rules[report.reason]?.forgivable),
+    onBrief: (reason, onView) => {
+      wasBrief = true;
+      go("brief");
+      return showBrief({ api: ctx.api, rules: ctx.rules, reason, onView });
+    },
+    onWaiting: () => {
+      wasBrief = false;
+      go("locked");
+    },
     onUnlocked: () => {
       ctx.resuming = true;
       ctx.startedBefore = true;
-      // The camera and the models are still running, unless the page was reloaded meanwhile.
-      if (ctx.proctor?.baseline) ready();
+      if (wasBrief && ctx.leaving) ctx.leaving = { ...ctx.leaving, left: ctx.leaving.left - 1, used: true };
+      if (!warm()) startCheck().catch(reportFailure);
+      // The page has only just passed the check, so there's nothing to look at first.
+      else if (wasBrief) begin(measureView()).catch(() => { if (document.body.dataset.step === "brief") ready(); });
+      else ready();
+    },
+    onFlagged: () => { // the drive has stopped locking since this page last heard
+      ctx.leaving = { mode: "flag_only", left: 0, used: false };
+      ctx.startedBefore = true;
+      ctx.running = true;
+      if (warm()) begin(measureView()).catch(() => ready());
       else startCheck().catch(reportFailure);
     },
     onEnded: () => finish("closed"),
   });
-  go("locked");
-  return shown;
 }
 
 function stopMonitoring() {
@@ -257,8 +307,10 @@ async function resume(restored) {
   // A refresh mid-flow keeps the session, but only while the server still has it open.
   const { pendingLock, inExam } = restored.saved;
   try {
+    const state = await restored.heartbeat();
     const { status, resuming, identity, started, locked: isLocked, choose_track: chooseTrackNow,
-            id_check: idCheck } = await restored.heartbeat();
+            id_check: idCheck } = state;
+    noteLeaving(state);
     restored.save({ chooseTrack: Boolean(chooseTrackNow) });
     ctx.resuming = Boolean(resuming);
     ctx.identity = identity || "off";
@@ -267,7 +319,13 @@ async function resume(restored) {
     if (status !== "live") return "ended";
     if (isLocked) return "locked";
     // The exam was going on, and this page has only just loaded: they reloaded it, or closed it.
-    return started && !resuming ? "left" : "live";
+    if (!started || resuming) return "live";
+    if (ctx.leaving?.mode !== "flag_only") return "left";
+    // It goes on. The page that closed says so itself; send it again in case it didn't get through.
+    if (pendingLock) await restored.lock(pendingLock).catch(() => {});
+    restored.save({ pendingLock: null });
+    ctx.running = true;
+    return "live";
   } catch (err) {
     // Offline for a moment: keep it. Revoked or deleted: start over.
     if (!err.retryable) return null;
@@ -285,6 +343,7 @@ async function comeBack(api) {
   }
   if (state === "locked" || state === "left") {
     ctx.api = api;
+    ctx.rules ||= await fetchRules().catch(() => null); // the way back measures the page by them
     // A lock this tab couldn't deliver before it was reloaded goes first, under its own id.
     const report = state === "locked" ? null : api.saved.pendingLock || lockReport(RELOADED, clock());
     locked(report, null);

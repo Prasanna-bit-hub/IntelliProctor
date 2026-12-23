@@ -462,9 +462,15 @@ def start_exam(session_id: str):
                   stopped_seconds=max(stopped, 0), rewarned=rewarned)
         exam_lock.back_in_exam(session, now)
     elif session.page_id != page_id:
-        _lock(session, new_uuid(), exam_lock.RELOADED)
-        fail(409, "exam_locked", LOCKED)
+        # In a drive that only records, page_id is empty when the page that left said so itself.
+        if session.page_id is not None or not _reload_recorded(session):
+            _lock(session, new_uuid(), exam_lock.RELOADED)
+        if session.lock_id is not None:
+            fail(409, "exam_locked", LOCKED)
     session.page_id = page_id
+    view = exam_lock.clean_viewport(data.get("view"))
+    if view is not None:
+        session.start_view = view
     session.last_heartbeat_at = now
     db.session.commit()
     notify_admins(session)
@@ -474,6 +480,11 @@ def start_exam(session_id: str):
         "duration_min": session.duration_min,
         "server_now": iso(utcnow()),
     })
+
+
+def _reload_recorded(session: ExamSession) -> bool:
+    last = session.locks[-1] if session.locks else None
+    return last is not None and (last.reason, last.decision) == (exam_lock.RELOADED, "flagged")
 
 
 def _page_id(value) -> str | None:
@@ -488,7 +499,7 @@ def _page_id(value) -> str | None:
 # --------------------------------------------------------------------------- the lock
 
 def _lock(session: ExamSession, lock_id: str, reason: str, **details) -> bool:
-    """Lock the exam, commit and tell the reviewers. False if it was already locked."""
+    """Lock the exam (or record it), commit and tell the reviewers. False if this was known."""
     try:
         _, event = exam_lock.lock_exam(session, lock_id, reason, **details)
     except exam_lock.LockError as exc:
@@ -497,16 +508,26 @@ def _lock(session: ExamSession, lock_id: str, reason: str, **details) -> bool:
     db.session.commit()
     if event is not None:
         notify_admins(session, event, result)
-        exam_lock.announce("locked", session, reason)
+        exam_lock.announce_waiting(session)
     return event is not None
+
+
+def _grace_over(session: ExamSession) -> None:
+    """Commit, and tell the reviewers if a brief exit has just become too long to be one."""
+    over = exam_lock.end_grace(session)
+    db.session.commit()
+    if over:
+        notify_admins(session)
+        exam_lock.announce_waiting(session)
 
 
 @bp.get("/sessions/<session_id>/lock")
 @limiter.limit("60 per minute", key_func=_session_key)
+@one_at_a_time
 def lock_state(session_id: str):
     """The locked screen polls this while a reviewer decides."""
     session = authed_session(session_id, allow_closed=True, allow_locked=True)
-    db.session.commit()
+    _grace_over(session)
     resp = jsonify(exam_lock.candidate_view(session))
     resp.headers["Cache-Control"] = "no-store"
     return resp
@@ -517,8 +538,8 @@ def lock_state(session_id: str):
 @one_at_a_time
 def lock(session_id: str):
     """The candidate left the exam: {"id", "reason", "started_at", "client_now",
-    "viewport_before", "viewport_after", "meta"}. Safe to send again. There is no call here
-    that unlocks: that's a reviewer's, in the admin area."""
+    "viewport_before", "viewport_after", "meta"}. Safe to send again. Where the drive only
+    records, the answer says so with ``flagged`` and the exam goes on."""
     session = authed_session(session_id, allow_closed=True, allow_locked=True)
     if session.status != "live":
         db.session.commit()
@@ -529,15 +550,46 @@ def lock(session_id: str):
     except ValueError:
         fail(400, "invalid_field", "id must be a UUID.", field="id")
     reason = data.get("reason")
+    if not isinstance(reason, str) or reason not in exam_lock.client_reasons():
+        fail(400, "unknown_lock_reason", "That isn’t a reason to lock the exam.")
     client_started = number(data.get("started_at"), "started_at", 0, 1e14)
     client_now = number(data.get("client_now"), "client_now", 0, 1e14)
     age_ms = min(max(client_now - client_started, 0), MAX_EVENT_MS)
-    created = _lock(session, lock_id, reason if isinstance(reason, str) else "",
-                    at=utcnow() - timedelta(milliseconds=age_ms),
+    created = _lock(session, lock_id, reason, at=utcnow() - timedelta(milliseconds=age_ms),
                     before=exam_lock.clean_viewport(data.get("viewport_before")),
                     after=exam_lock.clean_viewport(data.get("viewport_after")),
                     meta=small_dict(data.get("meta"), "meta"))
-    return jsonify(exam_lock.candidate_view(session)), (201 if created else 200)
+    view = exam_lock.candidate_view(session)
+    if any(x.id == lock_id and x.decision == "flagged" for x in session.locks):
+        view["flagged"] = True
+    return jsonify(view), (201 if created else 200)
+
+
+@bp.post("/sessions/<session_id>/lock/return")
+@limiter.limit("60 per minute", key_func=_session_key)
+@one_at_a_time
+def lock_return(session_id: str):
+    """The candidate's page is back and passed the check: {"view", "overlay"}. The server decides
+    whether that was a brief exit, by its own clock. This can't lift a lock that waits for a
+    reviewer; the answer then still says ``locked``."""
+    session = authed_session(session_id, allow_closed=True, allow_locked=True)
+    data = json_body()
+    overlay = number(data.get("overlay"), "overlay", 0, 1)
+    try:
+        forgiven = (session.status == "live"
+                    and exam_lock.come_back(session, exam_lock.clean_viewport(data.get("view")),
+                                            overlay))
+    except exam_lock.LockError as exc:
+        db.session.commit()
+        fail(exc.status, exc.code, exc.message)
+    if forgiven:
+        result = score_session(session)
+        db.session.commit()
+        event = db.session.get(Event, session.locks[-1].event_id)
+        notify_admins(session, event, result)
+    else:
+        _grace_over(session)
+    return jsonify(exam_lock.candidate_view(session))
 
 
 @bp.post("/sessions/<session_id>/heartbeat")
@@ -550,6 +602,8 @@ def heartbeat(session_id: str):
     db.session.commit()
     if ended or gap is not None:
         notify_admins(session, gap)
+    if gap is not None:
+        exam_lock.announce_waiting(session)
     return jsonify(candidate_state(session))
 
 
@@ -563,6 +617,8 @@ def candidate_state(session: ExamSession) -> dict:
         body["locked"] = session.lock_id is not None
         body["started"] = session.started_at is not None
         body["resuming"] = session.paused_since is not None and session.lock_id is None
+        body["lock_mode"] = exam_lock.mode_of(session)
+        body["brief_exits_left"] = exam_lock.brief_exits_left(session)
         body["identity"] = ("enroll" if session.started_at is None
                             else "check" if session.face_reference is not None else "off")
         if session.started_at is None and id_verification.required(session):

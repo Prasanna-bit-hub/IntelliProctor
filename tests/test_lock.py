@@ -14,13 +14,28 @@ from conftest import (
     save_answer,
     start_exam,
 )
+from sqlalchemy import select
 from test_ladder import heartbeat, log_kinds, send, stored, update
 
 from intelliproctor import heartbeats
 from intelliproctor.extensions import db
-from intelliproctor.models import ExamSession, iso, utcnow
+from intelliproctor.models import Exam, ExamSession, iso, utcnow
 from intelliproctor.outcome import session_outcome
 from intelliproctor.services import sweep_stale_sessions
+
+
+@pytest.fixture(autouse=True)
+def strict(app):
+    """Every lock waits for a reviewer. The other modes are in test_lock_modes.py."""
+    set_mode(app, "strict")
+
+
+def set_mode(app, mode):
+    with app.app_context():
+        for exam in db.session.scalars(select(Exam)):
+            exam.lock_mode = mode
+        db.session.commit()
+
 
 BEFORE = {"width": 1920, "height": 1080, "screen_width": 1920, "screen_height": 1080,
           "zoom": 1, "fullscreen": True}
@@ -338,26 +353,28 @@ def gaps(app, session_id):
 
 def check(app):
     with app.app_context():
-        return heartbeats.flag_quiet_sessions()
+        return heartbeats.lock_quiet_sessions()
 
 
-def test_a_page_that_goes_quiet_is_flagged_until_it_is_back(watched, client, candidate):
+def test_a_page_that_goes_quiet_is_locked(watched, client, candidate):
     session_id = candidate[0]
     assert check(watched) == 0
     update(watched, session_id, last_heartbeat_at=utcnow() - timedelta(seconds=90))
     assert check(watched) == 1
-    assert check(watched) == 0  # one event for one gap
-    assert gaps(watched, session_id) == [(True, 90)]
-    heartbeat(client, candidate)
+    assert check(watched) == 0  # one lock for one gap
     assert gaps(watched, session_id) == [(False, 90)]
+    assert heartbeat(client, candidate).get_json()["locked"] is True
     after = stored(watched, session_id)
-    assert after.integrity_score == 100
-    assert after.review_reasons == ["“Lost contact with the exam page” was recorded"]
+    assert after.integrity_score == 100  # a dropped connection isn't misconduct
+    # The clock ran until the lock, so cutting the connection gains no time.
+    assert utcnow() - after.paused_since < timedelta(seconds=30)
+    assert after.review_reasons == ["the exam was locked once",
+                                    "“Lost contact with the exam page” was recorded"]
 
 
-def test_a_gap_the_watcher_missed_is_recorded_when_the_page_is_back(watched, client, candidate):
+def test_a_gap_the_watcher_missed_locks_when_the_page_is_back(watched, client, candidate):
     update(watched, candidate[0], last_heartbeat_at=utcnow() - timedelta(seconds=75))
-    heartbeat(client, candidate)
+    assert heartbeat(client, candidate).get_json()["locked"] is True
     assert gaps(watched, candidate[0]) == [(False, 75)]
 
 

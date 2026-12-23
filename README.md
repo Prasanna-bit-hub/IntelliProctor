@@ -49,7 +49,7 @@ flowchart LR
    On a drive with the ID check, they then photograph their ID close up and holding it beside their face. See [ID document check](#id-document-check).
 3. Three seconds of looking at a dot records their normal head position, so "looking away" is measured from where they actually sit.
 4. During the exam a rule has to hold for a set time before it counts. Looking away for five seconds produces one event with a duration and one photo, not five alerts. The candidate sees a "Proctoring active" marker instead of their camera, so the edges of the frame aren't on show; the preview is only there during the setup check.
-   Leaving the exam, or opening a panel beside or over it, locks it at once until an admin decides. See [Exam lock](#exam-lock).
+   Leaving the exam, or opening a panel beside or over it, locks it at once. Each drive chooses whether one brief exit is forgiven. See [Exam lock](#exam-lock).
 5. Each candidate gets their own draw of questions from their track's sections, and sees one question at a time. A timed section has its own clock, which starts when the candidate opens it, and a section can limit the time for each question. See [How questions are shown](#how-questions-are-shown). Answers are saved as the candidate picks them, and the server marks the paper however the exam ends. The answer key never leaves the server.
 6. If integrity keeps falling, the candidate is warned twice, and then the server ends the exam. The candidate can ask a reviewer to let them continue.
 7. The admin sees events arrive live, and can read the timeline, check each answer, change the verdict or the outcome with a note, and download a PDF or a CSV of the drive's results.
@@ -158,7 +158,7 @@ A browser's AI side panel (Copilot in Edge, Gemini in Chrome, Comet's assistant,
 
 **This is not full protection.** It catches the panels and habits it was built for. [What it can't see](docs/exam-lock-checklist.md#what-it-cant-see) is listed with the checks to run in each browser before you rely on it.
 
-**Before the start.** **Start exam** stays off until the page is in fullscreen, fills the screen (browser zoom is allowed for), and has nothing covering it. The page lists what locks the exam.
+**Before the start.** **Start exam** stays off until the page is in fullscreen, fills the screen (browser zoom is allowed for), and has nothing covering it. The page lists what locks the exam, and says what this drive does about it.
 
 | What locks it | When | Points |
 | --- | --- | --- |
@@ -169,6 +169,7 @@ A browser's AI side panel (Copilot in Edge, Gemini in Chrome, Comet's assistant,
 | Something added to the page, such as an extension's panel, covers 10% of it or more | Still so after 0.5 s | 4.5 |
 | A phone in 4 camera frames in a row, at 65% certainty or more | About 2 s | 0, on top of **Phone detected** |
 | Reloading or closing the page, or opening the exam somewhere else | At once | 1 |
+| No word from the page (a lost connection) | After a minute | 0 |
 
 While it's locked:
 
@@ -176,11 +177,29 @@ While it's locked:
 - The clock stops. The time until the candidate is back in the exam is added to their deadline.
 - A reload, another browser or checking in again leads back to the locked page.
 
-**Admins** get a notice, a count on the Sessions link, and a **Locked exams** panel with the reason, the time, a photo and how often it happened before. **Unlock** lets the candidate back in, once they're in fullscreen and pass the check from before the start. **End exam** marks the answers saved so far. Both are recorded with who did it and when. A passed exam that was locked always needs a review.
+**The lock mode.** Under **When a candidate leaves the exam**, each drive has one of three:
 
-Only a signed-in admin can unlock. The server checks that on every request, and nothing the candidate's page can call unlocks an exam. In the database, row-level security is on for every table with no policies, so Supabase's public API can't read or change a lock.
+| Mode | What a lock does |
+| --- | --- |
+| **Strict** | Every lock waits for an admin. For high-stakes drives. |
+| **Grace** (every drive, unless you change it) | One brief exit in each exam is forgiven. Every other lock waits for an admin. |
+| **Flag only** | Nothing locks. Each one is recorded as a high event with a photo (a reload or a lost connection has none), and a pass always needs a review. For practice drives. The automatic end for low integrity still applies, unless you set that to Never. |
 
-The page also sends a heartbeat every 15 seconds. After a minute of silence, **Lost contact with the exam page** opens on the session.
+Changing the mode applies to the next lock, also for candidates who are in the exam. If there are any, the page asks first. Every lock keeps the mode it happened under.
+
+**A brief exit** is a reload, another tab, window or app, leaving fullscreen, or a lost connection. The candidate sees “You left the exam for a moment” with a button back to fullscreen, and goes on by themselves if the page passes the check from before the start within 8 seconds. After a reload the camera check follows, with the clock still stopped. A brief exit costs 3 points instead of what the reason costs, and a pass needs a review. A side panel, something over the page and a phone are never forgiven, and neither is a second exit.
+
+The server measures the time, from when the page left to when it passed the check, and compares the page with its size at the start. The page can't send a duration. For a lost connection, the 8 seconds start when the exam locks, a minute after the last contact.
+
+**Admins** get a notice, a count on the Sessions link, and a **Locked exams** panel: the longest wait first, with the reason, a running clock, a photo and how often it happened before. **Unlock** lets the candidate back in, once they're in fullscreen and pass the check from before the start. **End exam** marks the answers saved so far. Both are recorded with who did it and when. A passed exam that was locked always needs a review.
+
+Brief exits aren't in the panel. They're a count in the sessions list and on the session's timeline. The session page and the PDF list every lock, with the mode, the time away, and who settled it and when.
+
+**A network outage** locks many exams at once. When 5 or more in one drive lose contact or reload within a minute, the panel shows “Possible network outage” with **Unlock all of these**. It needs a note and has to be held, and it leaves exams that locked for another reason alone. If a page reports a side panel once it's back online, that becomes the reason, and an exam that was already unlocked locks again. Each candidate still has to pass the check.
+
+Once a lock waits, only a signed-in admin can lift it. The server checks that on every request, and the candidate's page can only ask whether its exit was brief. In the database, row-level security is on for every table with no policies, so Supabase's public API can't read or change a lock.
+
+The page sends a heartbeat every 15 seconds. After a minute of silence the server locks the exam itself. The clock runs until then, so cutting the connection gains no time.
 
 ### How questions are shown
 
@@ -207,11 +226,10 @@ These go on the candidate's timeline for a reviewer to weigh. None of them locks
 | AI browser | The browser said at check-in that it's a known AI browser. Many say they're Chrome, so its absence proves nothing. |
 | ◆ Fast on a hard question | At least two hard or expert questions were answered in less time than it takes to read them plus 5 seconds. |
 | ◆ Answers at a steady pace | At least 8 answers took nearly the same time each. |
-| ◆ Lost contact with the exam page | No heartbeat for a minute. |
 
 The timeline also shows which question was on screen, and each event says which question it happened on. **Answers and device** shows the time spent on each question.
 
-The limits for all of this are in [`rules.json`](intelliproctor/rules.json) under `lock`, `heartbeat`, `looks`, `answers` and `ai_browsers`. The last two aren't sent to the candidate's page.
+The limits for all of this are in [`rules.json`](intelliproctor/rules.json) under `lock`, `heartbeat`, `grace`, `outage`, `looks`, `answers` and `ai_browsers`. `grace`, `outage`, `answers` and `ai_browsers` aren't sent to the candidate's page.
 
 ### Warnings, the automatic end, and emergency resume
 
@@ -422,7 +440,8 @@ You are responsible for having a lawful basis to proctor people where you are.
 ## Limitations
 
 - **The exam lock doesn't stop every assistant.** A panel that floats over the page without taking focus, a desktop app that takes screenshots, an assistant that opens nothing, a second device out of view, and a page the candidate has tampered with can all go unseen. [The full list](docs/exam-lock-checklist.md#what-it-cant-see) is with the checks.
-- **Locks can be false alarms.** A notification that takes the focus, or a phone-shaped object held up to the camera, locks the exam too. Someone has to be there to unlock while an exam runs.
+- **Locks can be false alarms.** A notification that takes the focus, or a phone-shaped object held up to the camera, locks the exam too. Someone has to be there to unlock while an exam runs, unless the drive only flags.
+- **A brief exit can be misused.** In Grace, a candidate gets one exit of a few seconds, and a page that someone has tampered with can call a side panel a reload. The page's size on return is checked, but the page measures it. Use Strict where that matters.
 - **Browser signals can be bypassed.** A candidate who controls their browser can fake events, use a virtual camera, or use a second device out of view. Missing events don't prove that nothing happened.
 - **Detection makes mistakes.** Poor light, glasses, unusual camera angles and slow devices cause both false alarms and misses. Look at the snapshot before acting on a flag.
 - **It hasn't been tested for bias.** Accuracy across skin tones, head coverings and disabilities hasn't been measured here. People who move or look around because of a disability may be flagged more often. Face recognition is known to be less accurate for some groups; measure it on your own candidates with `scripts/identity_eval.py` before relying on it.
@@ -452,7 +471,7 @@ intelliproctor/
   section_clock.py         timed sections
   question_clock.py        one question at a time: its time limit and the time spent on it
   text_version.py          who gets questions as text instead of pictures
-  exam_lock.py             locking the exam, and an admin's decision to unlock or end it
+  exam_lock.py             locking the exam: the modes, brief exits, outages, an admin's decision
   heartbeats.py            noticing an exam page that has gone quiet
   ai_browsers.py           recording a browser that says it's an AI browser
   answer_patterns.py       fast answers to hard questions, and a steady pace

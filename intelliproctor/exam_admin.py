@@ -24,6 +24,7 @@ from .admin import LogoutForm, _stored_photo
 from .exams import (
     ExamError,
     apply_exam_fields,
+    confirm_lock_mode,
     duplicate_exam,
     ensure_unlocked,
     exam_dict,
@@ -216,8 +217,9 @@ def api_exam(exam_id: int):
 @bp.patch("/api/exams/<int:exam_id>")
 @login_required
 def api_update_exam(exam_id: int):
-    exam = _exam(exam_id)
-    apply_exam_fields(exam, _body(), partial=True)
+    exam, data = _exam(exam_id), _body()
+    confirm_lock_mode(exam, data)
+    apply_exam_fields(exam, data, partial=True)
     _still_ready(exam)
     db.session.commit()
     return _detail(exam)

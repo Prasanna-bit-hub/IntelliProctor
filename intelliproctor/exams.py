@@ -23,6 +23,7 @@ from .models import (
     DIFFICULTIES,
     ID_DOCUMENTS,
     ID_POLICIES,
+    LOCK_MODES,
     QUESTION_KINDS,
     RELEASE_POLICIES,
     SELECTION_MODES,
@@ -71,14 +72,15 @@ SETTING_LIMITS = {
 }
 FLAGS = ("shuffle_questions", "shuffle_options", "active", "id_check", "roster_only")
 CHOICES = {"selection_mode": SELECTION_MODES, "release_policy": RELEASE_POLICIES,
-           "id_policy": ID_POLICIES}
+           "id_policy": ID_POLICIES, "lock_mode": LOCK_MODES}
 # A new drive starts closed, with these settings, until the admin changes them.
 EXAM_DEFAULTS = {"duration_min": 20, "pass_percent": 50, "eligibility_min_integrity": 70,
                  "auto_end_below": 50, "max_resumes": 1, "shuffle_questions": True,
                  "shuffle_options": True, "show_result_to_candidate": False, "active": False,
                  "selection_mode": "candidate_picks", "release_policy": "manual",
                  "id_check": True, "id_policy": "hold_for_approval",
-                 "id_approval_timeout_min": 10, "attempts_allowed": 1, "roster_only": False}
+                 "id_approval_timeout_min": 10, "attempts_allowed": 1, "roster_only": False,
+                 "lock_mode": "grace"}
 POLICY_KEYS = ("pass_percent", "eligibility_min_integrity", "auto_end_below", "max_resumes",
                "id_check", "id_policy", "id_approval_timeout_min")
 MAX_TAGS, MAX_TAG_LEN = 10, 40
@@ -562,6 +564,24 @@ def session_count(exam: Exam) -> int:
     return db.session.scalar(
         select(func.count()).select_from(ExamSession).where(ExamSession.exam_id == exam.id)
     ) or 0
+
+
+def live_count(exam: Exam) -> int:
+    return db.session.scalar(select(func.count()).select_from(ExamSession).where(
+        ExamSession.exam_id == exam.id, ExamSession.status == "live")) or 0
+
+
+def confirm_lock_mode(exam: Exam, data: dict) -> None:
+    """Candidates in the exam read the old rules, so changing them takes a second yes."""
+    mode = data.get("lock_mode")
+    if mode not in LOCK_MODES or mode == exam.lock_mode or data.get("confirm_live") is True:
+        return
+    live = live_count(exam)
+    if live:
+        raise ExamError(
+            f"{live} {'candidate is' if live == 1 else 'candidates are'} in this drive now. The "
+            "new setting applies the next time one of their exams would lock.", "lock_mode", 409,
+            "live_sessions", live=live)
 
 
 def exam_locked(exam: Exam) -> bool:

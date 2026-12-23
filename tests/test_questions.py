@@ -53,7 +53,8 @@ def pass_time(app, session_id, seconds):
         dated = [(session, ("started_at", "paused_since")),
                  *((event, ("started_at",)) for event in session.events),
                  *((entry, ("at",)) for entry in session.log),
-                 *((row, ("locked_at", "decided_at", "resumed_at")) for row in session.locks)]
+                 *((row, ("locked_at", "decided_at", "resumed_at", "grace_until"))
+                   for row in session.locks)]
         for row, fields in dated:
             for field in fields:
                 if (at := getattr(row, field)) is not None:

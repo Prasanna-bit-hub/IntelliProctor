@@ -4,6 +4,8 @@
 // candidate moves on. The answer key never reaches the browser.
 import { $, h, setText } from "../lib/dom.js";
 import { formatLimit, formatMarks, marksLabel } from "../lib/format.js";
+import { enterFullscreen } from "../detectors/browser-events.js";
+import { RELOADED } from "../engine/leave-watch.js";
 import { clock, sleep } from "../lib/net.js";
 import { initHold } from "../ui/hold.js";
 import { handoff, showSkeleton } from "../ui/skeleton.js";
@@ -22,6 +24,15 @@ const SAVE_TEXT = {
 
 const WARNING_TEXT = "The proctoring system has noticed several problems. Keep your face in view and stay on this page.";
 const WARNING_TTL = 12000;
+// Where nothing locks. Said as facts: a reviewer decides what they mean.
+const RECORDED = {
+  tab_hidden: "You left this page. That was recorded.",
+  window_blur: "You went to another window. That was recorded.",
+  fullscreen_exit: "You left fullscreen. That was recorded.",
+  viewport_shrunk: "Something opened beside the exam. That was recorded. Close it to carry on.",
+  page_overlay: "Something is covering part of the exam. That was recorded. Close it to carry on.",
+  phone_confirmed: "The camera saw a phone. That was recorded. Put it out of reach.",
+};
 
 const pad = (n) => String(n).padStart(2, "0");
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -63,9 +74,9 @@ let onHeld = () => {};
  * before. One of these runs once: onDone(reason) when the exam is over ("submitted", "time_up"
  * or "closed": ended from the server side, by a reviewer or by the proctoring system, which the
  * caller asks the server about), or onLocked(report, photo) when the candidate left it, with the
- * questions already gone from the page.
+ * questions already gone from the page. onState(state) gets what the server says meanwhile.
  */
-export function startExam({ api, proctor, times, view, onDone, onLocked, identity = null }) {
+export function startExam({ api, proctor, times, view, onDone, onLocked, onState = () => {}, identity = null }) {
   const listeners = new AbortController();
   const { signal } = listeners;
   const toasts = createToasts();
@@ -483,8 +494,26 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   // ---------------------------------------------------------------- warnings
 
   // The server keeps the score and decides the warnings; the page never sees the score itself.
+  /** This drive doesn't lock: say that it was seen, and offer the way back to fullscreen. */
+  function onRecorded(report, sent) {
+    if (report?.reason === RELOADED) {
+      // The page is closing. If the server doesn't hear it from here, the next page tells it.
+      api.save({ pendingLock: report });
+    } else if (report) {
+      const back = { label: "Go back to fullscreen", run: async () => {
+        if (await enterFullscreen()) toasts.clear("outside");
+      } };
+      const text = RECORDED[report.reason] || "That was recorded.";
+      if (report.reason === "fullscreen_exit") toasts.show("outside", text, { action: back });
+      else toasts.show("recorded", text, { ttl: WARNING_TTL });
+    } else if (api.saved.pendingLock?.id === sent.id) {
+      api.save({ pendingLock: null });
+    }
+  }
+
   function onServerState(state) {
     if (over) return;
+    onState(state);
     if (state.warning >= 2 && !state.acknowledged) {
       if (!warningDialog.open) {
         if (dialog.open) dialog.close();
@@ -636,6 +665,7 @@ export function startExam({ api, proctor, times, view, onDone, onLocked, identit
   };
 
   proctor.onLocked = leave;
+  proctor.onRecorded = onRecorded;
 
   $("#exam-body").hidden = false;
   $("#submitting").hidden = true;

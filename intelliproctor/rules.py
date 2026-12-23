@@ -25,8 +25,9 @@ RULE_FIELDS = {
 }
 # Optional. server_only: the browser may never send it. flags_session: one of them makes the
 # computed verdict FLAGGED. needs_review: one of them makes a pass Needs review, whatever the
-# score. locks_exam: it locks the exam (exam_lock.py).
-OPTIONAL_FLAGS = ("server_only", "flags_session", "needs_review", "locks_exam")
+# score. locks_exam: it locks the exam (exam_lock.py). forgivable: in a drive with grace, a brief
+# exit for this reason can be forgiven.
+OPTIONAL_FLAGS = ("server_only", "flags_session", "needs_review", "locks_exam", "forgivable")
 # When the exam locks, how soon a page that has gone quiet is flagged, which looks away from the
 # screen repeat, and which answers are worth a look: (default, lowest, highest) for each setting.
 # The tolerances are shares of the width (0.05 = 5% narrower).
@@ -40,6 +41,15 @@ LOCK_SETTINGS = {
     "phone_frames": (4, 2, 60),             # how many frames in a row (two a second)
 }
 HEARTBEAT_SETTINGS = {"interval_ms": (15000, 3000, 60000), "flag_after_ms": (60000, 5000, 600000)}
+GRACE_SETTINGS = {
+    "grace_away_seconds": (8, 1, 120),  # back within this, on the server's clock
+    "grace_per_session": (1, 0, 10),    # so many brief exits are forgiven
+    "grace_penalty": (3, 0, 50),        # points one costs, instead of what the reason costs
+}
+OUTAGE_SETTINGS = {
+    "outage_min_sessions": (5, 2, 1000),      # so many exams of one drive locked by a lost
+    "outage_window_seconds": (60, 5, 3600),   # connection or a reload within this time
+}
 LOOK_SETTINGS = {
     "min_ms": (3000, 500, 30000),           # a look this long counts
     "repeats": (3, 2, 20),                  # so many at one spot
@@ -55,7 +65,7 @@ ANSWER_SETTINGS = {
     "rhythm_spread": (0.2, 0, 1),     # steady: standard deviation over average, at most
 }
 # For the server only: sending them would tell a candidate how to stay under them.
-NOT_PUBLIC = ("answers", "ai_browsers")
+NOT_PUBLIC = ("answers", "ai_browsers", "grace", "outage")
 IDENTITY_DEFAULTS = {
     "check_interval_ms": 45000,
     "grace_ms": 15000,
@@ -112,8 +122,11 @@ def validate_rules(data: dict) -> dict:
         for flag in OPTIONAL_FLAGS:
             if not isinstance(rule.get(flag, False), bool):
                 raise RulesError(f"rule {name}: {flag} must be true or false")
+        if rule.get("forgivable") and not rule.get("locks_exam"):
+            raise RulesError(f"rule {name}: only a reason to lock can be forgivable")
     for name, known in (("lock", LOCK_SETTINGS), ("heartbeat", HEARTBEAT_SETTINGS),
-                        ("looks", LOOK_SETTINGS), ("answers", ANSWER_SETTINGS)):
+                        ("looks", LOOK_SETTINGS), ("answers", ANSWER_SETTINGS),
+                        ("grace", GRACE_SETTINGS), ("outage", OUTAGE_SETTINGS)):
         _check_settings(name, data.get(name, {}), known)
     browsers = data.get("ai_browsers", {})
     if not isinstance(browsers, dict) or not all(
@@ -160,6 +173,18 @@ def heartbeat_settings(rules: dict | None = None) -> dict:
 
 def answer_settings(rules: dict | None = None) -> dict:
     return _with_defaults((rules or load_rules()).get("answers", {}), ANSWER_SETTINGS)
+
+
+def lock_settings(rules: dict | None = None) -> dict:
+    return _with_defaults((rules or load_rules()).get("lock", {}), LOCK_SETTINGS)
+
+
+def grace_settings(rules: dict | None = None) -> dict:
+    return _with_defaults((rules or load_rules()).get("grace", {}), GRACE_SETTINGS)
+
+
+def outage_settings(rules: dict | None = None) -> dict:
+    return _with_defaults((rules or load_rules()).get("outage", {}), OUTAGE_SETTINGS)
 
 
 def public_rules() -> dict:

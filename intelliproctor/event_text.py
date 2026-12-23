@@ -8,6 +8,7 @@ wrong type is left out, and text is cut short.
 from __future__ import annotations
 
 from .models import Event
+from .rules import rule_for
 
 SPOTS = {"left": "to their left", "right": "to their right", "up": "above the screen",
          "down": "below the screen", "down_left": "down and to their left",
@@ -67,6 +68,12 @@ def detail(event: Event) -> str:
             if looks is None or within is None or spot is None:
                 return ""
             return f"{_count(looks, 'long look', 'long looks')} {spot} within {round(within)} s."
+        case "brief_exit":
+            reason = meta.get("reason") if isinstance(meta.get("reason"), str) else ""
+            label, away = (rule_for(reason) or {}).get("label"), _number(meta, "away_s")
+            if label is None or away is None:
+                return ""
+            return f"{label}. Back in fullscreen after {round(away)} s."
         case "focus_blip":
             return "Back before the exam had to lock."
         case "copy_paste":

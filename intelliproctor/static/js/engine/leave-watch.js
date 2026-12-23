@@ -1,4 +1,5 @@
 // Has the candidate left the exam? Decides when to lock it, from measurements the page takes.
+// Where the drive only records, it tells each time instead, and keeps watching.
 // No DOM here: tests/js/leave-watch.test.mjs runs it under Node.
 //
 // Hidden and out of fullscreen lock at once. A lost focus, a changed window size or something
@@ -56,18 +57,20 @@ export class Baseline {
 
 /**
  * Watches from start() until something locks the exam, then calls onLeave(reason, { before,
- * after, meta }) once. `measure()` answers { visible, focused, view, overlay } for this moment;
+ * after, meta }) once. While `locks()` is false it calls it for every reason, each time that one
+ * begins, and doesn't stop. `measure()` answers { visible, focused, view, overlay } for this moment;
  * overlay, if anything was added to the page, is { share, what } (engine/overlay.js). onBlip()
  * runs when the focus was lost and back before the second look.
  */
 export class LeaveWatch {
-  constructor({ rules, measure, onLeave, onZoom = () => {}, onBlip = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
-    Object.assign(this, { rules, measure, onLeave, onZoom, onBlip });
+  constructor({ rules, measure, onLeave, locks = () => true, onZoom = () => {}, onBlip = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+    Object.assign(this, { rules, measure, onLeave, locks, onZoom, onBlip });
     // Called as plain functions: a browser's own refuse any other `this`.
     this.setTimer = (fn, ms) => setTimer(fn, ms);
     this.clearTimer = (id) => clearTimer(id);
     this.timer = null;
     this.suspected = null; // what the second look is waiting to confirm
+    this.told = new Set(); // what's going on and has been told, while nothing locks
     this.on = false;
   }
 
@@ -87,7 +90,8 @@ export class LeaveWatch {
   check() {
     if (!this.on) return;
     const now = this.measure();
-    if (!now.visible) this.#leave("tab_hidden", now);
+    if (!this.locks()) this.#note(now);
+    else if (!now.visible) this.#leave("tab_hidden", now);
     else if (!now.view.fullscreen) this.#leave("fullscreen_exit", now);
     else if (this.timer === null) {
       this.suspected = this.#suspect(now);
@@ -103,10 +107,39 @@ export class LeaveWatch {
     return now.focused ? null : "window_blur";
   }
 
+  /** Nothing locks: tell what has begun since the last look, and forget what is over. */
+  #note(now, second = false) {
+    const sure = !now.visible ? "tab_hidden" : !now.view.fullscreen ? "fullscreen_exit" : null;
+    // Out of fullscreen the page is smaller for that reason alone, so only the focus counts.
+    const maybe = !now.visible ? null : !sure ? this.#suspect(now) : now.focused ? null : "window_blur";
+    if (now.visible) {
+      for (const old of this.told) if (old !== sure && old !== maybe) this.told.delete(old);
+    }
+    const suspected = second ? this.suspected : null;
+    if (second) this.suspected = null;
+    if (sure && !this.told.has(sure)) {
+      this.told.add(sure);
+      this.#tell(sure, now);
+    }
+    if (maybe && !this.told.has(maybe)) {
+      if (second) {
+        this.told.add(maybe);
+        this.#tell(maybe, now);
+      } else if (this.timer === null) {
+        this.suspected = maybe;
+        this.timer = this.setTimer(() => this.#recheck(), this.rules.recheck_ms);
+      }
+    } else if (suspected === "window_blur" && now.visible && !maybe) this.onBlip();
+  }
+
   #recheck() {
     this.timer = null;
     if (!this.on) return;
     const now = this.measure();
+    if (!this.locks()) {
+      this.#note(now, true);
+      return;
+    }
     const reason = this.#suspect(now);
     if (reason && now.visible && now.view.fullscreen) this.#leave(reason, now);
     else {
@@ -121,8 +154,12 @@ export class LeaveWatch {
   }
 
   #leave(reason, now) {
+    if (this.locks()) this.stop();
+    this.#tell(reason, now);
+  }
+
+  #tell(reason, now) {
     const before = this.baseline.view;
-    this.stop();
     this.onLeave(reason, { before, after: now.view, ...(reason === OVERLAY && { meta: now.overlay }) });
   }
 }

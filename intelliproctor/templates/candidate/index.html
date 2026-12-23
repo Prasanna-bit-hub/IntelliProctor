@@ -5,8 +5,8 @@
     <p class="ledger__text">Whether your face is in view and where you’re looking, other people or a phone in
       the frame, and talking. We also note which browser you use, anything an extension adds to the
       page, and how long you spend on each question. Leaving the exam’s tab, window or fullscreen,
-      opening a panel beside or over it, or a phone in clear view locks the exam until an admin
-      unlocks it.</p></li>
+      opening a panel beside or over it, or a phone in clear view is recorded and can lock the
+      exam. You’ll see your exam’s rules before you start.</p></li>
   <li><span class="label ledger__n">02 / 07</span><h3 class="ledger__term">Your face</h3>
     <p class="ledger__text">We compare your face to your check-in photo to confirm it’s you, at check-in and
       now and then during the exam.</p></li>
@@ -434,7 +434,7 @@
           <li><strong>Leaving fullscreen.</strong></li>
           <li><strong>Reloading or closing</strong> this page.</li>
         </ul>
-        <p>A locked exam hides your questions and stops the clock. Only an admin can unlock it, so you may have to wait. Your saved answers are kept.</p>
+        <p id="ready-rules-text"></p>
         <p class="muted">Turn off notifications and close your other apps now, so nothing pops up over the exam.</p>
         <p class="muted">Questions are shown as pictures. If you use a screen reader, ask the exam’s admin for the text version before you start.</p>
       </section>
@@ -560,12 +560,22 @@
     </dialog>
   </section>
 
+  <!-- A brief exit, in a drive that forgives one: straight back to fullscreen, and the exam goes
+       on. When that takes too long, the locked page below takes over. -->
+  <section class="step step--done step--brief" id="step-brief" data-step="brief" aria-labelledby="brief-title" hidden>
+    <h1 id="brief-title" class="display" tabindex="-1">You left the exam for a moment.</h1>
+    <p class="lede" id="brief-text"></p>
+    <button class="button" type="button" id="brief-fullscreen">Go back to fullscreen</button>
+    <p class="done__note" id="brief-status" role="status"></p>
+    <p class="done__note">Your questions are hidden and the clock has stopped. Take too long, and an admin has to let you back in.</p>
+  </section>
+
   <!-- Locked: the candidate left the exam. The questions are gone from the page, and the server
        sends none until a reviewer unlocks it. -->
   <section class="step step--done step--locked" id="step-locked" data-step="locked" aria-labelledby="locked-title" hidden>
     <h1 id="locked-title" class="display" tabindex="-1">Exam locked.</h1>
     <p class="lede" id="locked-text"></p>
-    <div class="emergency emergency--waiting" role="status">
+    <div class="emergency emergency--waiting" id="locked-waiting" role="status">
       <span class="emergency__pulse" aria-hidden="true"></span>
       <div>
         <p class="emergency__title">Waiting for an admin to unlock it.</p>

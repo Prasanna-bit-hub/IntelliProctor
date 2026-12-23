@@ -40,7 +40,7 @@ const TOAST_MS = 15000;
 /** A reviewer's toast: stays 15 s, or until dismissed. Never steals focus. */
 export function adminToast(message, { href = null, linkText = "Review" } = {}) {
   const region = $("#admin-toasts");
-  if (!region) return;
+  if (!region) return null;
   const toast = h("div", { class: "admin-toast" },
     h("p", {}, message),
     h("div", { class: "admin-toast__actions" },
@@ -48,6 +48,18 @@ export function adminToast(message, { href = null, linkText = "Review" } = {}) {
       h("button", { class: "link", type: "button", onclick: () => toast.remove() }, "Dismiss")));
   region.append(toast);
   setTimeout(() => toast.remove(), TOAST_MS);
+  return toast;
+}
+
+// When a network goes away many exams lock at once: one toast that counts, not one for each.
+let lockToast = null;
+function onLockDefault(payload) {
+  const more = Boolean(lockToast?.isConnected);
+  lockToast?.remove();
+  lockToast = more
+    ? adminToast(`${payload.waiting} exams are locked and waiting for you.`, { href: "/admin/sessions", linkText: "Open sessions" })
+    : adminToast(`${payload.candidate_name}’s exam is locked: ${payload.label}.`,
+                 { href: `/admin/sessions/${encodeURIComponent(payload.session_id)}`, linkText: "Open session" });
 }
 
 function onEmergencyDefault(payload) {
@@ -100,10 +112,7 @@ export function connectLive({ onUpdate = () => {}, onDeleted = () => {}, onRecon
   socket.on("lock", (payload) => {
     if (!payload) return;
     showWaiting({ locked: payload.waiting });
-    if (payload.kind === "locked") {
-      adminToast(`${payload.candidate_name}’s exam is locked: ${payload.label}.`,
-                 { href: `/admin/sessions/${encodeURIComponent(payload.session_id)}`, linkText: "Open session" });
-    }
+    if (payload.kind === "locked") onLockDefault(payload);
     onLock(payload);
   });
   socket.on("idcheck", (payload) => {

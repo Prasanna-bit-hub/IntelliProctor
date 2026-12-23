@@ -1,13 +1,10 @@
 // The last screen before the exam, and before going back to it after a resume or an unlock: what
-// locks the exam, then fullscreen with nothing open beside the page. Start stays off until both
-// are true, and is checked again when it's pressed.
-import { enterFullscreen, measureView, onViewChange } from "../detectors/browser-events.js";
-import { createOverlayWatch } from "../detectors/overlays.js";
-import { missingWidth } from "../engine/leave-watch.js";
+// locks the exam in this drive, then fullscreen with nothing open beside the page. Start stays off
+// until both are true, and is checked again when it's pressed.
+import { enterFullscreen, measureView } from "../detectors/browser-events.js";
 import { $, setText } from "../lib/dom.js";
-import { clock } from "../lib/net.js";
+import { createGate } from "./gate.js";
 
-const POLL_MS = 200;
 const SR_STATE = { pending: "waiting", running: "checking", pass: "passed", fail: "needs attention" };
 const FULLSCREEN = {
   pass: "On. Stay in it until you submit.",
@@ -21,19 +18,38 @@ const BESIDE = {
   over: "Something is covering part of this page, such as a browser extension’s panel. Close it or turn that extension off to carry on.",
 };
 
-/** onStart(view) starts the exam; it may reject to show why it couldn't. */
-export function showReady({ rules, exam, resuming = false, onStart }) {
+const times = (n) => (n === 1 ? "once" : `up to ${n} times`);
+
+/** What leaving the exam does here, in plain words: { title, text }. `left`: how many more brief
+ *  exits this candidate would be forgiven. */
+export function lockRules({ mode = "strict", left = 0, used = false } = {}) {
+  const locked = "A locked exam hides your questions and stops the clock. Your saved answers are kept.";
+  if (mode === "flag_only") {
+    return { title: "These are recorded",
+             text: "This exam doesn’t lock. Each of these is recorded, usually with a photo from your camera, and a person looks at it afterwards." };
+  }
+  if (mode === "grace" && left > 0) {
+    return { title: "These lock your exam",
+             text: `If you leave the exam ${times(left)} for a few seconds (say, an accidental reload), you can go back in. It’s still recorded. After that, or if you open a side panel, the exam locks until an admin unlocks it. ${locked}` };
+  }
+  return { title: "These lock your exam",
+           text: mode === "grace" && used
+             ? `You’ve already been let back in after leaving the exam. From now on, any of these locks it until an admin unlocks it, so you may have to wait. ${locked}`
+             : "A locked exam hides your questions and stops the clock. Only an admin can unlock it, so you may have to wait. Your saved answers are kept." };
+}
+
+/** `leaving` resolves to what lockRules() needs. `running`: the clock hasn't stopped (a reload in
+ *  a drive that only records). onStart(view) starts the exam; it may reject to show why it
+ *  couldn't. */
+export function showReady({ rules, exam, leaving, resuming = false, running = false, onStart }) {
   const off = new AbortController();
   const { signal } = off;
-  const label = resuming ? "Continue exam" : "Start exam";
+  const label = resuming || running ? "Continue exam" : "Start exam";
   const start = $("#ready-start");
   const full = $("#ready-fullscreen");
   const problem = $("#ready-error");
   const items = { fullscreen: $("#ready-check-fullscreen"), beside: $("#ready-check-beside") };
-  const overlays = createOverlayWatch();
   let starting = false;
-  let since = 0;      // how long the answer below has been the same
-  let last = null;
 
   function set(name, state, detail) {
     const li = items[name];
@@ -42,22 +58,7 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
     setText(li.querySelector("[data-sr]"), SR_STATE[state]);
   }
 
-  /** "off" (not in fullscreen), "beside", "over" or "clear", for the page as it is now. */
-  function look() {
-    const view = measureView();
-    if (!view.fullscreen) return "off";
-    if (missingWidth(view) > rules.lock.screen_tolerance) return "beside";
-    return overlays.look().share >= rules.lock.overlay_share ? "over" : "clear";
-  }
-
-  // Going fullscreen is animated, so an answer counts once it has held for a moment.
-  function update() {
-    const now = look();
-    if (now !== last) {
-      last = now;
-      since = clock();
-    }
-    const settled = clock() - since >= rules.lock.recheck_ms;
+  function show({ now, settled }) {
     const beside = now === "off" ? "pending" : !settled ? "running" : now === "clear" ? "pass" : "fail";
     set("fullscreen", now === "off" ? "fail" : "pass", FULLSCREEN[now === "off" ? "fail" : "pass"]);
     set("beside", beside, BESIDE[beside === "fail" && now === "over" ? "over" : beside]);
@@ -66,10 +67,17 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
     start.disabled = starting || beside !== "pass";
   }
 
+  const gate = createGate({ rules, onState: show });
+
   function close() {
     off.abort();
-    overlays.close();
-    clearInterval(timer);
+    gate.close();
+  }
+
+  function say(how) {
+    const { title, text } = lockRules(how);
+    setText($("#ready-rules-title"), title);
+    setText($("#ready-rules-text"), text);
   }
 
   full.addEventListener("click", async () => {
@@ -77,12 +85,12 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
     if (!await enterFullscreen()) {
       setText(problem, "Your browser didn’t go into fullscreen. Try again, or press F11 to leave its own fullscreen first.");
     }
-    update();
+    gate.update();
   }, { signal });
 
   start.addEventListener("click", async () => {
-    if (look() !== "clear") {
-      update();
+    if (gate.look() !== "clear") {
+      gate.update();
       return;
     }
     const view = measureView();
@@ -103,18 +111,19 @@ export function showReady({ rules, exam, resuming = false, onStart }) {
         : err.message);
       starting = false;
       setText(start, label);
-      update();
+      gate.update();
     }
   }, { signal });
 
-  setText($("#ready-title"), resuming ? "Carry on with your exam." : "Before you start.");
+  setText($("#ready-title"), resuming || running ? "Carry on with your exam." : "Before you start.");
   setText($("#ready-text"), resuming
     ? "Your exam picks up where it stopped, with your saved answers and the time you had left."
+    : running ? "Your answers are saved. The clock kept running while the page reloaded."
     : `${exam.name} has a ${exam.duration_min}-minute limit. The clock starts when you select Start exam.`);
   setText(start, label);
   setText(problem, "");
-  onViewChange(update, signal);
-  const timer = setInterval(update, POLL_MS);
-  update();
+  say(undefined); // the strictest, until the server has said
+  leaving?.then((how) => { if (!signal.aborted && how) say(how); });
+  gate.update();
   return { close };
 }

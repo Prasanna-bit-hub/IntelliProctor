@@ -37,7 +37,8 @@ const api = `/admin/api/exams/${root.dataset.examId}`;
 const SETTINGS = ["name", "code", "duration_min", "pass_percent", "eligibility_min_integrity",
                   "auto_end_below", "max_resumes", "id_approval_timeout_min", "attempts_allowed"];
 const FLAGS = ["shuffle_questions", "shuffle_options", "id_check", "roster_only"];
-const CHOICES = ["selection_mode", "release_policy", "id_policy"];
+const CHOICES = ["selection_mode", "release_policy", "id_policy", "lock_mode"];
+const LOCK_MODE = { strict: "Strict", grace: "Grace", flag_only: "Flag only" };
 const idDocumentBoxes = () => $$('#settings-form input[name="id_documents"]');
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -293,17 +294,30 @@ settingsForm.addEventListener("submit", async (event) => {
     return;
   }
   const save = $("#settings-save");
-  save.disabled = true;
-  try {
-    exam = (await adminFetch(api, { method: "PATCH", json })).exam;
+  const send = async (extra = {}) => {
+    exam = (await adminFetch(api, { method: "PATCH", json: { ...json, ...extra } })).exam;
     render({ settings: true });
     setText($("#settings-status"), "Saved");
+  };
+  setText($("#s-lock_mode-error"), "");
+  save.disabled = true;
+  try {
+    await send();
   } catch (err) {
     const field = err.body?.field;
-    if (SETTINGS.includes(field)) {
+    if (err.code === "live_sessions") {
+      setText($("#settings-status"), "Not saved yet");
+      ask({
+        title: `Switch to ${LOCK_MODE[json.lock_mode]}?`,
+        text: `${err.message} They read the old rule before they started.`,
+        yes: `Switch to ${LOCK_MODE[json.lock_mode]}`,
+        no: `Keep ${LOCK_MODE[exam.lock_mode]}`,
+        run: () => send({ confirm_live: true }),
+      });
+    } else if (SETTINGS.includes(field)) {
       showSettingError(field, err.message);
-    } else if (field === "id_documents") {
-      setText($("#s-id_documents-error"), err.message);
+    } else if (field === "id_documents" || field === "lock_mode") {
+      setText($(`#s-${field}-error`), err.message);
       setText($("#settings-status"), "Not saved");
     } else if (err.status !== 401) {
       setText($("#settings-status"), `Not saved: ${err.message}`);

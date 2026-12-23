@@ -139,6 +139,17 @@
       </fieldset>
 
       <fieldset>
+        <legend>When a candidate leaves the exam</legend>
+        <div class="modes" role="radiogroup" aria-label="When a candidate leaves the exam">
+          <label class="modes__option"><input type="radio" name="lock_mode" value="strict"><span class="modes__body"><strong>Strict</strong><span>Every lock waits for you. For high-stakes drives.</span></span></label>
+          <label class="modes__option"><input type="radio" name="lock_mode" value="grace"><span class="modes__body"><strong>Grace</strong><span>One brief exit is forgiven. Every other lock waits for you.</span></span></label>
+          <label class="modes__option"><input type="radio" name="lock_mode" value="flag_only"><span class="modes__body"><strong>Flag only</strong><span>Nothing locks. Each exit is recorded for you to review.</span></span></label>
+        </div>
+        <p class="hint">Side panels, extension panels and phones are never forgiven. Unlike the other settings, this one also applies to candidates who are in the exam now, from their next lock on. Candidates read the rule before they start.</p>
+        <p class="field-error" id="s-lock_mode-error"></p>
+      </fieldset>
+
+      <fieldset>
         <legend>Delivery</legend>
         <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_questions" id="s-shuffle_questions"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the question order for each candidate</span></label>
         <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_options" id="s-shuffle_options"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the options of each question</span></label>

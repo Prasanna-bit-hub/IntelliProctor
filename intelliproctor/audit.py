@@ -28,7 +28,10 @@ TITLES = {
     "resume_declined": "Resume declined",
     "resumed": "Back in the exam",
     "locked": "Exam locked",
+    "lock_reason": "Something else seen while locked",
     "unlocked": "Exam unlocked",
+    "brief_exit": "Brief exit forgiven",
+    "exit_flagged": "Left the exam: recorded only",
     "text_version_on": "Questions shown as normal text",
     "text_version_off": "Questions shown as pictures again",
     "verdict_changed": "Verdict changed",
@@ -120,8 +123,25 @@ def describe(entry: SessionLog) -> str:
             return (f"{rule.get('label', 'The candidate left the exam')}. "
                     f"{_resized(data.get('before'), data.get('after'))}The questions were hidden "
                     "and the clock stopped.")
+        case "lock_reason":
+            rule = rule_for(data.get("reason", "")) or {}
+            return (f"{rule.get('label', 'Another reason')}. "
+                    f"{_resized(data.get('before'), data.get('after'))}This is now the reason the "
+                    "exam is locked.")
         case "unlocked":
-            return "The candidate can go back once they’re in fullscreen with no side panel open."
+            text = "The candidate can go back once they’re in fullscreen with no side panel open."
+            return f"Unlocked after a possible network outage. {text}" if data.get("outage") \
+                else text
+        case "brief_exit":
+            rule = rule_for(data.get("reason", "")) or {}
+            return (f"{rule.get('label', 'The candidate left the exam')}. They were back in "
+                    f"fullscreen after {round(data.get('away_seconds') or 0)} s, so the exam "
+                    "didn’t wait for a reviewer.")
+        case "exit_flagged":
+            rule = rule_for(data.get("reason", "")) or {}
+            return (f"{rule.get('label', 'The candidate left the exam')}. "
+                    f"{_resized(data.get('before'), data.get('after'))}This drive doesn’t lock, "
+                    "so the exam went on.")
         case "resume_requested":
             return f"Integrity {score} when sent."
         case "resume_approved" | "resumed":

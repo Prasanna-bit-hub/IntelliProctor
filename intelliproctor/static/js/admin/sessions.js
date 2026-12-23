@@ -60,6 +60,8 @@ function statusCell(s) {
   const times = (n) => (n === 1 ? "once" : `${n} times`);
   const extra = s.resume_pending ? "Emergency request waiting"
     : [s.lock_count ? `Locked ${times(s.lock_count)}` : null,
+       s.brief_exits ? `${s.brief_exits} brief ${s.brief_exits === 1 ? "exit" : "exits"}` : null,
+       s.flagged_exits ? `${s.flagged_exits} ${s.flagged_exits === 1 ? "exit" : "exits"} recorded` : null,
        s.resume_count ? `Resumed ${times(s.resume_count)}` : null].filter(Boolean).join(", ") || null;
   if (s.status === "live") {
     return h("td", {},

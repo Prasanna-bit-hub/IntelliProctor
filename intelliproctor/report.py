@@ -38,7 +38,7 @@ from reportlab.platypus import (
     TableStyle,
 )
 
-from . import access, event_text
+from . import access, event_text, exam_lock
 from .audit import log_dict
 from .exams import result_breakdown
 from .grading import format_marks
@@ -717,6 +717,8 @@ def build_report(session: ExamSession, tz_name: str | None = None) -> bytes:
         story += [CondPageBreak(90), Paragraph("Event log", HEADING),
                   _table(rows, [56, 70, WIDTH - 266, 70, 70], numeric=(0, 1, 4))]
 
+    if session.locks:
+        story += _locks_section(session, start, local)
     if log:
         story += _log_section(session, log, local)
     if breakdown:
@@ -983,6 +985,29 @@ def _attempts_section(session: ExamSession, when, local) -> list:
 
 
 ACTORS = {"system": "Proctoring system", "candidate": "Candidate"}
+
+
+def _locks_section(session: ExamSession, start: datetime, local) -> list:
+    """Every time the exam locked or would have, and how that was settled."""
+    rows = [["At", "Why", "Mode", "Away", "How it was settled"]]
+    for lock, shown in zip(session.locks, exam_lock.lock_dicts(session), strict=True):
+        settled = shown["settled"]
+        if lock.decided_at:
+            settled += f", {local(lock.decided_at):%H:%M:%S}"
+        if lock.resumed_at:
+            settled += f". Back in the exam at {local(lock.resumed_at):%H:%M:%S}"
+        text = escape(printable(settled)) + "."
+        if lock.note:
+            text += f"<br/><i>“{escape(printable(lock.note))}”</i>"
+        away = lock.away_seconds
+        rows.append([clock(max((lock.locked_at - start).total_seconds() * 1000, 0)),
+                     _event_cell(shown["label"], shown["detail"]), shown["mode_label"],
+                     "–" if away is None else format_seconds(round(away * 1000)) if away < 60
+                     else clock(away * 1000), Paragraph(text, CELL)])
+    return [CondPageBreak(90), Paragraph("Locks", HEADING),
+            Paragraph("“Mode” is what the drive did about leaving the exam at that moment. “Away” "
+                      "is how long until the candidate was back.", BODY), Spacer(1, 4),
+            _table(rows, [40, 150, 52, 40, WIDTH - 282], numeric=(0, 3))]
 
 
 def _log_section(session: ExamSession, log: list[dict], local) -> list:

@@ -121,10 +121,11 @@ export class CandidateApi {
     return `/api/sessions/${encodeURIComponent(this.sessionId)}${path}`;
   }
 
-  /** `pageId` names this load of the page: starting a running exam from another one locks it. */
-  start(calibration, checks, pageId) {
+  /** `pageId` names this load of the page: starting a running exam from another one locks it.
+   *  `view`: the page's size as it passed the check, which a brief exit has to come back to. */
+  start(calibration, checks, pageId, view) {
     return request("POST", this.#url("/start"), {
-      token: this.token, json: { calibration, checks, page_id: pageId },
+      token: this.token, json: { calibration, checks, page_id: pageId, view },
     });
   }
 
@@ -139,12 +140,20 @@ export class CandidateApi {
     });
   }
 
-  /** { status, locked, resuming, reason }: the locked screen waits on this. */
+  /** The page is back in fullscreen: { view, overlay }. The server says whether that was a brief
+   *  exit, by its own clock, and answers like lockState(). */
+  lockReturn({ view, overlay }) {
+    return request("POST", this.#url("/lock/return"), { token: this.token, json: { view, overlay } });
+  }
+
+  /** { status, locked, resuming, reason }, and `brief` while it can still be forgiven: the locked
+   *  screen waits on this. */
   lockState() {
     return request("GET", this.#url("/lock"), { token: this.token });
   }
 
-  /** { status, warning, acknowledged, started, locked, resuming, identity } while live;
+  /** { status, warning, acknowledged, started, locked, resuming, identity, lock_mode,
+   *  brief_exits_left } while live;
    *  { status } once ended. */
   heartbeat() {
     return request("POST", this.#url("/heartbeat"), { token: this.token });

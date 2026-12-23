@@ -1,5 +1,6 @@
 // Browser-level signals. Leaving the exam (another tab, window or app, out of fullscreen, a
-// panel opened beside the page or over it) locks it; engine/leave-watch.js decides when. Copy/paste,
+// panel opened beside the page or over it) locks it, or is recorded in a drive that doesn't lock;
+// engine/leave-watch.js decides when. Copy/paste,
 // printing, right-click and developer tools below the page only raise events, and selecting or
 // dragging anything does nothing. Nothing is watched until arm() is called, while the exam runs:
 // camera and microphone prompts come before that.
@@ -25,7 +26,7 @@ export function onViewChange(run, signal) {
   for (const type of ["blur", "focus", "resize"]) window.addEventListener(type, run, { signal });
 }
 
-export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () => {}, onInstant = () => {} } = {}) {
+export function createBrowserWatcher(rules, { locks = () => true, onLeave = () => {}, onState = () => {}, onInstant = () => {} } = {}) {
   const det = rules.detection;
   const off = new AbortController();
   const { signal } = off;
@@ -41,13 +42,14 @@ export function createBrowserWatcher(rules, { onLeave = () => {}, onState = () =
 
   const leave = new LeaveWatch({
     rules: rules.lock,
+    locks,
     // hasFocus() is also true while an iframe on this page has the focus, and our own dialogs
     // are part of the page, so neither counts as leaving.
     measure: () => ({ visible: document.visibilityState !== "hidden",
                       focused: document.hasFocus(), view: measureView(),
                       overlay: overlays.look() }),
     onLeave: (reason, views) => {
-      armed = false;
+      if (locks()) armed = false;
       onLeave(reason, views);
     },
     onZoom: () => { baseGap = gap(); }, // the gap is in page pixels, so zooming changes it

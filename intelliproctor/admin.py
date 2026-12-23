@@ -498,37 +498,79 @@ def _held_session(session_id: str) -> ExamSession:
 @bp.get("/api/locks")
 @login_required
 def api_locks():
-    """Exams locked and waiting for a reviewer, the longest wait first."""
-    waiting = db.session.scalars(
-        select(ExamSession).where(ExamSession.lock_id.is_not(None), ExamSession.status == "live")
-    ).all()
+    """Exams locked and waiting for a reviewer, the longest wait first, and which of them look
+    like a network outage. Brief exits aren't here: nobody has to decide those."""
+    now = utcnow()
+    waiting = exam_lock.waiting_sessions(now)
     items = []
     for session in waiting:
         locks = exam_lock.lock_dicts(session)
         current = next((x for x in locks if x["id"] == session.lock_id), None)
         if current is not None:
+            waited = now - exam_lock.current_lock(session).locked_at
             items.append({"lock": current, "session": session_summary(session),
+                          "waited_s": max(int(waited.total_seconds()), 0),
                           "earlier": [x for x in locks if x["id"] != session.lock_id]})
-    return jsonify({"locked": sorted(items, key=lambda x: x["lock"]["locked_at"])})
+    body = {"locked": items}
+    groups = exam_lock.outages(waiting)
+    if groups:
+        body["outages"] = groups
+    return jsonify(body)
+
+
+def _unlock(session: ExamSession, note: str | None, outage: bool = False):
+    """The one place in the app where a waiting lock is lifted. Inside session_guard."""
+    exam_lock.unlock(session, current_user.email, note, outage=outage)
+    result = score_session(session)
+    db.session.commit()
+    notify_admins(session, result=result)
+    exam_lock.announce("unlocked", session)
+    return result
 
 
 @bp.post("/api/sessions/<session_id>/unlock")
 @login_required
 def api_unlock(session_id: str):
-    """Let a locked candidate back in: {note?}. The one place in the app that unlocks."""
+    """Let a locked candidate back in: {note?}."""
     note = _decision_note(request.get_json(silent=True) or {}, required=False)
     with session_guard(session_id):
         session = _held_session(session_id)
         try:
-            exam_lock.unlock(session, current_user.email, note)
+            result = _unlock(session, note)
         except exam_lock.LockError as exc:
             db.session.rollback()
             return _json_error(exc.status, exc.code, exc.message)
-        result = score_session(session)
-        db.session.commit()
-        notify_admins(session, result=result)
-        exam_lock.announce("unlocked", session)
         return jsonify({"session": session_summary(session, result)})
+
+
+@bp.post("/api/locks/unlock-outage")
+@login_required
+def api_unlock_outage():
+    """Let back in the candidates that a network outage locked: {locks: [lock id], note}. Only
+    locks that are part of a possible outage now, whatever the list says: one that has since been
+    settled, or turned out to be a side panel, is skipped."""
+    data = request.get_json(silent=True) or {}
+    note = _decision_note(data, required=True,
+                          ask="Add a short note, such as what happened to the network.")
+    wanted = data.get("locks")
+    if not isinstance(wanted, list) or not all(isinstance(x, str) for x in wanted):
+        return _json_error(400, "invalid_locks", "Say which locks to lift.")
+    waiting = exam_lock.waiting_sessions()
+    part = {lock_id for group in exam_lock.outages(waiting) for lock_id in group["locks"]}
+    chosen = [(s.id, s.lock_id) for s in waiting if s.lock_id in part and s.lock_id in set(wanted)]
+    db.session.rollback()  # each one is read again under its own lock
+    done = []
+    for session_id, lock_id in chosen:
+        with session_guard(session_id):
+            session = _held_session(session_id)
+            lock = exam_lock.current_lock(session)
+            if session.status != "live" or lock is None or lock.id != lock_id \
+                    or lock.reason not in exam_lock.OUTAGE_REASONS:
+                db.session.rollback()
+                continue
+            _unlock(session, note, outage=True)
+            done.append(session_id)
+    return jsonify({"unlocked": len(done), "skipped": len(set(wanted)) - len(done)})
 
 
 # --------------------------------------------------------------------------- emergency resume
@@ -556,7 +598,9 @@ def api_emergency():
     return jsonify({"requests": items})
 
 
-def _decision_note(data: dict, required: bool) -> str | None:
+def _decision_note(data: dict, required: bool,
+                   ask: str = "Add a short note. The candidate sees it, so say what they should "
+                              "do.") -> str | None:
     note = data.get("note")
     if note is not None and not isinstance(note, str):
         abort(_json_error(400, "invalid_note", "The note must be text."))
@@ -564,8 +608,7 @@ def _decision_note(data: dict, required: bool) -> str | None:
     if len(note) > NOTE_MAX:
         abort(_json_error(400, "invalid_note", f"Keep the note under {NOTE_MAX} characters."))
     if required and not note:
-        abort(_json_error(400, "note_required",
-                          "Add a short note. The candidate sees it, so say what they should do."))
+        abort(_json_error(400, "note_required", ask))
     return note or None
 
 

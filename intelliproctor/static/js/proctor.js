@@ -25,6 +25,7 @@ import { clock, sleep } from "./lib/net.js";
 import { Uploader, captureSnapshot, copyFrame, frameJpeg, lockReport } from "./uploader.js";
 
 // Events after which the face is compared with the check-in reference again.
+const RECORD_ATTEMPTS = 6;
 const IDENTITY_AFTER = { no_face: "face_back", multiple_faces: "people", multiple_people: "people" };
 
 /** A JPEG of an ImageBitmap, at most `maxWidth` wide, optionally cropped to `box` (pixels). */
@@ -46,9 +47,10 @@ export const isMobile = () =>
 
 export class Proctor {
   constructor({ rules, video, stream, api = null, onToast = () => {}, onClearToast = () => {},
-                onClosed = () => {}, onLocked = () => {}, onTick = () => {},
+                onClosed = () => {}, onLocked = () => {}, onRecorded = () => {}, onTick = () => {},
                 onServerState = () => {} }) {
-    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onLocked,
+    this.recordsOnly = false; // the drive's lock mode is flag_only: leaving doesn't stop the exam
+    Object.assign(this, { rules, video, stream, api, onToast, onClearToast, onClosed, onLocked, onRecorded,
                           onTick, onServerState });
     this.det = rules.detection;
     this.identity = rules.identity;
@@ -183,6 +185,7 @@ export class Proctor {
     this.looks = new LookWatch(this.rules.looks, this.det.event_end_grace_ms);
     this.phone = new InARow(this.rules.lock.phone_frames);
     this.watcher = createBrowserWatcher(this.rules, {
+      locks: () => !this.recordsOnly,
       onLeave: (reason, details) => this.#left(reason, details),
       onState: (type, active, meta) => this.engine.update(clock(), { [type]: { active, meta } }),
       onInstant: (type, meta) => this.engine.trigger(type, clock(), meta),
@@ -278,7 +281,8 @@ export class Proctor {
     this.last.objects = r;
     this.engine.update(clock(), objectConditions(r));
     const score = r.maxPhoneScore ?? 0;
-    if (this.phone.push(score >= this.rules.lock.phone_score)) {
+    // Once for each time a phone is held up, where the exam goes on.
+    if (this.phone.push(score >= this.rules.lock.phone_score) && this.phone.count === this.phone.needed) {
       this.#left("phone_confirmed",
                  { meta: { score: Math.round(score * 100) / 100, frames: this.phone.count } }, frame);
     }
@@ -333,6 +337,7 @@ export class Proctor {
   /** The server decides warnings and the auto-end; the page only shows them. */
   #serverState(state) {
     if (!this.running || !state) return;
+    if (state.lock_mode) this.recordsOnly = state.lock_mode === "flag_only";
     if (state.status !== "live") this.#closed(state.status);
     else if (state.locked) this.#lockedElsewhere();
     else this.onServerState(state);
@@ -344,8 +349,33 @@ export class Proctor {
     if (!this.running) return;
     const report = lockReport(reason, clock(), details);
     const photo = reason === RELOADED ? null : frame ? frameJpeg(frame) : captureSnapshot(this.video);
+    if (this.recordsOnly) {
+      this.#record(report, photo).catch((err) => console.warn("not recorded", err));
+      return;
+    }
     this.stop();
     this.onLocked(report, photo);
+  }
+
+  /** This drive doesn't lock: tell the server, with the photo, while the exam goes on. */
+  async #record(report, photo) {
+    this.onRecorded(report);
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const view = await this.api.lock(report);
+        if (view.locked) { // the drive locks since a moment ago
+          this.#lockedElsewhere();
+          return;
+        }
+        break;
+      } catch (err) {
+        if (!err.retryable || attempt === RECORD_ATTEMPTS) throw err;
+        await sleep(Math.min(8000, 500 * 2 ** (attempt - 1)));
+      }
+    }
+    this.onRecorded(null, report);
+    const blob = await photo;
+    if (blob) await this.api.uploadSnapshot(report.id, blob);
   }
 
   /** The server says it's locked, and it wasn't this page that asked. */

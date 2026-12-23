@@ -5,15 +5,17 @@
 Version 6 is about AI assistants. Opening a browser's side panel or leaving the exam locks it until an admin decides, and questions are harder to hand to an assistant. It raises the effort; it doesn't make cheating impossible. [What it can't see](docs/exam-lock-checklist.md#what-it-cant-see) is written down, with checks to run in each browser.
 
 - **Exam lock.** Leaving fullscreen, another tab, another window or app, a page that gets narrower (a side panel), something covering the page (an extension's panel), a phone in several frames in a row, or a reload locks the exam. The questions go, the clock stops, answers are kept, and the server refuses questions and answers from any browser.
-- **Only an admin unlocks.** A live **Locked exams** panel shows who, why, when, a photo and earlier locks, with **Unlock** and **End exam**. Decisions are recorded with who and when. The candidate then goes back to fullscreen and passes the check again.
+- **Three lock modes** for each drive. **Strict**: every lock waits for an admin. **Grace**, the setting for new and existing drives: one brief exit in each exam (a reload, another window, leaving fullscreen, a lost connection) is forgiven when the page is back in fullscreen within 8 seconds, by the server's clock. It costs 3 points and holds a pass for review. **Flag only**: nothing locks, each one is recorded. Side panels, extension panels and phones are never forgiven.
+- **Network outages.** When 5 or more exams of a drive lose contact or reload within a minute, admins see “Possible network outage” and can unlock those together, with a note.
+- **Only an admin lifts a lock that waits.** A live **Locked exams** panel shows who, why, when, a photo and earlier locks, with **Unlock** and **End exam**. Decisions are recorded with who and when. The candidate then goes back to fullscreen and passes the check again.
 - **A check before the start.** Start stays off until the page is in fullscreen, fills the screen and has nothing beside or over it. The page says what locks the exam.
-- **Heartbeats.** A page that goes quiet for a minute is flagged.
+- **Heartbeats.** A page that goes quiet for a minute is locked, or flagged in a drive that only flags.
 - **One question at a time**, sent when it's opened and drawn as a picture over a faint watermark of the candidate's ID. Copying, selecting, dragging and printing do nothing. New drives shuffle questions and options.
 - **Time per question**, per section. The server keeps the clock.
 - **Text version** for candidates who use a screen reader, given by an admin per candidate ID.
 - **More signals on one timeline**: which question was on screen, repeated long looks to one spot (these cost points), what extensions add to the page, brief losses of focus, AI browsers, hard questions answered fast, and answers at a steady pace. Each says what was measured, in the same words on the page and in the PDF.
 
-**When you upgrade:** migrations `0010` and `0011` run when the app starts and only add tables and columns. Someone has to watch the dashboard while an exam runs, because a locked candidate can't carry on without an admin. Candidates now need a computer: phones and tablets are turned away. Every question needs a connection to open.
+**When you upgrade:** migrations `0010` to `0012` run when the app starts and only add tables and columns. Existing drives get the **Grace** lock mode; set high-stakes ones to **Strict**. Someone has to watch the dashboard while an exam runs, because a locked candidate can't carry on without an admin. Candidates now need a computer: phones and tablets are turned away. Every question needs a connection to open.
 
 Also fixed while building it: the access history could list entries in the wrong order when one fell on a whole second, and the session page showed “?” as the right answer of a question with several.
 

@@ -1138,6 +1138,14 @@
   display: none;
 }
 
+.step--brief .button {
+  margin-top: var(--space-5);
+}
+
+.step--brief .done__note:empty {
+  display: none;
+}
+
 /* ------------------------------------------------------------------ 4. exam */
 
 [data-step="exam"] .topbar {

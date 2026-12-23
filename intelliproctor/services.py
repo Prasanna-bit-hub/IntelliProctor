@@ -87,8 +87,17 @@ def score_session(session: ExamSession) -> ScoreResult:
 
 def _review_reasons(session: ExamSession, result: ScoreResult) -> list[str]:
     """Why a person should look at this session whatever its score, as clauses."""
-    locks = session.lock_count or 0
-    reasons = [f"the exam was locked {'once' if locks == 1 else f'{locks} times'}"] if locks else []
+    def times(n: int) -> str:
+        return "once" if n == 1 else f"{n} times"
+
+    reasons = []
+    if session.lock_count:
+        reasons.append(f"the exam was locked {times(session.lock_count)}")
+    if session.brief_exits:
+        reasons.append(f"the candidate left the exam briefly {times(session.brief_exits)}")
+    if session.flagged_exits:
+        reasons.append("something that locks an exam elsewhere was recorded "
+                       f"{times(session.flagged_exits)}")
     return reasons + [f"“{label}” was recorded" for label in result.to_review]
 
 
@@ -126,6 +135,8 @@ def session_summary(session: ExamSession, result: ScoreResult | None = None,
         "end_reason": session.end_reason,
         "locked": lock_summary(session),
         "lock_count": session.lock_count or 0,
+        "brief_exits": session.brief_exits or 0,
+        "flagged_exits": session.flagged_exits or 0,
         "warning_level": session.warning_level or 0,
         "resume_count": session.resume_count or 0,
         "auto_end_below": auto_end_threshold(session),
@@ -157,12 +168,14 @@ def status_label(session: ExamSession, live: str = "Live") -> str:
 
 
 def phase_of(session: ExamSession) -> str:
+    from .exam_lock import in_grace  # it builds on this module
+
     if session.status != "live":
         return session.status
     if session.lock_id is not None:
-        return "locked"
+        return "away" if in_grace(session) else "locked"
     if session.paused_since is not None:
-        return "resuming"  # let back in by a reviewer; redoing the check before the exam
+        return "resuming"  # let back in; redoing the check before the exam
     return "exam" if session.started_at else "setup"
 
 
@@ -252,6 +265,7 @@ def settle_lock(session: ExamSession, decision: str, by: str | None,
     session.lock_id = None
     if lock is not None:
         lock.decision, lock.decided_at, lock.decided_by = decision, at, by
+        lock.grace_until = None
     return lock
 
 
