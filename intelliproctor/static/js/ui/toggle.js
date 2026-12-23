@@ -6,6 +6,15 @@
 //     <span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span>
 //     <span class="toggle__label">Shuffle questions</span>
 //   </button>
+//
+// In a form, the same switch sits over a native checkbox, so the form reads it as usual
+// (initSwitch):
+//
+//   <label class="toggle">
+//     <input class="toggle__input" type="checkbox" role="switch" name="shuffle_questions">
+//     <span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span>
+//     <span class="toggle__label">Shuffle questions</span>
+//   </label>
 import { reducedMotion } from "./motion.js";
 
 export function initToggle(button, { onChange } = {}) {
@@ -24,8 +33,20 @@ export function initToggle(button, { onChange } = {}) {
 export function setToggle(button, on, { animate = true } = {}) {
   const was = button.getAttribute("aria-checked") === "true";
   button.setAttribute("aria-checked", String(on));
-  const knob = button.querySelector(".toggle__knob");
-  if (!animate || was === on || reducedMotion() || !knob?.animate) return;
+  if (animate) squash(button.querySelector(".toggle__knob"), was, on);
+}
+
+/**
+ * A switch over a native checkbox. CSS places the knob from :checked, so code that sets
+ * ``checked`` needs nothing else; a change made by the person squashes the knob.
+ */
+export function initSwitch(input) {
+  const knob = input.parentElement.querySelector(".toggle__knob");
+  input.addEventListener("change", () => squash(knob, !input.checked, input.checked));
+}
+
+function squash(knob, was, on) {
+  if (was === on || reducedMotion() || !knob?.animate) return;
   const travel = parseFloat(getComputedStyle(knob).getPropertyValue("--toggle-travel")) || 20;
   const from = was ? travel : 0;
   const to = on ? travel : 0;

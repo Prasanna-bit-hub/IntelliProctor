@@ -396,6 +396,7 @@ function openTrack(track = null) {
   setText($("#track-title"), track ? `Edit ${track.name}` : "Add a track");
   $("#t-name").value = track?.name ?? "";
   $("#t-pass_percent").value = track?.pass_percent ?? ctx.exam().pass_percent;
+  $("#t-pass_percent").dispatchEvent(new Event("input")); // redraws the slider
   // A new track has no questions yet, so it can't be offered until it has some.
   $("#t-enabled-row").hidden = !track;
   $("#t-enabled").checked = Boolean(track?.enabled);

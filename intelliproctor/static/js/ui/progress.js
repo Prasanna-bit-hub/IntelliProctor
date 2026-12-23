@@ -74,7 +74,8 @@ export function progressButton(button) {
   };
 }
 
-/** GET ``url`` and report the bytes received. Resolves with a Blob. */
+/** GET ``url`` and report the bytes received. Resolves with a Blob, or a File when the
+ * server names the file (Content-Disposition). */
 export async function fetchWithProgress(url, onProgress, init = {}) {
   const resp = await fetch(url, { credentials: "same-origin", ...init });
   if (!resp.ok) throw new Error(`The server said ${resp.status}.`);
@@ -95,7 +96,9 @@ export async function fetchWithProgress(url, onProgress, init = {}) {
     onProgress(total ? received / total : null);
   }
   onProgress(1);
-  return new Blob(chunks, { type: resp.headers.get("Content-Type") || "application/octet-stream" });
+  const type = resp.headers.get("Content-Type") || "application/octet-stream";
+  const name = /filename="([^"]+)"/.exec(resp.headers.get("Content-Disposition") || "")?.[1];
+  return name ? new File(chunks, name, { type }) : new Blob(chunks, { type });
 }
 
 /** POST ``body`` (FormData) with upload progress. Resolves with the parsed JSON reply. */

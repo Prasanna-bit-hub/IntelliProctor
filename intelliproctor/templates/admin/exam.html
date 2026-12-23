@@ -10,11 +10,11 @@
 {% block main %}
 <article class="exam-edit" id="exam-edit" data-exam-id="{{ exam.id }}" aria-busy="true">
   <a class="back" href="{{ url_for('exam_admin.exams_page') }}">All drives</a>
-  <div class="page-head">
-    <div>
+  <div class="page-head detail-head">
+    <div class="detail-head__who">
+      <p class="label" id="fact-code">{{ exam.code }}</p>
       <h1 id="exam-title">{{ exam.name }}</h1>
       <p class="facts">
-        <span class="mono" id="fact-code">{{ exam.code }}</span>
         <span id="fact-checkin"></span>
         <span id="fact-tracks"></span>
         <span id="fact-questions"></span>
@@ -23,11 +23,10 @@
     </div>
     <div class="toolbar">
       <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
-      <a class="button button--quiet button--small" id="download-csv" href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}" download>Download results (CSV)</a>
+      <button class="button button--quiet button--small pbutton" type="button" id="download-csv" data-href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}"><span class="pbutton__face">Download results (CSV)</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
       <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
-      <button class="button button--quiet button--small" type="button" id="duplicate">Duplicate</button>
-      <button class="button button--quiet button--small" type="button" id="delete-exam" hidden>Delete drive</button>
       <button class="button button--small" type="button" id="toggle-active" disabled>Open for check-in</button>
+      <button class="more" type="button" id="exam-menu" aria-label="More actions for {{ exam.name }}"><span aria-hidden="true">⋯</span></button>
     </div>
   </div>
 
@@ -49,7 +48,7 @@
         <a class="button button--quiet button--small" href="{{ url_for('exam_admin.question_template') }}" download>Download template</a>
         <a class="button button--quiet button--small" id="export-questions" href="{{ url_for('exam_admin.exam_questions_csv', exam_id=exam.id) }}" download>Export questions</a>
         <button class="button button--quiet button--small" type="button" id="import-questions" hidden>Import questions</button>
-        <button class="button button--small" type="button" id="add-track" hidden>Add track</button>
+        <button class="button button--quiet button--small" type="button" id="add-track" hidden>Add track</button>
       </div>
     </div>
     <p class="muted bank-note">Each candidate sits one track. A section gives every candidate its own random draw from its questions, and a section can draw from another track’s section, like one Aptitude bank for every role. Code between lines of three backticks (<span class="mono">```</span>) is shown as code.</p>
@@ -63,7 +62,7 @@
         <p>Shortlisted means the outcome is Eligible, out of the candidates marked so far.</p>
       </div>
       <div class="toolbar">
-        <a class="button button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
+        <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
       </div>
     </div>
     <div class="table-shell">
@@ -114,32 +113,32 @@
         <legend>Passing and eligibility</legend>
         <div class="field">
           <label for="s-pass_percent">Pass mark for new tracks</label>
-          <div class="unit"><input class="input mono" id="s-pass_percent" name="pass_percent" type="number" inputmode="numeric" min="0" max="100" aria-describedby="s-pass_percent-hint" required><span>%</span></div>
+          <div class="tilt"><input class="tilt__input" id="s-pass_percent" name="pass_percent" type="range" min="0" max="100" data-unit="%" aria-describedby="s-pass_percent-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-pass_percent"></output></div>
           <p class="hint" id="s-pass_percent-hint">Each track has its own pass mark; set it in the track.</p>
           <p class="field-error" id="s-pass_percent-error"></p>
         </div>
         <div class="field">
           <label for="s-eligibility_min_integrity">Integrity needed for the next round</label>
-          <div class="unit"><input class="input mono" id="s-eligibility_min_integrity" name="eligibility_min_integrity" type="number" inputmode="numeric" min="0" max="100" required><span>of 100</span></div>
+          <div class="tilt"><input class="tilt__input" id="s-eligibility_min_integrity" name="eligibility_min_integrity" type="range" min="0" max="100"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-eligibility_min_integrity"></output></div>
           <p class="field-error" id="s-eligibility_min_integrity-error"></p>
         </div>
         <div class="field">
           <label for="s-auto_end_below">End the exam when integrity falls below</label>
-          <div class="unit"><input class="input mono" id="s-auto_end_below" name="auto_end_below" type="number" inputmode="numeric" min="0" max="59" aria-describedby="s-auto_end_below-hint" required><span>of 100</span></div>
-          <p class="hint" id="s-auto_end_below-hint">0 to 59. Candidates are warned at 70 and 60 first. 0 never ends an exam.</p>
+          <div class="tilt"><input class="tilt__input" id="s-auto_end_below" name="auto_end_below" type="range" min="0" max="59" data-zero="Never" aria-describedby="s-auto_end_below-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-auto_end_below"></output></div>
+          <p class="hint" id="s-auto_end_below-hint">Candidates are warned at 70 and 60 first. Slide to 0 to never end an exam this way.</p>
           <p class="field-error" id="s-auto_end_below-error"></p>
         </div>
         <div class="field">
           <label for="s-max_resumes">Emergency resumes per candidate</label>
-          <input class="input mono input--narrow" id="s-max_resumes" name="max_resumes" type="number" inputmode="numeric" min="0" max="5" required>
+          <div class="tilt"><input class="tilt__input" id="s-max_resumes" name="max_resumes" type="range" min="0" max="5" data-zero="None"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-max_resumes"></output></div>
           <p class="field-error" id="s-max_resumes-error"></p>
         </div>
       </fieldset>
 
       <fieldset>
         <legend>Delivery</legend>
-        <label class="checkbox"><input type="checkbox" name="shuffle_questions" id="s-shuffle_questions"><span>Shuffle the question order for each candidate</span></label>
-        <label class="checkbox"><input type="checkbox" name="shuffle_options" id="s-shuffle_options"><span>Shuffle the options of each question</span></label>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_questions" id="s-shuffle_questions"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the question order for each candidate</span></label>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_options" id="s-shuffle_options"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the options of each question</span></label>
         <p class="hint">A candidate’s order stays the same if they reload the page.</p>
       </fieldset>
 
@@ -158,7 +157,7 @@
 
       <fieldset>
         <legend>ID check</legend>
-        <label class="checkbox"><input type="checkbox" name="id_check" id="s-id_check" aria-describedby="s-id_check-hint"><span>Ask each candidate to show an ID after the face check-in</span></label>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="id_check" id="s-id_check" aria-describedby="s-id_check-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Ask each candidate to show an ID after the face check-in</span></label>
         <p class="hint" id="s-id_check-hint">They photograph it close up, then beside their face, from the camera. The face on the ID is compared with theirs, and you decide the ones that don’t match on the ID checks page.</p>
         <p class="settings__sub" id="s-id_documents-label">IDs accepted</p>
         <div class="settings__group" role="group" aria-labelledby="s-id_documents-label">
@@ -174,13 +173,13 @@
         <label class="radio"><input type="radio" name="id_policy" value="allow_and_flag"><span>The candidate carries on, and the session is flagged for a reviewer.</span></label>
         <div class="field">
           <label for="s-id_approval_timeout_min">If nobody decides, the candidate carries on, flagged, after</label>
-          <div class="unit"><input class="input mono" id="s-id_approval_timeout_min" name="id_approval_timeout_min" type="number" inputmode="numeric" min="1" max="60" required><span>min</span></div>
+          <div class="tilt"><input class="tilt__input" id="s-id_approval_timeout_min" name="id_approval_timeout_min" type="range" min="1" max="60" data-unit=" min"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-id_approval_timeout_min"></output></div>
           <p class="field-error" id="s-id_approval_timeout_min-error"></p>
         </div>
       </fieldset>
 
       <div class="settings__actions">
-        <button class="button" type="submit" id="settings-save">Save settings</button>
+        <button class="button button--pill" type="submit" id="settings-save">Save settings</button>
         <p class="muted" id="settings-status" role="status"></p>
       </div>
     </form>
@@ -342,7 +341,7 @@
         <p class="hint" id="q-source-hint">Where the question came from. Only admins see this.</p>
         <p class="field-error" id="q-source-error"></p>
       </div>
-      <label class="checkbox"><input type="checkbox" id="q-active" aria-describedby="q-active-hint"><span>Draw this question for candidates</span></label>
+      <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" id="q-active" aria-describedby="q-active-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Draw this question for candidates</span></label>
       <p class="hint" id="q-active-hint">Turn it off to retire the question but keep it: it stays on the papers that used it.</p>
       <p class="field-error" id="q-active-error"></p>
       <div class="field q-image">
@@ -373,11 +372,11 @@
       </div>
       <div class="field">
         <label for="t-pass_percent">Pass mark</label>
-        <div class="unit"><input class="input mono" id="t-pass_percent" type="number" inputmode="numeric" min="0" max="100" required><span>%</span></div>
+        <div class="tilt"><input class="tilt__input" id="t-pass_percent" type="range" min="0" max="100" data-unit="%"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="t-pass_percent"></output></div>
         <p class="field-error" id="t-pass_percent-error"></p>
       </div>
       <div id="t-enabled-row">
-        <label class="checkbox"><input type="checkbox" id="t-enabled" aria-describedby="t-enabled-hint"><span>Offer this track to candidates</span></label>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" id="t-enabled" aria-describedby="t-enabled-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Offer this track to candidates</span></label>
         <p class="hint" id="t-enabled-hint"></p>
         <p class="field-error" id="t-enabled-error"></p>
       </div>

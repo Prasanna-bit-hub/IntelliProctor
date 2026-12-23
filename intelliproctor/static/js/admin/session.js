@@ -8,6 +8,7 @@ import {
   OUTCOME_LABEL, PHASE_LABEL, SEVERITY_LABEL, VERDICT_LABEL,
 } from "../lib/format.js";
 import { createBreakdown } from "./breakdown.js";
+import { initDownload } from "./download.js";
 import { createDecisionDialog } from "./emergency.js";
 import { createEmails } from "./session-emails.js";
 import { renderIdentity } from "./identity.js";
@@ -16,7 +17,6 @@ import { createLightbox } from "./lightbox.js";
 import { connectLive } from "./live.js";
 import { createTimeline } from "./timeline.js";
 import { initMenuButton } from "../ui/menu.js";
-import { fetchWithProgress, progressButton } from "../ui/progress.js";
 import { renderShield } from "../ui/shield.js";
 import { handoff } from "../ui/skeleton.js";
 import { initPill } from "../ui/tabs.js";
@@ -583,37 +583,12 @@ showTab(window.location.hash.slice(1) || "overview");
 
 // ---------------------------------------------------------------- the PDF
 
-// The report prints times in the reviewer's time zone, like this page. The button shows the
-// download coming in, saves it, and can save it again without fetching it twice.
+// The report prints times in the reviewer's time zone, like this page.
 const pdfButton = $("#download-pdf");
-const pdfUrl = `${pdfButton.dataset.href}?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
-const pdf = progressButton(pdfButton);
-let pdfBlobUrl = null;
-
-function savePdf(url) {
-  const name = `session-report-${(data?.session.candidate_id || id).replace(/[^\w.-]+/g, "_")}.pdf`;
-  const a = h("a", { href: url, download: name, hidden: true });
-  document.body.append(a);
-  a.click();
-  a.remove();
-}
-
-pdfButton.addEventListener("click", async () => {
-  if (pdfButton.dataset.state === "progress") return;
-  if (pdfButton.dataset.state === "done" && pdfBlobUrl) {
-    savePdf(pdfBlobUrl);
-    return;
-  }
-  await pdf.start();
-  try {
-    const blob = await fetchWithProgress(pdfUrl, (f) => pdf.report(f));
-    if (pdfBlobUrl) URL.revokeObjectURL(pdfBlobUrl);
-    pdfBlobUrl = URL.createObjectURL(blob);
-    savePdf(pdfBlobUrl);
-    await pdf.finish("Save PDF again");
-  } catch (err) {
-    await pdf.fail(err.message);
-  }
+initDownload(pdfButton, {
+  url: `${pdfButton.dataset.href}?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`,
+  fallbackName: () => `session-report-${(data?.session.candidate_id || id).replace(/[^\w.-]+/g, "_")}.pdf`,
+  again: "Save PDF again",
 });
 
 connectLive({

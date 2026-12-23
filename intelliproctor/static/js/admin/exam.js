@@ -6,9 +6,22 @@ import { initImport } from "./bank-import.js";
 import { initBank, openFirstUnfinished, renderBank } from "./bank.js";
 import { initCandidates } from "./candidates.js";
 import { adminFetch } from "./http.js";
+import { initDownload } from "./download.js";
 import { initRoster } from "./roster.js";
+import { initMenuButton } from "../ui/menu.js";
+import { initTilt } from "../ui/tilt.js";
+import { initSwitch } from "../ui/toggle.js";
 
 const root = $("#exam-edit");
+
+// Settings and dialogs: numbers with a short range are sliders (09), on/off settings are
+// switches (01). Both sit over native inputs, so the forms read them as usual.
+for (const slider of $$(".tilt")) {
+  const input = $(".tilt__input", slider);
+  const { unit = "", zero } = input.dataset;
+  initTilt(slider, { format: (v) => (v === 0 && zero ? zero : `${v}${unit}`) });
+}
+for (const input of $$(".toggle__input")) initSwitch(input);
 const api = `/admin/api/exams/${root.dataset.examId}`;
 const SETTINGS = ["name", "code", "duration_min", "pass_percent", "eligibility_min_integrity",
                   "auto_end_below", "max_resumes", "id_approval_timeout_min"];
@@ -38,7 +51,6 @@ function renderHead() {
   setText(toggle, exam.active ? "Close check-in" : "Open for check-in");
   toggle.classList.toggle("button--quiet", exam.active);
   $("#copy-link").hidden = !exam.active;
-  $("#delete-exam").hidden = exam.locked;
 
   const lock = $("#lock-note");
   lock.hidden = !exam.locked;
@@ -56,7 +68,11 @@ function renderHead() {
 
 function fillSettings() {
   const form = $("#settings-form");
-  for (const key of SETTINGS) form.elements[key].value = exam[key];
+  for (const key of SETTINGS) {
+    const input = form.elements[key];
+    input.value = exam[key];
+    if (input.type === "range") input.dispatchEvent(new Event("input")); // redraws the slider
+  }
   for (const key of FLAGS) form.elements[key].checked = Boolean(exam[key]);
   for (const key of CHOICES) form.elements[key].value = exam[key];
   for (const box of idDocumentBoxes()) box.checked = exam.id_documents.includes(box.value);
@@ -151,27 +167,36 @@ initImport(ctx);
 initCandidates(ctx);
 initRoster({ api, ask, announce });
 
-$("#delete-exam").addEventListener("click", () => ask({
-  title: "Delete this drive?",
-  text: `This deletes ${exam.name}, its ${plural(exam.tracks.length, "track")} and ${plural(exam.question_count, "question")}. No candidate has checked in to it. You can’t undo this.`,
-  yes: "Delete drive",
-  no: "Keep drive",
-  run: async () => {
-    await adminFetch(api, { method: "DELETE" });
-    window.location.assign("/admin/exams");
-  },
-}));
+// Duplicate, and Delete drive (held to confirm) while no candidate has checked in.
+initMenuButton($("#exam-menu"), () => {
+  if (!exam) return [];
+  const items = [{ label: "Duplicate drive", onSelect: openDuplicate }];
+  if (!exam.locked) {
+    items.push({ separator: true }, {
+      label: "Delete drive", danger: true, hold: true, hint: "Hold",
+      onSelect: async () => {
+        try {
+          await adminFetch(api, { method: "DELETE" });
+          window.location.assign("/admin/exams");
+        } catch (err) {
+          if (err.status !== 401) pageError(`${err.message} Try again.`);
+        }
+      },
+    });
+  }
+  return items;
+}, { label: "Drive actions" });
 
 // ---------------------------------------------------------------- duplicate
 
 const dupDialog = $("#dup-dialog");
-$("#duplicate").addEventListener("click", () => {
+function openDuplicate() {
   $("#dup-name").value = `Copy of ${exam.name}`.slice(0, 120);
   $("#dup-code").value = "";
   $("#dup-code").placeholder = `${exam.code}-2`;
   for (const id of ["dup-name-error", "dup-code-error", "dup-error"]) setText($(`#${id}`), "");
   dupDialog.showModal();
-});
+}
 $("#dup-cancel").addEventListener("click", () => dupDialog.close());
 $("#dup-form").addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -275,6 +300,10 @@ settingsForm.addEventListener("submit", async (event) => {
 
 // The CSV prints times in the reviewer’s time zone, like the PDF report.
 const csv = $("#download-csv");
-csv.href += `?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`;
+initDownload(csv, {
+  url: `${csv.dataset.href}?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC")}`,
+  fallbackName: () => `results-${exam?.code || "drive"}.csv`,
+  again: "Save CSV again",
+});
 
 load();

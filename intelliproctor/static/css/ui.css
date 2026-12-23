@@ -65,6 +65,46 @@
   opacity: 0.55;
 }
 
+/* The same switch over a native checkbox, in forms: the checkbox sits invisibly over the
+ * track, so it keeps its focus, label and form value. */
+label.toggle {
+  position: relative;
+}
+
+.toggle__input {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  z-index: 1;
+  width: 54px;
+  height: 30px;
+  margin: 0;
+  opacity: 0;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.toggle__input:checked + .toggle__track::before {
+  opacity: 1;
+}
+
+.toggle__input:checked + .toggle__track .toggle__knob {
+  transform: translateX(var(--toggle-travel));
+}
+
+.toggle__input:focus-visible + .toggle__track {
+  outline: 2px solid var(--focus);
+  outline-offset: 3px;
+}
+
+.toggle__input:disabled {
+  cursor: not-allowed;
+}
+
+.toggle__input:disabled ~ * {
+  opacity: 0.55;
+}
+
 /* ------------------------------------------------------------------ 02 hold to confirm */
 
 .hold {

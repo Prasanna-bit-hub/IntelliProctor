@@ -36,9 +36,10 @@ function row(exam) {
       h("span", { class: "sub mono" }, exam.code)),
     checkInCell(exam),
     h("td", { class: "num mono" }, String(exam.track_count)),
-    h("td", { class: "num mono" }, String(exam.question_count)),
+    h("td", { class: "num" }, h("span", { class: "bignum display" }, String(exam.question_count))),
     h("td", { class: "num mono" }, `${exam.duration_min} min`),
-    h("td", { class: "num mono" }, String(exam.session_count)),
+    h("td", { class: "num" }, h("span", { class: `bignum display${exam.session_count ? "" : " bignum--none"}` },
+                                String(exam.session_count))),
     h("td", { class: "cell-action" }, exam.active ? copyButton : null));
 }
 

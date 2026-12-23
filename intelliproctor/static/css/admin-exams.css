@@ -717,12 +717,28 @@
   border: 0;
 }
 
+/* Each group is headed by a mono index label over a hairline. */
 .settings legend {
+  width: 100%;
   margin-bottom: var(--space-1);
-  padding: 0;
+  padding: 0 0 var(--space-2);
+  border-bottom: 1px solid var(--line);
   color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.settings .tilt,
+.form-stack .tilt {
+  max-width: 22rem;
+}
+
+.settings .toggle,
+.form-stack .toggle {
   font-size: var(--step--1);
-  font-weight: 600;
 }
 
 .settings .checkbox,
