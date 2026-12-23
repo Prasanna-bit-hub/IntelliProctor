@@ -47,10 +47,17 @@ def open_section(client, session_id, headers):
 
 
 def pass_time(app, session_id, seconds):
-    """Let the exam run on: everything already timed is measured from its start."""
+    """Let time pass, by moving everything that has happened so far into the past."""
     with app.app_context():
         session = db.session.get(ExamSession, session_id)
-        session.started_at -= timedelta(seconds=seconds)
+        dated = [(session, ("started_at", "paused_since")),
+                 *((event, ("started_at",)) for event in session.events),
+                 *((entry, ("at",)) for entry in session.log),
+                 *((row, ("locked_at", "decided_at", "resumed_at")) for row in session.locks)]
+        for row, fields in dated:
+            for field in fields:
+                if (at := getattr(row, field)) is not None:
+                    setattr(row, field, at - timedelta(seconds=seconds))
         db.session.commit()
 
 

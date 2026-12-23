@@ -3,7 +3,6 @@ they all show on the one timeline."""
 
 import copy
 import io
-from datetime import timedelta
 
 import pytest
 from conftest import event_body, new_candidate, open_question, save_answer, start_exam
@@ -15,7 +14,7 @@ from test_questions import pass_time
 
 from intelliproctor import ai_browsers, answer_patterns, event_text
 from intelliproctor.extensions import db
-from intelliproctor.models import Event, ExamSession, Question
+from intelliproctor.models import Event, Question
 from intelliproctor.rules import RulesError, load_rules, public_rules, validate_rules
 
 CHROME = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) "
@@ -214,20 +213,17 @@ def test_nothing_is_on_screen_while_the_exam_is_locked(app, client, admin_client
     open_question(client, *candidate, one)
     pass_time(app, candidate[0], 30)
     lock(client, candidate)
+    pass_time(app, candidate[0], 40)  # until a reviewer unlocks it
     unlock(admin_client, candidate[0])
-    with app.app_context():  # it took a reviewer 40 s
-        session = db.session.get(ExamSession, candidate[0])
-        for thing, field in ((session, "started_at"), (session, "paused_since"),
-                             (session.locks[0], "locked_at")):
-            setattr(thing, field, getattr(thing, field) - timedelta(seconds=40))
-        db.session.commit()
     assert go_back(client, candidate).status_code == 200
     open_question(client, *candidate, one)
     pass_time(app, candidate[0], 10)
     open_question(client, *candidate, two)
-    path = detail_of(admin_client, candidate[0])["questions"]["path"]
-    assert [p["number"] for p in path[:2]] == [1, 1]
-    assert path[1]["at"] - path[0]["until"] == pytest.approx(40_000, abs=12_000)
+    before, after = detail_of(admin_client, candidate[0])["questions"]["path"][:2]
+    assert before["number"] == after["number"] == 1
+    assert before["until"] == pytest.approx(30_000, abs=5000)
+    assert after["at"] - before["until"] == pytest.approx(40_000, abs=5000)
+    assert after["until"] - after["at"] == pytest.approx(10_000, abs=5000)
 
 
 def test_the_report_words_each_signal_the_same_way(client, admin_client, candidate):
