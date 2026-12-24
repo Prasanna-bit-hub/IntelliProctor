@@ -150,11 +150,13 @@ def build_config(env: Mapping[str, str] | None = None) -> dict:
         "STALE_SESSION_MINUTES": _int(env.get("STALE_SESSION_MINUTES"), 10),
         "MAX_SNAPSHOT_BYTES": _int(env.get("MAX_SNAPSHOT_BYTES"), 750_000),
         "MAX_CONTENT_LENGTH": 1_000_000,
-        # Email to candidates (receipts and results). brevo | resend | console; console writes
-        # each email to EMAIL_OUTBOX_DIR instead of sending it, and is the default locally.
+        # Email to candidates (receipts and results). mailjet | brevo | resend | console;
+        # console writes each email to EMAIL_OUTBOX_DIR instead of sending it, and is the
+        # default locally.
         "EMAIL_PROVIDER": (env.get("EMAIL_PROVIDER")
                            or ("brevo" if production else "console")).strip().lower(),
         "EMAIL_API_KEY": (env.get("EMAIL_API_KEY") or "").strip(),
+        "EMAIL_API_SECRET": (env.get("EMAIL_API_SECRET") or "").strip(),  # Mailjet only
         "EMAIL_FROM": (env.get("EMAIL_FROM") or "").strip(),
         "EMAIL_FROM_NAME": (env.get("EMAIL_FROM_NAME") or "IntelliProctor").strip(),
         "EMAIL_MAX_PER_MINUTE": max(1, _int(env.get("EMAIL_MAX_PER_MINUTE"), 30)),

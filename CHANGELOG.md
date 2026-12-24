@@ -14,8 +14,9 @@ Version 6 is about AI assistants. Opening a browser's side panel or leaving the 
 - **Time per question**, per section. The server keeps the clock.
 - **Text version** for candidates who use a screen reader, given by an admin per candidate ID.
 - **More signals on one timeline**: which question was on screen, repeated long looks to one spot (these cost points), what extensions add to the page, brief losses of focus, AI browsers, hard questions answered fast, and answers at a steady pace. Each says what was measured, in the same words on the page and in the PDF.
+- **Mailjet** is a fourth way to send email, next to Brevo, Resend and the console, with the same queue and retries. `render.yaml` now uses it. It needs a second value, `EMAIL_API_SECRET`.
 
-**When you upgrade:** migrations `0010` to `0012` run when the app starts and only add tables and columns. Existing drives get the **Grace** lock mode; set high-stakes ones to **Strict**. Someone has to watch the dashboard while an exam runs, because a locked candidate can't carry on without an admin. Candidates now need a computer: phones and tablets are turned away. Every question needs a connection to open.
+**When you upgrade:** if your service is already on Render, add `EMAIL_API_SECRET` by hand and set `EMAIL_API_KEY` to Mailjet's, or set `EMAIL_PROVIDER` back to your provider in `render.yaml`. Migrations `0010` to `0012` run when the app starts and only add tables and columns. Existing drives get the **Grace** lock mode; set high-stakes ones to **Strict**. Someone has to watch the dashboard while an exam runs, because a locked candidate can't carry on without an admin. Candidates now need a computer: phones and tablets are turned away. Every question needs a connection to open.
 
 Also fixed while building it: the access history could list entries in the wrong order when one fell on a whole second, and the session page showed “?” as the right answer of a question with several.
 

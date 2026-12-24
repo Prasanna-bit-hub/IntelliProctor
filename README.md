@@ -150,7 +150,7 @@ Each drive has a release policy:
 
 Results marked Needs review can't be released until someone decides them. If a released result's outcome changes, the candidate gets a correction; if it changes before the email has gone, the email is updated instead, or held back while the outcome is Needs review. Every release, correction and resend is in the session's log, and the session page shows each email's status with **Send again**.
 
-Emails go through Brevo or Resend over their HTTP API, from one background thread, with retries (1, 5, 30 and 120 minutes) and a per-minute cap. Addresses at reserved test domains, such as `example.com`, are never handed to a provider. If sending stops working, the admin pages show a banner.
+Emails go through Mailjet, Brevo or Resend over their HTTP API, from one background thread, with retries (1, 5, 30 and 120 minutes) and a per-minute cap. Addresses at reserved test domains, such as `example.com`, are never handed to a provider. If sending stops working, the admin pages show a banner.
 
 ### Exam lock
 
@@ -358,8 +358,9 @@ All settings come from environment variables, or from `.env` during development.
 | `SUPABASE_BUCKET` | no | Default `snapshots`. |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | yes | The admin account. Created, or its password updated, at every start. |
 | `EXAM_CODES` | no | Read once, on the first start with an empty database: `CODE=Name:minutes`, separated by commas. `DEMO-101` gets the five sample questions and opens; other codes start closed and empty. After that, drives are managed on the admin **Drives** page. |
-| `EMAIL_PROVIDER` | yes | `brevo` (the default in production), `resend`, or `console` (the default locally: writes emails to a folder). |
+| `EMAIL_PROVIDER` | yes | `mailjet` (what `render.yaml` sets), `brevo` (used in production if this is empty), `resend`, or `console` (the default locally: writes emails to a folder). |
 | `EMAIL_API_KEY` | yes | The provider's API key. |
+| `EMAIL_API_SECRET` | with Mailjet | Mailjet's secret key, also called the private API key. The other providers don't use it. |
 | `EMAIL_FROM` | yes | The sender address, verified with the provider. |
 | `EMAIL_FROM_NAME` | no | The sender name candidates see. Default `IntelliProctor`. |
 | `EMAIL_MAX_PER_MINUTE` | no | Most emails sent in a minute. Default 30. Keep under the provider's own limit. |
@@ -391,18 +392,22 @@ Push the repository. The workflow in `.github/workflows/ci.yml` checks it twice:
    - **Connect**, or the project settings: the project URL. This is `SUPABASE_URL`.
    - **Settings > API Keys**: a secret key, starting with `sb_secret_`. This is `SUPABASE_SECRET_KEY`.
 
-### 3. Set up email with Brevo
+### 3. Set up email with Mailjet
 
-Brevo's free plan sends 300 emails a day.
+Mailjet's free plan sends 200 emails a day and 6,000 a month. Each candidate gets a receipt and a result, so that covers about 100 candidates if both go out on the same day.
 
-1. Create an account at [brevo.com](https://www.brevo.com).
-2. Under **Senders, Domains & Dedicated IPs**, add the address results will come from and confirm the code Brevo emails to it. A domain you control is best: authenticate it there with the DNS records Brevo gives you (DKIM and DMARC), so results don't land in spam. Free webmail addresses such as Gmail are often treated as spam when sent through another service.
-3. Under **SMTP & API > API Keys**, create an API key and copy it. This is `EMAIL_API_KEY`; the address from step 2 is `EMAIL_FROM`.
+1. Create an account at [mailjet.com](https://www.mailjet.com).
+2. On the [sender domains and addresses page](https://app.mailjet.com/account/sender), add the address results will come from, then open the activation email Mailjet sends to it and select the link. This address is `EMAIL_FROM`. A domain you control is best: add it there too and set the DNS records Mailjet gives you (SPF and DKIM), so results don't land in spam. Free webmail addresses such as Gmail are often treated as spam when sent through another service.
+3. Under **Account Settings > API Keys**, copy both keys. The public API key is `EMAIL_API_KEY`. The private one, shown when you select the eye icon, is `EMAIL_API_SECRET`.
+
+To use Brevo or Resend instead, set `EMAIL_PROVIDER` to `brevo` or `resend` and `EMAIL_API_KEY` to that provider's key, and leave `EMAIL_API_SECRET` empty.
+
+**If the service is already on Render**, Render doesn't ask for `EMAIL_API_SECRET`, because it only does that when it first creates a service. Before you deploy this change, open the service's **Environment** page, add `EMAIL_API_SECRET`, and replace `EMAIL_API_KEY` with Mailjet's. Until both are right, emails wait in the queue and the admin pages say so.
 
 ### 4. Create the Render service
 
 1. At [dashboard.render.com](https://dashboard.render.com), choose **New > Blueprint**, connect the repository and pick the branch. Render reads [`render.yaml`](render.yaml).
-2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `EMAIL_API_KEY`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and, optionally, `EXAM_CODES`. `EMAIL_PROVIDER` is already `brevo`.
+2. Fill in the values it asks for: `DATABASE_URL`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `EMAIL_API_KEY`, `EMAIL_API_SECRET`, `EMAIL_FROM`, `EMAIL_FROM_NAME` and, optionally, `EXAM_CODES`. `EMAIL_PROVIDER` is already `mailjet`.
 3. Choose **Deploy Blueprint**. The first build takes a few minutes.
 
 ### 5. Check it
@@ -453,7 +458,7 @@ You are responsible for having a lawful basis to proctor people where you are.
 - **A computer is required.** Phones and tablets can't stay in fullscreen, so they're turned away at check-in.
 - **Answer patterns are hints.** A lucky guess or a well-prepared candidate looks the same as a copied answer.
 - **Multiple choice only.** Each question has 2 to 6 options and one right answer or several. Answers are saved as the candidate chooses them, so a session that ends early is marked on what was saved.
-- **Email can be late or lost.** A provider can delay, bounce or spam-filter an email, and Brevo's free plan stops at 300 a day. The session page shows each email's status; send it again from there.
+- **Email can be late or lost.** A provider can delay, bounce or spam-filter an email, and free plans have a daily limit: 200 with Mailjet, 300 with Brevo. The session page shows each email's status; send it again from there.
 - **One server process.** Live updates and rate limits are kept in memory, so it can't be scaled to several workers without adding a message queue.
 - **PDF names.** The report's fonts cover Latin scripts. For other names it says so and prints the candidate ID.
 
@@ -478,7 +483,7 @@ intelliproctor/
   event_text.py            what each event's details say, for the pages and the PDF
   question_bank.py         question import and export
   candidate_list.py        the drive's candidate list: tracks and emails by candidate ID
-  mail.py                  the email queue and the providers (Brevo, Resend, console)
+  mail.py                  the email queue and the providers (Mailjet, Brevo, Resend, console)
   email_content.py         what each email says; templates/email/ lays them out
   results.py               releasing results, corrections, figures per track
   access.py                who may check in: attempts, blocks, unflagging and retakes

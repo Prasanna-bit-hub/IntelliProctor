@@ -1,8 +1,9 @@
 """Email to candidates: a queue in the database (``email_log``) that one background thread
 sends through a provider's HTTP API.
 
-* Providers: ``brevo`` (the default in production), ``resend``, and ``console`` (the default
-  in development), which writes each email to EMAIL_OUTBOX_DIR as .html and .txt files.
+* Providers: ``mailjet``, ``brevo`` (the default in production when none is set), ``resend``,
+  and ``console`` (the default in development), which writes each email to EMAIL_OUTBOX_DIR as
+  .html and .txt files.
 * An email is queued in the same transaction as what caused it, so it's never sent for
   something that was rolled back, and never lost if the server restarts.
 * A failed attempt is retried after 1, 5, 30 and 120 minutes, then the email is marked
@@ -11,8 +12,8 @@ sends through a provider's HTTP API.
 * At most EMAIL_MAX_PER_MINUTE emails go out a minute.
 * Addresses at reserved test domains (example.com, *.test, *.invalid…) are never handed to a
   real provider: the demo data and the smoke test use them.
-* With no API key or sender set, nothing is sent: emails wait in the queue and the admin
-  pages say why.
+* With no API key (and secret, for Mailjet) or sender set, nothing is sent: emails wait in the
+  queue and the admin pages say why.
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ from .validation import clean_email
 
 log = logging.getLogger(__name__)
 
-PROVIDERS = ("brevo", "resend", "console")
+PROVIDERS = ("mailjet", "brevo", "resend", "console")
 BACKOFF_MINUTES = (1, 5, 30, 120)
 POLL_SECONDS = 20
 SEND_TIMEOUT = 15
@@ -101,25 +102,34 @@ def _detail(resp) -> str:
         text = body.get("message") or body.get("error") or body.get("code") or ""
     except ValueError:
         text = resp.text or ""
-    return " ".join(str(text).split())[:300]
+    return str(text)
+
+
+def _call(url: str, *, payload: dict, headers: dict | None = None,
+          auth: tuple[str, str] | None = None):
+    try:
+        return requests.post(url, headers=headers, json=payload, auth=auth, timeout=SEND_TIMEOUT)
+    except requests.RequestException as exc:
+        raise SendError(f"Couldn’t reach the email provider ({type(exc).__name__}).") from None
+
+
+def _refusal(resp, code: int, detail: str) -> SendError:
+    """What an answer of 300 or above means for this email: try again later, or give up."""
+    if code == 429:
+        return SendError("The email provider’s rate limit was reached.",
+                         retry_after=_retry_after(resp))
+    detail = " ".join(detail.split())[:300] or "no details"
+    if code >= 500 or code in (401, 403, 408):
+        # Down, or a key problem an admin can fix: worth trying again later.
+        return SendError(f"The email provider answered {code}: {detail}")
+    return SendError(f"The email provider refused this email ({code}): {detail}", permanent=True)
 
 
 def _post(url: str, *, headers: dict, payload: dict):
-    try:
-        resp = requests.post(url, headers=headers, json=payload, timeout=SEND_TIMEOUT)
-    except requests.RequestException as exc:
-        raise SendError(f"Couldn’t reach the email provider ({type(exc).__name__}).") from None
-    code = resp.status_code
-    if code < 300:
-        return resp
-    if code == 429:
-        raise SendError("The email provider’s rate limit was reached.",
-                        retry_after=_retry_after(resp))
-    detail = _detail(resp) or "no details"
-    if code >= 500 or code in (401, 403, 408):
-        # Down, or a key problem an admin can fix: worth trying again later.
-        raise SendError(f"The email provider answered {code}: {detail}")
-    raise SendError(f"The email provider refused this email ({code}): {detail}", permanent=True)
+    resp = _call(url, headers=headers, payload=payload)
+    if resp.status_code >= 300:
+        raise _refusal(resp, resp.status_code, _detail(resp))
+    return resp
 
 
 class BrevoProvider:
@@ -137,6 +147,50 @@ class BrevoProvider:
                               "htmlContent": message.html, "textContent": message.text,
                               "tags": [f"intelliproctor-{message.kind}"]})
         return str(resp.json().get("messageId") or "")
+
+
+class MailjetProvider:
+    """Send API v3.1. A call can carry many emails and each gets its own answer, so a refused one
+    has its own status code, inside ``Messages``, whatever the call's is."""
+
+    name = "mailjet"
+    URL = "https://api.mailjet.com/v3.1/send"
+
+    def __init__(self, api_key: str, api_secret: str, sender: str, sender_name: str):
+        self.api_key, self.api_secret = api_key, api_secret
+        self.sender, self.sender_name = sender, sender_name
+
+    def send(self, message: Message) -> str:
+        to = {"Email": message.to, **({"Name": message.to_name} if message.to_name else {})}
+        resp = _call(self.URL, auth=(self.api_key, self.api_secret), payload={"Messages": [{
+            "From": {"Email": self.sender, "Name": self.sender_name}, "To": [to],
+            "Subject": message.subject, "HTMLPart": message.html, "TextPart": message.text,
+            "CustomID": message.ref}]})
+        body, result = self._answer(resp)
+        errors = [e for e in result.get("Errors") or [] if isinstance(e, dict)]
+        code = resp.status_code
+        if code != 429 and code < 500 and result.get("Status") == "error":
+            code = next((e["StatusCode"] for e in errors if isinstance(e.get("StatusCode"), int)),
+                        max(code, 400))
+        if code >= 300:
+            told = [f"{e.get('ErrorMessage') or 'no details'} ({e.get('ErrorCode') or 'no code'})"
+                    for e in errors or [body] if e]
+            raise _refusal(resp, code, "; ".join(told) or resp.text or "")
+        sent = (result.get("To") or [{}])[0]
+        return str(sent.get("MessageID") or sent.get("MessageUUID") or "")
+
+    @staticmethod
+    def _answer(resp) -> tuple[dict, dict]:
+        """(the whole answer, the part about our one email), each {} when it can't be read."""
+        try:
+            body = resp.json()
+        except ValueError:
+            return {}, {}
+        if not isinstance(body, dict):
+            return {}, {}
+        messages = body.get("Messages")
+        first = messages[0] if isinstance(messages, list) and messages else None
+        return body, first if isinstance(first, dict) else {}
 
 
 class ResendProvider:
@@ -162,11 +216,14 @@ def setup_problem(config=None) -> str | None:
     config = config or current_app.config
     provider = config["EMAIL_PROVIDER"]
     if provider not in PROVIDERS:
-        return f"EMAIL_PROVIDER is “{provider}”. Set it to brevo, resend or console."
+        return f"EMAIL_PROVIDER is “{provider}”. Set it to mailjet, brevo, resend or console."
     if provider == "console":
         return None
     if not config["EMAIL_API_KEY"]:
         return "EMAIL_API_KEY isn’t set, so no emails are being sent."
+    if provider == "mailjet" and not config["EMAIL_API_SECRET"]:
+        return ("EMAIL_API_SECRET isn’t set. Mailjet needs it as well as EMAIL_API_KEY, so no "
+                "emails are being sent.")
     if not clean_email(config["EMAIL_FROM"]):
         return ("EMAIL_FROM isn’t set to the sender address you verified, so no emails are "
                 "being sent.")
@@ -180,9 +237,11 @@ def get_provider(config=None):
     provider = config["EMAIL_PROVIDER"]
     if provider == "console":
         return ConsoleProvider(config["EMAIL_OUTBOX_DIR"])
-    cls = BrevoProvider if provider == "brevo" else ResendProvider
-    return cls(config["EMAIL_API_KEY"], clean_email(config["EMAIL_FROM"]),
-               config["EMAIL_FROM_NAME"] or "IntelliProctor")
+    key, sender = config["EMAIL_API_KEY"], clean_email(config["EMAIL_FROM"])
+    name = config["EMAIL_FROM_NAME"] or "IntelliProctor"
+    if provider == "mailjet":
+        return MailjetProvider(key, config["EMAIL_API_SECRET"], sender, name)
+    return (BrevoProvider if provider == "brevo" else ResendProvider)(key, sender, name)
 
 
 def reserved_address(address: str) -> bool:

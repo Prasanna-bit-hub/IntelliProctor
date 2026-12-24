@@ -41,10 +41,14 @@ services:
         sync: false
       - key: EXAM_CODES
         sync: false
-      # Email to candidates. Brevo is the default provider; see README > Email.
+      # Email to candidates; see README, "Set up email with Mailjet". Mailjet's API key and its
+      # secret key; Brevo and Resend only have a key. On a service that exists already, Render
+      # doesn't ask for a new value here: add it under Environment by hand.
       - key: EMAIL_PROVIDER
-        value: brevo
+        value: mailjet
       - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_API_SECRET
         sync: false
       - key: EMAIL_FROM
         sync: false

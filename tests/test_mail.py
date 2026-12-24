@@ -5,11 +5,26 @@ from datetime import timedelta
 
 import pytest
 import requests
-from conftest import ADMIN_EMAIL, get_paper, login, make_app, new_candidate, start_exam
+from conftest import (
+    ADMIN_EMAIL,
+    admin_json,
+    csrf_from,
+    get_paper,
+    login,
+    make_app,
+    new_candidate,
+    start_exam,
+)
 
 from intelliproctor import email_content, mail
 from intelliproctor.extensions import db
-from intelliproctor.mail import BrevoProvider, Message, ResendProvider, SendError
+from intelliproctor.mail import (
+    BrevoProvider,
+    MailjetProvider,
+    Message,
+    ResendProvider,
+    SendError,
+)
 from intelliproctor.models import EmailLog, ExamSession, utcnow
 
 
@@ -219,12 +234,29 @@ def test_without_a_key_nothing_is_sent_and_admins_are_told(tmp_path):
         assert "brevo, resend or console" in mail.setup_problem()
 
 
+def test_mailjet_needs_its_secret_too(tmp_path):
+    app = make_app(tmp_path, EMAIL_PROVIDER="mailjet", EMAIL_API_KEY="mj-key",
+                   EMAIL_API_SECRET="", EMAIL_FROM="results@college.example.org")
+    submitted(app.test_client())
+    with app.app_context():
+        assert mail.setup_problem().startswith("EMAIL_API_SECRET isn’t set.")
+        assert mail.get_provider() is None and mail.process_queue() == 0
+        assert db.session.query(EmailLog).one().status == "queued"
+        app.config["EMAIL_API_SECRET"] = "mj-secret"
+        assert mail.setup_problem() is None
+        provider = mail.get_provider()
+        assert isinstance(provider, MailjetProvider) and provider.api_secret == "mj-secret"
+        app.config.update(EMAIL_PROVIDER="brevo", EMAIL_API_SECRET="")  # the others don't
+        assert mail.setup_problem() is None
+
+
 def test_production_defaults_to_brevo_and_development_to_the_console(monkeypatch):
     from intelliproctor.config import build_config
 
     assert build_config({"APP_ENV": "production"})["EMAIL_PROVIDER"] == "brevo"
     assert build_config({})["EMAIL_PROVIDER"] == "console"
     assert build_config({"EMAIL_PROVIDER": " Resend "})["EMAIL_PROVIDER"] == "resend"
+    assert build_config({"EMAIL_API_SECRET": " s "})["EMAIL_API_SECRET"] == "s"
 
 
 # --------------------------------------------------------------------------- providers
@@ -241,11 +273,13 @@ class Response:
 def capture(monkeypatch, response):
     calls = []
 
-    def post(url, headers=None, json=None, timeout=None):
-        calls.append({"url": url, "headers": headers, "json": json, "timeout": timeout})
-        if isinstance(response, Exception):
-            raise response
-        return response
+    def post(url, headers=None, json=None, auth=None, timeout=None):
+        calls.append({"url": url, "headers": headers, "json": json, "auth": auth,
+                      "timeout": timeout})
+        answer = response.pop(0) if isinstance(response, list) else response
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
 
     monkeypatch.setattr(mail.requests, "post", post)
     return calls
@@ -295,6 +329,121 @@ def test_provider_errors_say_whether_to_try_again(monkeypatch, response, permane
         BrevoProvider("xkeysib-secret", "a@college.example.org", "X").send(MESSAGE)
     assert caught.value.permanent is permanent and caught.value.retry_after == retry_after
     assert "xkeysib-secret" not in str(caught.value)
+
+
+# --------------------------------------------------------------------------- Mailjet
+
+def mailjet():
+    return MailjetProvider("mj-key", "mj-secret", "results@college.example.org", "Campus Hiring")
+
+
+def mailjet_sent(message_id=1234567890987654400):
+    return Response(200, {"Messages": [{"Status": "success", "CustomID": "x", "To": [
+        {"Email": "asha@gmail.com", "MessageUUID": "5f3c", "MessageID": message_id,
+         "MessageHref": f"https://api.mailjet.com/v3/message/{message_id}"}]}]})
+
+
+def mailjet_refused(status, inner, message="Not allowed.", code="send-0008"):
+    return Response(status, {"Messages": [{"Status": "error", "Errors": [
+        {"ErrorIdentifier": "f987", "ErrorCode": code, "StatusCode": inner,
+         "ErrorMessage": message, "ErrorRelatedTo": ["From"]}]}]})
+
+
+def test_mailjet_gets_the_email_as_json(monkeypatch):
+    calls = capture(monkeypatch, mailjet_sent())
+    assert mailjet().send(MESSAGE) == "1234567890987654400"
+    [call] = calls
+    assert call["url"] == "https://api.mailjet.com/v3.1/send" and call["timeout"] == 15
+    assert call["auth"] == ("mj-key", "mj-secret")  # basic auth: never in the body or the URL
+    assert call["json"] == {"Messages": [{
+        "From": {"Email": "results@college.example.org", "Name": "Campus Hiring"},
+        "To": [{"Email": "asha@gmail.com", "Name": "Asha Rao"}],
+        "Subject": "Your result: Drive", "HTMLPart": "<p>Hi</p>", "TextPart": "Hi",
+        "CustomID": "intelliproctor-email-7"}]}
+
+
+@pytest.mark.parametrize(("response", "permanent", "retry_after", "said"), [
+    # The email itself is wrong: trying again can't help.
+    (mailjet_refused(400, 400, "Invalid email.", "mj-0013"), True, None,
+     "(400): Invalid email. (mj-0013)"),
+    (mailjet_refused(200, 400, "Invalid email.", "mj-0013"), True, None, "(400)"),
+    (Response(400, {"ErrorCode": "mj-0002", "ErrorMessage": "Malformed JSON.",
+                    "StatusCode": 400}), True, None, "Malformed JSON. (mj-0002)"),
+    (Response(400, {"Messages": [{"Status": "error"}]}), True, None, "(400)"),
+    # An admin can fix the key or the sender, whichever code the call as a whole has.
+    (mailjet_refused(400, 403), False, None, "403: Not allowed. (send-0008)"),
+    (Response(401, {"ErrorCode": "mj-0015", "ErrorMessage": "Wrong credentials.",
+                    "StatusCode": 401}), False, None, "401: Wrong credentials. (mj-0015)"),
+    # Mailjet is down or busy.
+    (Response(500, {"ErrorMessage": "Internal error", "ErrorIdentifier": "06df"}), False, None,
+     "500: Internal error"),
+    (mailjet_refused(503, 400), False, None, "503"),
+    (Response(429, {}), False, 60.0, "rate limit"),
+    (requests.Timeout("slow"), False, None, "Timeout"),
+])
+def test_mailjet_errors_say_whether_to_try_again(monkeypatch, response, permanent, retry_after,
+                                                 said):
+    capture(monkeypatch, response)
+    with pytest.raises(SendError) as caught:
+        mailjet().send(MESSAGE)
+    assert caught.value.permanent is permanent and caught.value.retry_after == retry_after
+    assert said in str(caught.value)
+    assert "mj-key" not in str(caught.value) and "mj-secret" not in str(caught.value)
+
+
+def test_an_accepted_email_is_not_sent_twice_because_the_answer_is_odd(monkeypatch):
+    class Unreadable(Response):
+        def json(self):
+            raise ValueError("not JSON")
+
+    for response in (Unreadable(200), Response(200, {"Messages": []}), Response(200, [])):
+        capture(monkeypatch, response)
+        assert mailjet().send(MESSAGE) == ""
+
+
+@pytest.fixture
+def mailjet_app(tmp_path):
+    return make_app(tmp_path, EMAIL_PROVIDER="mailjet", EMAIL_API_KEY="mj-key",
+                    EMAIL_API_SECRET="mj-secret", EMAIL_FROM="results@college.example.org")
+
+
+def test_mailjet_goes_through_the_same_queue_and_retries(mailjet_app, monkeypatch):
+    calls = capture(monkeypatch, [Response(503, {"ErrorMessage": "Down"}), mailjet_sent(42)])
+    submitted(mailjet_app.test_client())
+    with mailjet_app.app_context():
+        entry, now = db.session.query(EmailLog).one(), utcnow()
+        assert mail.process_queue(now) == 1
+        db.session.refresh(entry)
+        assert (entry.status, entry.attempts, entry.provider) == ("queued", 1, "mailjet")
+        assert entry.next_attempt_at == now + timedelta(minutes=1) and "503" in entry.error
+        assert mail.process_queue(now) == 0  # not before its time
+        assert mail.process_queue(now + timedelta(minutes=1)) == 1
+        db.session.refresh(entry)
+        assert (entry.status, entry.attempts, entry.error) == ("sent", 2, None)
+        assert entry.provider_message_id == "42"
+    refs = [c["json"]["Messages"][0]["CustomID"] for c in calls]
+    assert len(refs) == 2 and refs[0] == refs[1]  # the same email, tried again
+
+
+def test_an_email_mailjet_refused_can_be_sent_again_by_an_admin(mailjet_app, monkeypatch):
+    capture(monkeypatch, [mailjet_refused(400, 400, "Invalid email.", "mj-0013"),
+                          mailjet_sent(43)])
+    client = mailjet_app.test_client()
+    submitted(client)
+    with mailjet_app.app_context():
+        assert mail.process_queue() == 1
+        entry = db.session.query(EmailLog).one()
+        assert (entry.status, entry.attempts) == ("failed", 1) and "mj-0013" in entry.error
+        first = entry.id
+    login(client)
+    client.csrf = csrf_from(client.get("/admin/sessions").get_data(as_text=True))
+    resp = admin_json(client, "POST", f"/admin/api/emails/{first}/resend")
+    assert resp.status_code == 200, resp.get_json()
+    with mailjet_app.app_context():
+        assert mail.process_queue() == 1
+        again = db.session.query(EmailLog).order_by(EmailLog.id.desc()).first()
+        assert (again.id != first, again.status, again.provider) == (True, "sent", "mailjet")
+        assert again.created_by == ADMIN_EMAIL and again.provider_message_id == "43"
 
 
 # --------------------------------------------------------------------------- the preview
