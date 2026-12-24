@@ -1,0 +1,1492 @@
+/* Admin: the marker's desk (see base.css). A paper top bar with the pill nav, page titles with
+ * a short red underline over ghost numerals, mono table heads, ruled rows, and the numbers as
+ * the heroes. The grid and the red margin line are on the page; everything read sits on paper. */
+
+.theme-admin {
+  font-size: 0.9375rem;
+}
+
+/* ------------------------------------------------------------------ top bar */
+
+.admin-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: 60px;
+  padding: 0 var(--space-5);
+  border-bottom: 1px solid var(--edge);
+  background: var(--surface);
+  box-shadow: 0 8px 20px -18px rgb(28 42 94 / 0.5);
+}
+
+.admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 900;
+  font-stretch: normal;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.admin-brand__area {
+  padding-left: var(--space-2);
+  border-left: 1px solid var(--line-strong);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+.admin-nav {
+  flex: none;
+}
+
+.admin-nav > a {
+  min-height: 32px;
+  padding: 0 0.85rem;
+  font-size: var(--step--1);
+}
+
+.admin-bar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: auto;
+  min-width: 0;
+}
+
+/* Sign out keeps its one line; the email address gives way first. */
+.admin-bar__end form {
+  flex: none;
+}
+
+.admin-user {
+  overflow: hidden;
+  max-width: 16rem;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* Connection to the live feed: an inked dot while updates are arriving. */
+.conn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.conn__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line-strong);
+}
+
+.conn[data-state="live"] .conn__dot {
+  border-color: var(--ink);
+  background: var(--ink);
+}
+
+.conn[data-state="live"] {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ page */
+
+/* The red margin line of an answer sheet runs down the left edge of the page. */
+.admin-main {
+  position: relative;
+  min-height: calc(100dvh - 60px);
+  padding: var(--space-6) var(--space-5) var(--space-7) 3.25rem;
+}
+
+.admin-main::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.75rem;
+  width: 2px;
+  background: var(--red-pen);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* Words on the page itself get plain paper behind them, not the grid. */
+.back,
+.page-head .label,
+.sessions-head .label,
+.page-head__sub,
+.page-head .toggle,
+.login__label,
+.facts,
+.idq__summary,
+.release__summary,
+.retention p,
+.email-subject {
+  width: fit-content;
+  background: var(--paper);
+  box-shadow: 0 0 0 4px var(--paper);
+}
+
+/* The page's own title, underlined in red pen. */
+.page-head h1,
+.login h1 {
+  padding-bottom: 0.16em;
+  background: linear-gradient(var(--red-pen), var(--red-pen)) left bottom / 3.5rem 3px no-repeat;
+}
+
+/* The sessions page: an index label and a stamped title, over a ghost of the live count. */
+.sessions-head {
+  position: relative;
+  margin-bottom: var(--space-5);
+}
+
+.sessions-head__title {
+  position: relative;
+  z-index: 1;
+}
+
+.sessions-head h1 {
+  margin-top: var(--space-1);
+  font-size: var(--display-l);
+}
+
+/* The live count, as a big outlined numeral with its label: decorative, since the summary
+ * line says the same in words. */
+.sessions-head__live {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.sessions-head > .sessions-head__live .sessions-head__ghost {
+  position: static;
+  font-size: clamp(6rem, 11vw, 9.5rem);
+  line-height: 0.78;
+  color: rgb(28 42 94 / 0.06);
+  -webkit-text-stroke: 1px rgb(28 42 94 / 0.16);
+  opacity: 1;
+}
+
+.sessions-head__live-label {
+  padding-bottom: 0.4rem;
+}
+
+.sessions-head {
+  min-height: 8.5rem;
+}
+
+.sessions-toolbar {
+  justify-content: space-between;
+  margin-bottom: var(--space-4);
+}
+
+.toolbar__end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.toolbar__end .input--small {
+  width: auto;
+}
+
+.admin-main:focus {
+  outline: none;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-4) var(--space-6);
+  margin-bottom: var(--space-5);
+}
+
+.page-head h1 {
+  font-size: var(--display-m);
+}
+
+.page-head__sub {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+}
+
+.segmented button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  color: var(--text-muted);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.segmented button:hover {
+  color: var(--text);
+}
+
+.segmented button[aria-pressed="true"] {
+  background: var(--surface-2);
+  color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.segmented .mono {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.input--small {
+  min-height: 38px;
+  width: 15rem;
+  font-size: var(--step--1);
+}
+
+/* ------------------------------------------------------------------ table */
+
+.table-shell {
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: var(--machined);
+  overflow: clip; /* clips the corners without trapping the sticky header */
+}
+
+.sessions {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--step--1);
+}
+
+/* Table heads are mono index labels. */
+.sessions th {
+  position: sticky;
+  top: 60px;
+  z-index: 1;
+  height: 40px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  font-stretch: normal;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.sessions td {
+  height: 68px;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--rule);
+  vertical-align: middle;
+}
+
+.sessions tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.sessions .num {
+  text-align: right;
+}
+
+.sessions th.num .sort {
+  flex-direction: row-reverse;
+}
+
+/* Buttons don't inherit text-transform or letter-spacing on their own. */
+.sessions th .sort {
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
+
+/* The big numbers: integrity and marks at 30px in the display face. */
+.bignum {
+  display: block;
+  font-size: var(--display-s);
+  line-height: 0.95;
+}
+
+/* Below the exam's line: the numeral stays ink, with a red-pen wavy line under it. */
+.bignum--alert {
+  padding-bottom: 0.14em;
+  text-decoration: underline wavy var(--red-pen) 2px;
+  text-underline-offset: 0.1em;
+  text-decoration-skip-ink: none;
+}
+
+.bignum--none {
+  color: var(--text-muted);
+}
+
+.bignum__unit {
+  margin-left: 1px;
+  font-size: 0.55em;
+  vertical-align: 0.5em;
+}
+
+.cell-actions {
+  width: 1%;
+  text-align: right;
+}
+
+.cell-actions .more {
+  position: relative;
+  z-index: 1; /* above the row's link */
+}
+
+/* While the first load runs, the skeleton holds the table's height. */
+.table-shell.is-loading {
+  min-height: calc(40px + 6 * 68px);
+}
+
+/* Below the table head (ui.css sets the layer to cover its whole box). */
+.table-shell > .sessions-skeleton {
+  top: 40px;
+  bottom: auto;
+  min-height: calc(6 * 68px);
+  height: 100%;
+}
+
+.sessions-skeleton__row {
+  display: grid;
+  grid-template-columns: 2fr 1.4fr 1fr 1fr 0.8fr 1fr 0.8fr 0.9fr 1fr 0.8fr 1.1fr;
+  align-items: center;
+  gap: var(--space-4);
+  height: 68px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+/* On a mouse, resting on a row's integrity shows its shield. */
+.row-preview {
+  position: fixed;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: 4.5rem auto;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: 0 20px 36px -20px rgb(28 42 94 / 0.55);
+  pointer-events: none;
+}
+
+.row-preview__facts {
+  display: grid;
+  gap: 2px;
+}
+
+.row-preview__score {
+  font-size: 3rem;
+  line-height: 0.9;
+}
+
+.row-preview__line {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.sessions tbody tr {
+  position: relative;
+}
+
+.sessions tbody tr:not(.row--skeleton):hover {
+  background: var(--surface-2);
+}
+
+.legend {
+  display: inline-flex;
+  gap: var(--space-2);
+  margin-left: var(--space-2);
+  font-size: var(--step--2);
+  font-weight: 500;
+}
+
+.cell-candidate {
+  min-width: 11rem;
+}
+
+/* Identity: glyph first, colour only backs it up (red only when a high event is behind it). */
+.idmark {
+  font-weight: 700;
+}
+
+.idmark--ok,
+.idmark--none {
+  color: var(--text-muted);
+}
+
+.idmark--medium {
+  color: var(--sev-medium);
+}
+
+.idmark--high {
+  color: var(--sev-high);
+}
+
+.cell-candidate a {
+  color: var(--text);
+  font-weight: 600;
+  font-size: var(--step-0);
+  text-decoration: none;
+}
+
+/* The whole row opens the session; the link stays the single focus target. */
+.cell-candidate a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cell-candidate a:focus-visible {
+  outline: none;
+}
+
+.cell-candidate a:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.sub {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+/* Integrity below the line: a problem, so red pen. */
+.sub--alert {
+  color: var(--red-pen);
+  font-weight: 600;
+}
+
+/* A person should look: highlighter. */
+.sub--attention {
+  width: fit-content;
+  margin-inline: -0.3em;
+  padding: 0 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  white-space: nowrap;
+}
+
+.status--live {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.status__pulse {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+
+.status__pulse::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  opacity: 0;
+  animation: pulse 1.8s var(--ease-out) infinite;
+}
+
+@keyframes pulse {
+  0% {
+    transform: scale(0.5);
+    opacity: 0.9;
+  }
+
+  100% {
+    transform: scale(1.6);
+    opacity: 0;
+  }
+}
+
+.status--ended {
+  color: var(--text-muted);
+}
+
+.events {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.events__total {
+  min-width: 2ch;
+  font-weight: 600;
+  text-align: right;
+}
+
+.events .sev {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: var(--step--1);
+}
+
+.events__none {
+  color: var(--text-muted);
+}
+
+/* Integrity bar: track 0-100, fill = score, ticks at 70 and 90. */
+.integrity {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.integrity__score {
+  min-width: 3ch;
+  font-size: var(--step-1);
+  font-weight: 600;
+  text-align: right;
+}
+
+.integrity__bar {
+  position: relative;
+  width: 104px;
+  height: 6px;
+  border-radius: 1px;
+  background: var(--surface-2);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+.integrity__fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  border-radius: 1px;
+  background: var(--text);
+  transition: width 300ms var(--ease-out);
+}
+
+.integrity__bar::before,
+.integrity__bar::after {
+  content: "";
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 1px;
+  background: var(--text-muted);
+}
+
+.integrity__bar::before {
+  left: 70%;
+}
+
+.integrity__bar::after {
+  left: 90%;
+}
+
+/* The marks bar has one line, at the exam's pass mark (set as --pass). */
+.integrity__bar--marks::before {
+  left: var(--pass, 50%);
+}
+
+.integrity__bar--marks::after {
+  display: none;
+}
+
+.verdict-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.override-mark {
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+/* ------------------------------------------------------------------ marks and outcome
+ * Outcome: glyph + word. Not eligible is red pen; Needs review is highlighted; Eligible is
+ * plain ink. The glyphs differ from the verdict tags so the two never read as the same thing. */
+
+.marks-cell {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+
+.pass {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3em;
+  font-weight: 600;
+}
+
+.pass::before {
+  font-size: 0.9em;
+}
+
+.pass--yes {
+  color: var(--text-muted);
+}
+
+.pass--yes::before {
+  content: "\2713";
+}
+
+.pass--no::before {
+  content: "\2715";
+}
+
+.outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.outcome::before {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+.outcome--eligible {
+  color: var(--text);
+}
+
+.outcome--needs_review {
+  margin-inline: -0.3em;
+  padding: 0 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
+}
+
+.outcome--not_eligible {
+  color: var(--red-pen);
+}
+
+.outcome--eligible::before {
+  content: "\2713";
+}
+
+.outcome--needs_review::before {
+  content: "\25C6";
+}
+
+.outcome--not_eligible::before {
+  content: "\2715";
+}
+
+/* Sortable headers: the whole header text is the button; the arrow shows the direction. */
+.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin: -0.25rem -0.35rem;
+  padding: 0.25rem 0.35rem;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.sort:hover {
+  color: var(--text);
+}
+
+.sort::after {
+  content: "\2195";
+  opacity: 0.45;
+  font-size: 0.85em;
+}
+
+[aria-sort] .sort {
+  color: var(--text);
+}
+
+[aria-sort="descending"] .sort::after {
+  content: "\2193";
+  opacity: 1;
+}
+
+[aria-sort="ascending"] .sort::after {
+  content: "\2191";
+  opacity: 1;
+}
+
+.filter-select select {
+  width: auto;
+  min-width: 10.5rem;
+}
+
+/* A row that just changed over the live feed glows once. */
+.row--updated td {
+  animation: row-flash 1.6s var(--ease-out);
+}
+
+@keyframes row-flash {
+  from {
+    background: var(--surface-3);
+  }
+
+  to {
+    background: transparent;
+  }
+}
+
+.row--skeleton td .skeleton {
+  height: 10px;
+}
+
+.sk-name {
+  width: 9rem;
+}
+
+.sk-id {
+  width: 5rem;
+  margin-top: 6px;
+}
+
+.sk-mid {
+  width: 7rem;
+}
+
+.sk-short {
+  width: 3.5rem;
+}
+
+.sk-bar {
+  width: 8rem;
+}
+
+/* ------------------------------------------------------------------ states */
+
+.state {
+  max-width: 44rem;
+  padding: var(--space-7) var(--space-6);
+}
+
+.state h2 {
+  font-size: var(--step-1);
+}
+
+.state p {
+  margin-top: var(--space-2);
+  max-width: 36rem;
+}
+
+.state .button {
+  margin-top: var(--space-4);
+}
+
+.retention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.exam-links {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-5);
+  padding: 0;
+  list-style: none;
+}
+
+.exam-links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--bg);
+}
+
+.exam-links__name {
+  font-weight: 600;
+}
+
+.exam-links code {
+  color: var(--text);
+  font-size: var(--step--1);
+  word-break: break-all;
+}
+
+.exam-links .button {
+  margin: 0 0 0 auto;
+}
+
+/* ------------------------------------------------------------------ login */
+
+/* Two halves: a stamped statement over a ghost word, and the sign-in plate. */
+.login {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(22rem, 1fr);
+  min-height: 100vh;
+  min-height: 100dvh;
+}
+
+.login__statement {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--space-4);
+  padding: var(--space-7);
+  overflow: hidden;
+  border-right: 1px solid var(--edge);
+  background: none;
+}
+
+.login__statement > :not(.ghost) {
+  position: relative;
+  z-index: 1;
+}
+
+.login__statement > .login__ghost {
+  top: var(--space-6);
+  left: var(--space-7);
+  font-size: min(15vw, 16rem); /* the whole word fits its half of the page */
+  line-height: 0.8;
+  text-transform: uppercase;
+  color: rgb(28 42 94 / 0.06);
+  -webkit-text-stroke: 1px rgb(28 42 94 / 0.12);
+  opacity: 1;
+}
+
+.login__claim {
+  font-size: clamp(3.25rem, 6.2vw, 7rem);
+}
+
+/* The margin line, down the statement's half. */
+.login__statement::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1.75rem;
+  width: 2px;
+  background: var(--red-pen);
+  opacity: 0.6;
+}
+
+.login__claim span {
+  display: block;
+}
+
+.login__panel {
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  grid-template-columns: min(100%, 23rem);
+  padding: var(--space-7) var(--space-5);
+  background: var(--surface);
+}
+
+.login h1 {
+  margin-top: var(--space-6);
+  font-size: var(--display-m);
+}
+
+.login__form {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-5);
+}
+
+.login__form .button {
+  margin-top: var(--space-2);
+}
+
+@media (max-width: 860px) {
+  .login {
+    grid-template-columns: 1fr;
+  }
+
+  .login__statement {
+    min-height: 17rem;
+    padding: var(--space-6) var(--space-5);
+    border-right: 0;
+    border-bottom: 1px solid var(--edge);
+  }
+
+  .login__claim {
+    font-size: clamp(2.5rem, 11vw, 4.5rem);
+  }
+
+  .login__statement > .login__ghost {
+    top: var(--space-4);
+    left: var(--space-5);
+    font-size: 24vw;
+  }
+
+  .login__panel {
+    padding-top: var(--space-5);
+  }
+}
+
+.alert--error {
+  margin-top: var(--space-4);
+  border-color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------------ narrow screens */
+
+@media (max-width: 1420px) {
+  .sessions--main .col-events {
+    display: none;
+  }
+
+  .sessions--main .cell-exam > * {
+    max-width: 7.5rem;
+  }
+}
+
+@media (max-width: 1240px) {
+  .sessions--main .col-identity {
+    display: none;
+  }
+}
+
+@media (max-width: 1160px) {
+  .sessions--main .col-opt {
+    display: none;
+  }
+}
+
+@media (max-width: 1023px) {
+  #table-shell {
+    overflow-x: auto;
+  }
+}
+
+@media (max-width: 1080px) {
+  .col-opt {
+    display: none;
+  }
+
+  .sessions .integrity__bar {
+    width: 64px;
+  }
+
+  .sessions .legend {
+    display: none;
+  }
+}
+
+/* Below this the table may not fit, so it scrolls sideways (which unsticks its header). */
+@media (max-width: 900px) {
+  .table-shell {
+    overflow-x: auto;
+  }
+
+  .sessions th {
+    top: 0;
+  }
+}
+
+@media (max-width: 760px) {
+  .admin-bar {
+    gap: var(--space-4);
+    padding: 0 var(--space-4);
+  }
+
+  .admin-user,
+  .admin-nav,
+  .admin-brand__area {
+    display: none;
+  }
+
+  .admin-main {
+    padding: var(--space-5) var(--space-3);
+  }
+
+  .sessions {
+    min-width: 620px;
+  }
+
+  .input--small {
+    width: 100%;
+  }
+
+  .search {
+    flex: 1 1 12rem;
+  }
+}
+
+/* A text link that can also be a button. The ::after widens what a finger can hit. */
+.link {
+  position: relative;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.link::after {
+  content: "";
+  position: absolute;
+  inset: -10px;
+}
+
+/* ------------------------------------------------------------------ emergency requests */
+
+.dialog__text {
+  margin-bottom: var(--space-4);
+}
+
+.nav-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  margin-left: var(--space-2);
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: var(--highlighter); /* someone is waiting for a reviewer */
+  box-shadow: 0 0 0 1px var(--ink);
+  color: var(--ink);
+  font-size: 0.72rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-count[hidden] {
+  display: none;
+}
+
+.admin-toasts {
+  position: fixed;
+  right: var(--space-5);
+  bottom: var(--space-5);
+  z-index: 20;
+  display: grid;
+  gap: var(--space-2);
+  width: min(24rem, calc(100vw - 2rem));
+}
+
+.admin-toast {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
+  border-radius: var(--radius-m);
+  background: var(--surface);
+  box-shadow: 0 16px 30px -16px rgb(28 42 94 / 0.5);
+}
+
+.admin-toast p {
+  margin: 0;
+}
+
+.admin-toast__actions {
+  display: flex;
+  gap: var(--space-3);
+  align-items: center;
+}
+
+/* ------------------------------------------------------------------ check-in access */
+
+/* The sessions list has twelve columns. Its cells sit closer than other tables', the events go
+ * first when it's tight, then the other optional columns; below that it scrolls sideways, so
+ * the ⋯ menu can always be reached. */
+.sessions--main :is(th, td) {
+  padding-inline: var(--space-2);
+}
+
+.sessions--main :is(th, td):first-child {
+  padding-left: var(--space-3);
+}
+
+.sessions--main .cell-candidate {
+  min-width: 9rem;
+}
+
+/* The exam and track on one line each; the whole name is in the tooltip. */
+.cell-exam > * {
+  display: block;
+  overflow: hidden;
+  max-width: 10.5rem;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.cell-attempt .mono {
+  white-space: nowrap;
+}
+
+.cell-identity .sev {
+  white-space: normal;
+}
+
+/* Short facts that read badly broken over two lines; names and words around them wrap. */
+.cell-tight .sub,
+.cell-tight .mono {
+  white-space: nowrap;
+}
+
+.access-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: var(--space-4) 0 0;
+  padding: 0;
+  border: 0;
+}
+
+.access-choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.access-choices label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  cursor: pointer;
+}
+
+.access-choices input {
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* What the decision does beyond its name, said before it's confirmed. */
+.dialog .access-effect {
+  margin-top: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-left: 8px solid var(--highlighter);
+  background: var(--paper);
+  color: var(--text);
+}
+
+.access-all,
+.access-note {
+  margin-top: var(--space-4);
+}
+
+.blocked-panel {
+  border-left: 1px solid var(--edge);
+}
+
+.blocked-list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.blocked {
+  display: grid;
+  grid-template-columns: minmax(8rem, 12rem) minmax(10rem, 16rem) minmax(0, 1fr) auto;
+  gap: var(--space-2) var(--space-5);
+  align-items: start;
+  padding: var(--space-3) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.blocked__id,
+.blocked__scope {
+  font-weight: 600;
+}
+
+.blocked__reason {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 760px) {
+  .blocked {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .blocked__reason {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Emergency requests: highlighted down the edge, above everything else on the page. */
+.requests {
+  margin-bottom: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
+}
+
+.requests[hidden] {
+  display: none;
+}
+
+.requests__head {
+  display: flex;
+  gap: var(--space-3);
+  align-items: baseline;
+}
+
+.requests__head h2 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--display-s);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.requests__head .muted {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.requests__list {
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.request {
+  display: grid;
+  grid-template-columns: minmax(10rem, 14rem) minmax(0, 1.4fr) minmax(0, 1fr) auto;
+  gap: var(--space-5);
+  align-items: start;
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.request__who a {
+  color: var(--text);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.request__who a:hover {
+  text-decoration: underline;
+}
+
+.request__reason {
+  margin: 0;
+  padding-left: var(--space-3);
+  border-left: 2px solid var(--line);
+}
+
+.request__events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--step--1);
+}
+
+.request__events li {
+  display: flex;
+  gap: var(--space-2);
+  justify-content: space-between;
+}
+
+.request__event {
+  display: inline-flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.request__actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+/* A locked exam: the photo from that moment, who, why and since when, and the two decisions. */
+.request--lock {
+  grid-template-columns: 160px minmax(10rem, 14rem) minmax(0, 1fr) auto;
+}
+
+.lock-photo {
+  display: grid;
+  place-items: center;
+  width: 160px;
+  aspect-ratio: 4 / 3;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  overflow: hidden;
+  font-size: var(--step--1);
+}
+
+.lock-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.lock-why p {
+  margin: 0 0 var(--space-1);
+}
+
+.lock-why__reason {
+  font-weight: 650;
+}
+
+.lock-why summary {
+  cursor: pointer;
+}
+
+.lock-wait {
+  font-weight: 650;
+}
+
+/* Many exams locked at once: a person should look, so it's highlighted. */
+.outage {
+  display: flex;
+  gap: var(--space-5);
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-4) 0;
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-s);
+  background: var(--highlighter);
+  color: var(--ink);
+}
+
+.outage p {
+  margin: 0;
+}
+
+.outage__title {
+  font-size: var(--step-1);
+  font-weight: 650;
+}
+
+.outage .button {
+  flex: none;
+}
+
+.outage-names {
+  max-height: 9rem;
+  margin: 0 0 var(--space-4);
+  padding-left: var(--space-5);
+  columns: 2;
+  overflow: auto;
+}
+
+@media (max-width: 720px) {
+  .outage {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+
+@media (max-width: 1080px) {
+  .request {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .request--lock {
+    grid-template-columns: 160px minmax(0, 1fr);
+  }
+
+  .request--lock > .lock-why,
+  .request--lock > .request__actions {
+    grid-row: auto;
+    grid-column: 1 / -1;
+  }
+
+  .request__actions {
+    grid-row: 1;
+    grid-column: 2;
+  }
+
+  .request__reason,
+  .request__events {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Shown on every admin page while emails to candidates can't go out. */
+.admin-notice {
+  margin: calc(var(--space-2) * -1) 0 var(--space-5);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-left: 8px solid var(--highlighter);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  font-size: var(--step--1);
+}

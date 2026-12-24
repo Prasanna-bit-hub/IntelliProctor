@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{#- The README's Privacy section, said to candidates. When one changes, change the other. The
+    numbers come from the settings, so they're always what this server does. -#}
+{% macro days(n) %}{{ n }} {{ "day" if n == 1 else "days" }}{% endmacro %}
+{% macro entry(n, title) %}
+  <li><span class="label ledger__n" aria-hidden="true">{{ "%02d"|format(n) }} / 08</span><h2 class="ledger__term">{{ title }}</h2>
+    <div class="ledger__text">{{ caller() }}</div></li>
+{% endmacro %}
+{% block title %}Your privacy – IntelliProctor{% endblock %}
+{% block body_class %}theme-candidate{% endblock %}
+{% block head %}
+<meta name="description" content="What an IntelliProctor exam sees, what it keeps, who can see it and when it’s deleted.">
+<link rel="preload" href="{{ url_for('static', filename='vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/candidate.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/privacy.css') }}">
+{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('pages.index') }}">
+    <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="28" height="28">
+    <span>IntelliProctor</span>
+  </a>
+  <a class="topbar__link" href="{{ url_for('pages.index') }}">Exam check-in</a>
+</header>
+
+<main id="main" tabindex="-1">
+  <article class="step privacy">
+    <h1 class="display">Your privacy.</h1>
+    <p class="lede">What a proctored exam on this site sees, what it keeps, and when that’s deleted. You’re asked to agree before your camera starts.</p>
+
+    <dl class="privacy__figures">
+      <div><dt>of video or sound recorded</dt><dd class="display">0 seconds</dd></div>
+      <div><dt>until your photos and face reference are deleted</dt><dd class="display">{{ days(retention_days) }}</dd></div>
+      <div><dt>until your ID photos are deleted, once your result is released</dt><dd class="display">{{ days(id_retention_days) }}</dd></div>
+    </dl>
+
+    <ol class="ledger privacy__sheet">
+      {% call entry(1, "Checked on your device") %}
+      <p>Software in your browser checks your camera and microphone during the exam: whether your face is in view and where you’re looking, other people or a phone in the frame, and talking. The video and sound stay on your device.</p>
+      {% endcall %}
+      {% call entry(2, "Photos") %}
+      <p>When something is noticed, we save the time, how long it lasted and usually one still photo from your camera. We also save your check-in photo. Only signed-in reviewers can open them.</p>
+      {% endcall %}
+      {% call entry(3, "Your face") %}
+      <p>To confirm it’s you, we make a reference of your face at check-in: a list of numbers, not a picture. This is biometric data. We compare your face with it now and then during the exam.</p>
+      <p>The reference is kept only on the exam server. It’s never in a web address or a log, and no page or email shows it. When it’s deleted, only the scores of how well the comparisons matched stay.</p>
+      {% endcall %}
+      {% call entry(4, "Your ID") %}
+      <p>If your exam asks for an ID, we save a photo of it and one of you holding it beside your face. Only signed-in reviewers see them. They’re never in an email or a report, and we never read or keep the number. If the number on an Aadhaar card can be seen, a reviewer can delete the photos at once.</p>
+      {% endcall %}
+      {% call entry(5, "How you took the exam") %}
+      <p>We keep the details you checked in with, your answers and marks, and when each question was open and answered. We also keep the browser, screen and time zone you used, when you left the exam page, and the names of anything a browser extension added to the page, never what it contains.</p>
+      {% endcall %}
+      {% call entry(6, "Who decides") %}
+      <p>Flags are there to help a person review your exam, and they can be wrong. An exam can lock or end by itself, and then a reviewer can let you carry on.</p>
+      {% endcall %}
+      {% call entry(7, "Emails") %}
+      <p>We email you when you submit, and again with your result. Those emails hold your name, the exam, your track, your marks and whether you’re shortlisted, and nothing about proctoring. We keep a copy with your exam record.</p>
+      {% endcall %}
+      {% call entry(8, "In your browser") %}
+      <p>While your exam is going on, your browser keeps a key that lets you back in if you close the tab. It’s removed when the exam ends.</p>
+      {% endcall %}
+    </ol>
+
+    <section class="privacy__when" aria-labelledby="when-title">
+      <h2 id="when-title" class="notice__title">When it’s deleted</h2>
+      <table class="privacy__table">
+        <thead><tr><th scope="col">What</th><th scope="col">Kept until</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Photos from your exam, your check-in photo, your face reference, and any photo of you the organisers uploaded</th><td>{{ days(retention_days) }} after they were saved</td></tr>
+          <tr><th scope="row">ID photos, and the face data made from them</th><td>{{ days(id_retention_days) }} after your result is released, or {{ days(retention_days) }} after you check in, whichever comes first</td></tr>
+          <tr><th scope="row">Your details, answers, marks, the record of your exam, and copies of our emails</th><td>The organisers delete your exam record</td></tr>
+          <tr><th scope="row">A block on your candidate ID, with the reason and who set it</th><td>Someone lifts it, or the exam is deleted</td></tr>
+        </tbody>
+      </table>
+      <p class="muted">Photos, ID photos and face data are cleared when the exam server starts or a reviewer runs the clean-up, so they can stay a little longer than this.</p>
+    </section>
+
+    <section class="privacy__ask" aria-labelledby="ask-title">
+      <h2 id="ask-title" class="notice__title">Questions, or want it deleted?</h2>
+      <p>Contact the people who invited you to the exam. They decide why your data is used, and they can delete your exam record. That deletes its photos and face data too.</p>
+    </section>
+  </article>
+</main>
+{% endblock %}

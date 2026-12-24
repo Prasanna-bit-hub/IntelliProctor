@@ -1,0 +1,4 @@
+
+--
+You received this because you took {{ d.drive }} on {{ d.date }}.{% if privacy_url %}
+Privacy, what we keep and for how long: {{ privacy_url }}{% endif %}

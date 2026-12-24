@@ -1,0 +1,179 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'sessions' %}
+{% block title %}Sessions – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<script type="module" src="{{ url_for('static', filename='js/admin/sessions.js') }}"></script>
+{% endblock %}
+{% block main %}
+<header class="page-head sessions-head">
+  <div class="sessions-head__live" aria-hidden="true">
+    <span class="ghost sessions-head__ghost" id="ghost-live">0</span>
+    <span class="label sessions-head__live-label">Live now</span>
+  </div>
+  <div class="sessions-head__title">
+    <p class="label">01 / 04</p>
+    <h1 class="title-rule">Sessions</h1>
+    <p class="page-head__sub" id="summary">Loading sessions…</p>
+  </div>
+</header>
+
+<div class="toolbar sessions-toolbar" id="toolbar">
+  <div class="pill-group" role="group" aria-label="Show sessions" id="filters">
+    <span class="pill-group__pill" aria-hidden="true"></span>
+    <button type="button" data-filter="all" aria-pressed="true">All <span class="count" data-count="all"></span></button>
+    <button type="button" data-filter="live" aria-pressed="false">Live <span class="count" data-count="live"></span></button>
+    <button type="button" data-filter="FLAGGED" aria-pressed="false">Flagged <span class="count" data-count="FLAGGED"></span></button>
+    <button type="button" data-filter="REVIEW" aria-pressed="false">Review <span class="count" data-count="REVIEW"></span></button>
+    <button type="button" data-filter="CLEAN" aria-pressed="false">Clean <span class="count" data-count="CLEAN"></span></button>
+    <button type="button" data-filter="blocked" aria-pressed="false">Blocked <span class="count" data-count="blocked"></span></button>
+  </div>
+  <div class="toolbar__end">
+    <label class="filter-select" data-slide>
+      <span class="visually-hidden">Outcome</span>
+      <select class="input input--small" id="outcome-filter">
+        <option value="">Any outcome</option>
+        <option value="eligible" data-label="Eligible">Eligible</option>
+        <option value="needs_review" data-label="Needs review">Needs review</option>
+        <option value="not_eligible" data-label="Not eligible">Not eligible</option>
+        <option value="none" data-label="Not decided yet">Not decided yet</option>
+      </select>
+    </label>
+    <label class="filter-select" id="track-filter-wrap" data-slide hidden>
+      <span class="visually-hidden">Track</span>
+      <select class="input input--small" id="track-filter">
+        <option value="">Any track</option>
+      </select>
+    </label>
+    <div class="search-x" data-open="false" id="search-wrap">
+      <button class="search-x__button" type="button" aria-label="Search sessions" aria-expanded="false" aria-controls="search"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg></button>
+      <input class="input search-x__field" type="search" id="search" placeholder="Name, ID, exam or IP- code" autocomplete="off" spellcheck="false" aria-label="Search by name, candidate ID, exam, track or reference code">
+      <kbd class="search-x__kbd" aria-hidden="true"></kbd>
+    </div>
+  </div>
+</div>
+
+<p class="visually-hidden" id="announce" aria-live="polite"></p>
+<section class="requests" id="locks-panel" aria-labelledby="locks-h" hidden>
+  <div class="requests__head">
+    <h2 id="locks-h">Locked exams</h2>
+    <span class="muted" id="locks-count"></span>
+  </div>
+  <p class="muted">These candidates left the exam, or something opened beside it. Their questions are hidden and the clock has stopped until you decide. A pop-up can cause this too, so look at the reason and the photo first.</p>
+  <div id="outages"></div>
+  <ul class="requests__list" id="locks-list"></ul>
+</section>
+
+<section class="requests" id="requests" aria-labelledby="requests-h" hidden>
+  <div class="requests__head">
+    <h2 id="requests-h">Emergency requests</h2>
+    <span class="muted" id="requests-count"></span>
+  </div>
+  <p class="muted">These candidates were stopped by the system and ask to continue. Resume lets them redo the camera check and carry on; decline keeps the exam stopped.</p>
+  <ul class="requests__list" id="requests-list"></ul>
+</section>
+
+<section class="requests blocked-panel" id="blocked-panel" aria-labelledby="blocked-h" hidden>
+  <div class="requests__head">
+    <h2 id="blocked-h">Blocked IDs</h2>
+    <span class="muted" id="blocked-count"></span>
+  </div>
+  <p class="muted">Blocked by a reviewer. The table below also has candidates held for review: their last attempt is flagged or was stopped, so they can’t check in again until you unflag it, resume it or allow a retake.</p>
+  <ul class="blocked-list" id="blocked-list"></ul>
+  <p class="muted" id="blocked-none" hidden>No candidate ID is blocked.</p>
+</section>
+
+<div class="table-shell handoff" id="table-shell">
+  <table class="sessions sessions--main" id="sessions-table" aria-describedby="summary">
+    <caption class="visually-hidden">Exam sessions. Column headers with buttons sort the table.</caption>
+    <thead>
+      <tr>
+        <th scope="col"><button class="sort" type="button" data-sort="name">Candidate</button></th>
+        <th scope="col" class="col-opt">Exam</th>
+        <th scope="col"><button class="sort" type="button" data-sort="started">Started</button></th>
+        <th scope="col">Status</th>
+        <th scope="col">Attempt</th>
+        <th scope="col" class="col-opt col-events">Events</th>
+        <th scope="col" class="num"><button class="sort" type="button" data-sort="integrity">Integrity</button></th>
+        <th scope="col">Verdict</th>
+        <th scope="col" class="col-opt col-identity">Identity</th>
+        <th scope="col" class="num"><button class="sort" type="button" data-sort="marks">Marks</button></th>
+        <th scope="col"><button class="sort" type="button" data-sort="outcome">Outcome</button></th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <div class="handoff__skeleton sessions-skeleton" id="skeleton" aria-hidden="true">
+    {% for _ in range(6) %}
+    <div class="sessions-skeleton__row">
+      <span class="sk sk--line"></span><span class="sk sk--short col-opt"></span><span class="sk sk--short"></span><span class="sk sk--short"></span><span class="sk sk--short"></span><span class="sk sk--short col-opt"></span><span class="sk sk--num"></span><span class="sk sk--short"></span><span class="sk sk--short col-opt"></span><span class="sk sk--num"></span><span class="sk sk--short"></span>
+    </div>
+    {% endfor %}
+  </div>
+
+  <div class="state" id="state-empty" hidden>
+    <p class="annotation">nothing to review yet</p>
+    <h2>No sessions yet: share the exam link</h2>
+    <p class="muted">Candidates start a session when they open the link and check in. They appear here the moment they do.</p>
+    {% if exam_links %}
+    <ul class="exam-links">
+      {% for link in exam_links %}
+      <li>
+        <span class="exam-links__name">{{ link.name }}</span>
+        <code class="mono" id="exam-link-{{ loop.index }}">{{ link.url }}</code>
+        <button class="button button--quiet button--small" type="button" data-copy="exam-link-{{ loop.index }}">Copy link</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="muted">No drive is open for check-in. <a class="link" href="{{ url_for('exam_admin.exams_page') }}">Open or create one under Drives.</a></p>
+    {% endif %}
+  </div>
+
+  <div class="state" id="state-nomatch" hidden>
+    <h2>No sessions match</h2>
+    <p class="muted">Try another filter, or clear the search.</p>
+    <button class="button button--quiet button--small" type="button" id="clear-filters">Show all sessions</button>
+  </div>
+
+  <div class="state" id="state-error" role="alert" hidden>
+    <h2>Sessions didn’t load</h2>
+    <p class="muted" id="error-detail">The server didn’t respond.</p>
+    <button class="button button--small" type="button" id="retry">Try again</button>
+  </div>
+</div>
+
+<div class="row-preview" id="row-preview" aria-hidden="true" hidden>
+  <div class="row-preview__shield" id="row-preview-shield"></div>
+  <div class="row-preview__facts">
+    <span class="label">Integrity</span>
+    <span class="row-preview__score display" id="row-preview-score"></span>
+    <span class="row-preview__line" id="row-preview-line"></span>
+  </div>
+</div>
+
+{% include "admin/_decision_dialog.html" %}
+<dialog class="dialog" id="outage-dialog" aria-labelledby="outage-title" aria-describedby="outage-text">
+  <h2 id="outage-title">Unlock these exams?</h2>
+  <p class="dialog__text" id="outage-text">Each candidate still has to go back to fullscreen and pass the check for side panels. The time they were locked is given back.</p>
+  <ul class="outage-names" id="outage-names" tabindex="0" aria-label="Candidates"></ul>
+  <div class="field">
+    <label for="outage-note">Note (required)</label>
+    <textarea class="input" id="outage-note" rows="3" maxlength="500" aria-describedby="outage-hint outage-error"></textarea>
+    <p class="hint" id="outage-hint">Kept with every one of these unlocks, under your name. The candidates don’t see it.</p>
+    <p class="field-error" id="outage-error" role="alert"></p>
+  </div>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="outage-cancel">Cancel</button>
+    <button class="button hold" type="button" id="outage-hold" data-hold-ms="1000" aria-describedby="outage-hold-hint"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to unlock all</span></button>
+    <span class="visually-hidden" id="outage-hold-hint">Press and hold for 1 second.</span>
+  </div>
+</dialog>
+{% include "admin/_access_dialog.html" %}
+
+<div class="retention">
+  <p id="retention-text" role="status">Snapshots are deleted {{ retention_days }} days after the event.</p>
+  <button class="button button--danger button--small hold" type="button" id="retention-run" data-hold-ms="1000" aria-describedby="retention-hold"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to delete expired snapshots</span></button>
+  <span class="visually-hidden" id="retention-hold">Press and hold for 1 second.</span>
+</div>
+{% endblock %}

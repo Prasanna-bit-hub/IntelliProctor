@@ -1,0 +1,7 @@
+Hi {{ d.name }},
+
+An earlier email about {{ d.drive }} said you were {{ 'shortlisted' if d.was_shortlisted else 'not shortlisted' }}. After a further review, your result has changed. This email replaces the earlier one.
+
+{% include "email/_result_block.txt" %}
+We’re sorry for the confusion.
+{% include "email/_footer.txt" %}

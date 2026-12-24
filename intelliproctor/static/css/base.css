@@ -1,0 +1,854 @@
+/* IntelliProctor design system: "Red Pen on Graph Paper".
+ *
+ * An exam script on a marker's desk. Everything is written in ink on graph paper, and only two
+ * things are ever added to it:
+ *   Ink          data: all text, numbers, controls, and the primary button.
+ *   Red pen      a problem: Flagged, high severity, integrity below the line, Not eligible, a
+ *                rejected ID, dangerous actions.
+ *   Highlighter  a person should look: Review, medium severity, a weak ID match, an emergency
+ *                request, a search match. The text on it is always ink.
+ * Nothing else has a colour, and each of these also has a glyph and a word.
+ *
+ * The grid is printed on the page only. Whatever is read or typed sits on solid paper: raised
+ * surfaces (--paper-raised), or .sheet for text that has no surface of its own.
+ *
+ * Type: Big Shoulders Display (uppercase) for titles and every big number, Instrument Sans for
+ * reading and controls, JetBrains Mono for index labels, IDs, times and table heads, and Kalam
+ * in red pen for at most one marker's comment per screen (.annotation).
+ */
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url("../vendor/instrument-sans@5.3.1/instrument-sans-latin-wdth-normal.woff2") format("woff2-variations");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Instrument Sans";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  src: url("../vendor/instrument-sans@5.3.1/instrument-sans-latin-ext-wdth-normal.woff2") format("woff2-variations");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url("../vendor/jetbrains-mono@5.3.1/jetbrains-mono-latin-wght-normal.woff2") format("woff2-variations");
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-800-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304,
+    U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 800;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-ext-800-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Big Shoulders Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 900;
+  src: url("../vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-ext-900-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308,
+    U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113,
+    U+2C60-2C7F, U+A720-A7FF;
+}
+
+@font-face {
+  font-family: "Kalam";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url("../vendor/kalam@5.3.1/kalam-latin-400-normal.woff2") format("woff2");
+}
+
+/* ------------------------------------------------------------------ tokens */
+
+:root {
+  --font-sans: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+  --font-display: "Big Shoulders Display", "Arial Narrow", "Roboto Condensed", Impact, sans-serif;
+  --font-hand: "Kalam", "Segoe Print", "Bradley Hand", cursive;
+
+  /* Type scale (1.2 minor third from 16px), plus display sizes for titles and numbers. */
+  --step--2: 0.694rem;
+  --step--1: 0.833rem;
+  --step-0: 1rem;
+  --step-1: 1.2rem;
+  --step-2: 1.44rem;
+  --step-3: 1.728rem;
+  --step-4: 2.074rem;
+  --step-5: 2.488rem;
+  --display-s: 1.875rem;   /* table numerals: 30px */
+  --display-m: 3rem;       /* section titles */
+  --display-l: clamp(3.25rem, 7vw, 5.5rem);    /* page titles */
+  --display-xl: clamp(6rem, 12vw, 10rem);      /* the hero number: 96-160px */
+  --label: 0.6875rem;      /* 11px mono labels */
+
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4.5rem;
+
+  /* Small radii; round only where the part is round (knobs, pills). */
+  --radius-s: 4px;
+  --radius-m: 6px;
+  --radius-l: 10px;
+  --radius-pill: 999px;
+
+  --paper: #f5f2ea;         /* the page */
+  --paper-raised: #fbf9f3;  /* tables, cards, dialogs, inputs */
+  --grid-minor: #e1e6ef;    /* graph paper: every 16px */
+  --grid-major: #ccd5e5;    /* and every fifth line */
+  --rule: #dde3ee;          /* ruled paper: table rows */
+  --edge: #d6d0c0;          /* borders of raised surfaces */
+  --ink: #1c2a5e;
+  --ink-muted: #5e6480;
+  --pencil: #8a8f99;        /* low severity's mark, disabled; never text that has to be read */
+  --red-pen: #c8102e;
+  --highlighter: #ffe14d;
+
+  --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* What the tokens are for. Admin and candidate share them; the candidate's grid is fainter. */
+.theme-admin,
+.theme-candidate {
+  color-scheme: light;
+  --bg: var(--paper);
+  --surface: var(--paper-raised);
+  --surface-2: color-mix(in srgb, var(--ink) 5%, var(--paper-raised));   /* hover, code */
+  --surface-3: color-mix(in srgb, var(--ink) 11%, var(--paper-raised));  /* pressed, just changed */
+  --text: var(--ink);
+  --text-muted: var(--ink-muted);
+  --line: var(--edge);
+  --line-strong: var(--ink-muted);  /* the edge of anything you can type in or click */
+  --accent: var(--ink);             /* the primary button */
+  --accent-text: var(--paper);
+  --link: var(--ink);
+  --ink-text: var(--paper);
+  --pill: var(--ink);               /* the active tab, a switch that's on, a slider's fill */
+  --pill-text: var(--paper);
+  --focus: var(--ink);
+  --sev-low: var(--ink-muted);      /* the words; the mark itself is pencil */
+  --sev-medium: var(--ink);         /* always on a highlighter swipe */
+  --sev-high: var(--red-pen);
+  --stretch: 100%;
+  --bezel: linear-gradient(180deg, #fffefa 0%, var(--paper-raised) 60%, var(--paper) 100%);
+  --edge-light: rgb(255 255 255 / 0.9);
+  --edge-dark: color-mix(in srgb, var(--ink) 34%, var(--edge));
+  --machined: 0 1px 0 rgb(28 42 94 / 0.05), 0 10px 22px -18px rgb(28 42 94 / 0.4);
+  /* A skewed swipe of highlighter behind a word or two. */
+  --swipe: linear-gradient(99deg, transparent 0.22em, var(--highlighter) 0.24em,
+    var(--highlighter) calc(100% - 0.3em), transparent calc(100% - 0.28em));
+}
+
+.theme-admin {
+  --stretch: 88%;
+}
+
+.theme-candidate {
+  --grid-minor: color-mix(in srgb, #e1e6ef 60%, var(--paper));
+  --grid-major: color-mix(in srgb, #ccd5e5 60%, var(--paper));
+}
+
+/* ------------------------------------------------------------------ reset */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background-color: var(--bg);
+  /* Graph paper: 16px squares, a heavier line every fifth. */
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size: 80px 80px, 80px 80px, 16px 16px, 16px 16px;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-stretch: var(--stretch);
+  font-size: var(--step-0);
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  font-kerning: normal;
+}
+
+h1,
+h2,
+h3,
+p,
+ul,
+ol,
+dl,
+dd,
+figure {
+  margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.15;
+  font-weight: 600;
+  text-wrap: balance;
+}
+
+/* Page titles are stamped in the display face. */
+h1 {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.92;
+}
+
+p {
+  text-wrap: pretty;
+}
+
+img,
+svg,
+video,
+canvas {
+  display: block;
+  max-width: 100%;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  letter-spacing: inherit;
+}
+
+a {
+  color: var(--link);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+}
+
+a:hover {
+  text-decoration-thickness: 2px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--highlighter) 60%, transparent);
+  color: var(--ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "zero" 0;
+  letter-spacing: -0.01em;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+/* ------------------------------------------------------------------ type roles */
+
+/* Titles and big numbers. */
+.display {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+  line-height: 0.9;
+}
+
+/* Index labels (02 / 03), IDs, timestamps and table heads. */
+.label {
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  font-stretch: normal;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* The marker's comment in the margin, in red pen: at most one per screen, and none during the
+ * exam. */
+.annotation {
+  display: inline-block;
+  font-family: var(--font-hand);
+  font-weight: 400;
+  font-stretch: normal;
+  font-size: var(--step-2);
+  line-height: 1.1;
+  letter-spacing: 0;
+  color: var(--red-pen);
+  transform: rotate(-2deg);
+  transform-origin: left center;
+}
+
+/* Highlighter: a person should look at this. Text on it is ink. */
+.hl {
+  margin-inline: -0.3em;
+  padding: 0.05em 0.45em;
+  background: var(--swipe);
+  color: var(--ink);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+/* A score a marker would underline: the numeral stays ink, the wavy line is the red pen. */
+.wavy {
+  text-decoration: underline wavy var(--red-pen);
+  text-decoration-thickness: 0.07em;
+  text-underline-offset: 0.12em;
+  text-decoration-skip-ink: none;
+}
+
+/* Solid paper behind text that would otherwise be read over the grid. */
+.sheet-paper {
+  background: var(--paper);
+}
+
+/* A hairline under a title, with a short red underline where it is the page's own title. */
+.title-rule {
+  position: relative;
+  padding-bottom: var(--space-3);
+  border-bottom: 1px solid var(--line);
+}
+
+.title-rule::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -1px;
+  width: 3.5rem;
+  height: 2px;
+  background: var(--red-pen);
+}
+
+/* A giant numeral behind a section, ink at 6%. Decorative: aria-hidden in the markup. */
+.ghost {
+  position: absolute;
+  z-index: 0;
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-stretch: normal;
+  font-variant-numeric: tabular-nums lining-nums;
+  line-height: 0.8;
+  color: var(--text);
+  opacity: 0.06;
+  pointer-events: none;
+  user-select: none;
+}
+
+.visually-hidden {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.skip-link {
+  position: absolute;
+  left: var(--space-4);
+  top: -100px;
+  z-index: 100;
+  padding: var(--space-2) var(--space-4);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-s);
+}
+
+.skip-link:focus {
+  top: var(--space-4);
+}
+
+/* ------------------------------------------------------------------ controls */
+
+/* The primary button is ink with paper text, never red: red would frighten candidates. The
+ * rest are paper with an ink edge; dangerous ones are outlined in red pen and fill with it
+ * while they are held. */
+.button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 44px;
+  padding: 0 var(--space-5);
+  border: 1px solid var(--ink);
+  border-radius: var(--radius-m);
+  background: var(--accent) linear-gradient(180deg, rgb(255 255 255 / 0.14), rgb(255 255 255 / 0) 55%);
+  color: var(--accent-text);
+  font-weight: 650;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  cursor: pointer;
+  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.18), 0 1px 0 rgb(28 42 94 / 0.25), 0 8px 16px -12px rgb(28 42 94 / 0.6);
+  transition: filter 120ms var(--ease-out), box-shadow 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.button:hover {
+  filter: brightness(1.18);
+}
+
+.button:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.25);
+}
+
+.button:disabled,
+.button[aria-disabled="true"] {
+  background: var(--surface-2);
+  color: var(--text-muted);
+  border-color: var(--line);
+  box-shadow: none;
+  filter: none;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.button--quiet {
+  background: var(--bezel);
+  color: var(--text);
+  border-color: var(--edge-dark);
+  box-shadow: inset 0 1px 0 var(--edge-light), 0 1px 0 rgb(28 42 94 / 0.12);
+}
+
+.button--quiet:hover {
+  background: var(--surface-2);
+  filter: none;
+}
+
+.button--quiet:active {
+  box-shadow: inset 0 1px 3px rgb(28 42 94 / 0.25);
+}
+
+/* Delete, end, block, reject. */
+.button--danger:not(:disabled, [aria-disabled="true"]) {
+  background: var(--paper-raised);
+  color: var(--red-pen);
+  border: 1.5px solid var(--red-pen);
+  box-shadow: none;
+}
+
+.button--danger:not(:disabled, [aria-disabled="true"]):hover {
+  background: color-mix(in srgb, var(--red-pen) 7%, var(--paper-raised));
+  filter: none;
+}
+
+.button--small {
+  min-height: 32px;
+  padding: 0 var(--space-3);
+  font-size: var(--step--1);
+}
+
+.field {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.field label {
+  font-weight: 600;
+  font-size: var(--step--1);
+}
+
+.field .hint {
+  font-size: var(--step--1);
+  color: var(--text-muted);
+}
+
+.input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-s);
+  background: var(--surface);
+  box-shadow: inset 0 1px 2px rgb(28 42 94 / 0.08);
+}
+
+.input:focus-visible {
+  outline-offset: 0;
+  border-color: var(--focus);
+}
+
+/* A field to put right: a heavier ink border and a cross. Red pen is for problems with the exam. */
+.input[aria-invalid="true"] {
+  border-color: var(--text);
+  box-shadow: inset 0 0 0 1px var(--text);
+}
+
+.field-error {
+  font-size: var(--step--1);
+  font-weight: 600;
+  color: var(--text);
+}
+
+.field-error::before {
+  content: "\2715\00a0";
+}
+
+.field-error:empty {
+  display: none;
+}
+
+.checkbox {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  cursor: pointer;
+}
+
+.checkbox input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--text);
+}
+
+.radio {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  gap: var(--space-3);
+  align-items: start;
+  cursor: pointer;
+}
+
+.radio input {
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.2rem 0 0;
+  accent-color: var(--text);
+}
+
+/* ------------------------------------------------------------------ question text with code
+ * lib/richtext.js: paragraphs, ``` blocks and `inline` code. Shared by admin and candidate. */
+
+.rich {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.rich__text {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.rich code,
+.q__opt-text code {
+  padding: 0.05em 0.3em;
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+/* Code shows exactly the characters typed: no ligatures turning => into an arrow or !==
+   into one glyph, which would change what a question asks. */
+.rich code,
+.rich__code,
+.q__opt-text code,
+.option__text code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
+.rich__code {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-s);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: var(--step--1);
+  font-weight: 400;
+  line-height: 1.55;
+  white-space: pre;
+  tab-size: 4;
+}
+
+.rich__code code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+}
+
+.rich__code:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.alert {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-s);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-2);
+}
+
+.alert:empty {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ dialogs */
+
+.dialog {
+  width: min(28rem, 100% - 2rem);
+  padding: var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  box-shadow: 0 30px 60px -30px rgb(28 42 94 / 0.55);
+  background: var(--surface);
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(28 42 94 / 0.45);
+}
+
+.dialog h2 {
+  font-family: var(--font-display);
+  font-size: var(--step-4);
+  font-weight: 900;
+  font-stretch: normal;
+  line-height: 0.95;
+  text-transform: uppercase;
+  letter-spacing: 0.005em;
+}
+
+.dialog p {
+  margin-top: var(--space-3);
+  color: var(--text-muted);
+}
+
+.dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  margin-top: var(--space-5);
+}
+
+/* ------------------------------------------------------------------ severity
+ * Glyph + word, always. low = open circle, medium = triangle, high = filled square. */
+
+.sev {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sev::before {
+  content: "";
+  flex: none;
+  width: 0.62em;
+  height: 0.62em;
+  background: currentColor;
+}
+
+.sev--low {
+  color: var(--sev-low);
+}
+
+.sev--low::before {
+  background: transparent;
+  border: 2px solid var(--pencil);
+  border-radius: 50%;
+}
+
+.sev--medium {
+  margin-inline: -0.35em;
+  padding: 0.05em 0.5em;
+  background: var(--swipe);
+  color: var(--sev-medium);
+}
+
+.sev--medium::before {
+  width: 0.7em;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.sev--high {
+  color: var(--sev-high);
+}
+
+/* ------------------------------------------------------------------ verdicts
+ * A rubber stamp: glyph + word in mono. FLAGGED is red pen and sits crooked; REVIEW is ink on
+ * highlighter, crooked the other way; CLEAN is a thin, straight outline. Admin only. */
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.24em 0.6em 0.22em 0.5em;
+  border: 2px solid var(--ink);
+  border-radius: 3px;
+  background: var(--paper-raised);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 700;
+  font-stretch: normal;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.verdict::before {
+  font-size: 0.9em;
+  line-height: 1;
+}
+
+.verdict--CLEAN {
+  border-width: 1px;
+  font-weight: 600;
+}
+
+.verdict--CLEAN::before {
+  content: "\2713";
+}
+
+.verdict--REVIEW {
+  background: var(--highlighter);
+  transform: rotate(2deg);
+}
+
+.verdict--REVIEW::before {
+  content: "\25D0";
+}
+
+.verdict--FLAGGED {
+  border-color: var(--red-pen);
+  color: var(--red-pen);
+  transform: rotate(-2.5deg);
+}
+
+.verdict--FLAGGED::before {
+  content: "\2691";
+}
+
+/* ------------------------------------------------------------------ loading */
+
+.skeleton {
+  display: block;
+  border-radius: var(--radius-s);
+  background: linear-gradient(90deg, var(--surface-2) 0%, var(--line) 50%, var(--surface-2) 100%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.spinner {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  border: 2px solid var(--line);
+  border-top-color: var(--text);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .spinner {
+    animation: none;
+    border-top-color: var(--line);
+    border-right-color: var(--text);
+  }
+}

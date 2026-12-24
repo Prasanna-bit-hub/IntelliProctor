@@ -1,0 +1,55 @@
+{#- Email layout. Tables and inline styles, because Outlook and Gmail ignore most CSS; the
+    <style> block only adds dark mode for the clients that support it. White page,
+    ink text, a card with an ink rule on top, the sender in condensed capitals. Red is only
+    for "Not shortlisted this time". -#}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="x-apple-disable-message-reformatting">
+<meta name="color-scheme" content="light dark">
+<meta name="supported-color-schemes" content="light dark">
+<title>{{ subject }}</title>
+<style>
+  body { margin: 0; padding: 0; -webkit-text-size-adjust: 100%; }
+  table { border-collapse: collapse; }
+  @media (prefers-color-scheme: dark) {
+    .bg { background: #121a3d !important; }
+    .card { background: #1c2a5e !important; border-color: #3a4a86 !important; border-top-color: #f5f2ea !important; }
+    .ink { color: #f5f2ea !important; }
+    .muted { color: #b9c1dc !important; }
+    .rule { border-color: #3a4a86 !important; }
+    .yes { background: #f5f2ea !important; color: #1c2a5e !important; border-color: #f5f2ea !important; }
+    .no { background: transparent !important; color: #ff9aa8 !important; border-color: #ff9aa8 !important; }
+  }
+  [data-ogsc] .ink { color: #f5f2ea !important; }
+  [data-ogsc] .muted { color: #b9c1dc !important; }
+  @media (max-width: 600px) {
+    .pad { padding: 24px 20px !important; }
+    .big { font-size: 44px !important; line-height: 44px !important; }
+  }
+</style>
+</head>
+<body class="bg" style="margin:0;padding:0;background:#ffffff;">
+<div style="display:none;max-height:0;overflow:hidden;mso-hide:all;">{% block preheader %}{% endblock %}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" class="bg" style="background:#ffffff;">
+<tr><td align="center" style="padding:32px 12px;">
+<!--[if mso]><table role="presentation" width="560" cellpadding="0" cellspacing="0" border="0"><tr><td><![endif]-->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;">
+  <tr><td class="ink" style="padding:0 2px 12px;{{ display }}font-size:20px;line-height:22px;color:#1c2a5e;">{{ sender_name }}</td></tr>
+  <tr><td class="card pad" style="background:#ffffff;border:1px solid #dde3ee;border-top:4px solid #1c2a5e;border-radius:6px;padding:32px 36px;">
+    {% block content %}{% endblock %}
+  </td></tr>
+  <tr><td class="muted" style="padding:16px 2px 0;{{ font }}font-size:12px;line-height:18px;color:#5e6480;">
+    You received this because you took {{ d.drive }} on {{ d.date }}.
+    {%- if privacy_url %}<br>
+    <a href="{{ privacy_url }}" class="muted" style="{{ font }}font-size:12px;line-height:18px;color:#5e6480;text-decoration:underline;">Privacy: what we keep, and for how long</a>
+    {%- endif %}
+  </td></tr>
+</table>
+<!--[if mso]></td></tr></table><![endif]-->
+</td></tr>
+</table>
+</body>
+</html>

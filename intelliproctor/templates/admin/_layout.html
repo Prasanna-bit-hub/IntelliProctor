@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block body_class %}theme-admin{% endblock %}
+{% block head %}
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<link rel="preload" href="{{ url_for('static', filename='vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/chrome.js') }}"></script>
+{% block admin_head %}{% endblock %}
+{% endblock %}
+{% block body %}
+<header class="admin-bar">
+  <a class="admin-brand" href="{{ url_for('admin.sessions_page') }}">
+    <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="24" height="24">
+    <span>IntelliProctor</span>
+    <span class="admin-brand__area">Review</span>
+  </a>
+  <nav class="admin-nav pill-group" aria-label="Admin">
+    <span class="pill-group__pill" aria-hidden="true"></span>
+    <a href="{{ url_for('admin.sessions_page') }}" {% if active == 'sessions' %}aria-current="page"{% endif %}>Sessions{% set waiting = pending_emergencies + locked_exams %}<span class="nav-count" title="Locked exams and emergency requests waiting" data-emergency="{{ pending_emergencies }}" data-locked="{{ locked_exams }}"{% if not waiting %} hidden{% endif %} id="emergency-count">{{ waiting }}</span><span class="visually-hidden" id="emergency-count-label">{% if waiting %} ({{ waiting }} waiting for a decision){% endif %}</span></a>
+    <a href="{{ url_for('id_admin.id_checks_page') }}" {% if active == 'id_checks' %}aria-current="page"{% endif %}>ID checks<span class="nav-count" title="IDs waiting for a reviewer"{% if not id_queue %} hidden{% endif %} id="id-count">{{ id_queue }}</span><span class="visually-hidden" id="id-count-label">{% if id_queue %} ({{ id_queue }} {{ 'ID needs' if id_queue == 1 else 'IDs need' }} a decision){% endif %}</span></a>
+    <a href="{{ url_for('exam_admin.exams_page') }}" {% if active == 'exams' %}aria-current="page"{% endif %}>Drives</a>
+    <a href="{{ url_for('email_admin.preview_page') }}" {% if active == 'emails' %}aria-current="page"{% endif %}>Emails</a>
+  </nav>
+  <div class="admin-bar__end">
+    {% if active in ('sessions', 'id_checks') %}
+    <p class="conn" id="conn" data-state="connecting"><span class="conn__dot" aria-hidden="true"></span><span id="conn-text">Connecting…</span></p>
+    {% endif %}
+    <span class="admin-user" title="Signed in as {{ current_user.email }}">{{ current_user.email }}</span>
+    <form method="post" action="{{ url_for('admin.logout') }}">
+      {{ logout_form.csrf_token }}
+      <button class="button button--quiet button--small" type="submit">Sign out</button>
+    </form>
+  </div>
+</header>
+<main id="main" class="admin-main" tabindex="-1">
+  {% if email_notice %}
+  <p class="admin-notice" role="status"><strong>Emails aren’t going out.</strong> {{ email_notice }} <a href="{{ url_for('email_admin.preview_page') }}">Email settings</a></p>
+  {% endif %}
+  {% block main %}{% endblock %}
+</main>
+<div class="admin-toasts" id="admin-toasts" role="status" aria-live="polite"></div>
+{% endblock %}

@@ -1,0 +1,666 @@
+{% extends "base.html" %}
+{% macro notice_items() %}
+<ol class="ledger">
+  <li><span class="label ledger__n">01 / 07</span><h3 class="ledger__term">Watched on this device</h3>
+    <p class="ledger__text">Whether your face is in view and where you’re looking, other people or a phone in
+      the frame, and talking. We also note which browser you use, anything an extension adds to the
+      page, and how long you spend on each question. Leaving the exam’s tab, window or fullscreen,
+      opening a panel beside or over it, or a phone in clear view is recorded and can lock the
+      exam. You’ll see your exam’s rules before you start.</p></li>
+  <li><span class="label ledger__n">02 / 07</span><h3 class="ledger__term">Your face</h3>
+    <p class="ledger__text">We compare your face to your check-in photo to confirm it’s you, at check-in and
+      now and then during the exam.</p></li>
+  <li><span class="label ledger__n">03 / 07</span><h3 class="ledger__term">Saved</h3>
+    <p class="ledger__text">The time and length of each of those moments, usually with one still photo from
+      your camera. Your check-in photo, a photo of your ID if you add one, and a
+      reference of your face: a list of numbers, not a picture, kept only on the
+      exam server.</p></li>
+  <li><span class="label ledger__n">04 / 07</span><h3 class="ledger__term">Your ID</h3>
+    <p class="ledger__text">If your exam asks for it, we’ll photograph your ID to confirm it’s you. Admins
+      see it. It’s deleted {{ id_retention_days }} days after results are released.
+      We never read or keep the number on it.</p></li>
+  <li><span class="label ledger__n">05 / 07</span><h3 class="ledger__term">Never saved</h3>
+    <p class="ledger__text">Video or sound. The microphone only measures whether someone is speaking.</p></li>
+  <li><span class="label ledger__n">06 / 07</span><h3 class="ledger__term">Why</h3>
+    <p class="ledger__text">So your exam’s reviewers can see what happened. The flags help them review;
+      they don’t decide the outcome on their own.</p></li>
+  <li><span class="label ledger__n">07 / 07</span><h3 class="ledger__term">How long</h3>
+    <p class="ledger__text">Photos and your face reference are deleted after {{ retention_days }} days.</p></li>
+</ol>
+{% endmacro %}
+{% block title %}Exam check-in – IntelliProctor{% endblock %}
+{% block body_class %}theme-candidate{% endblock %}
+{% block head %}
+<link rel="preload" href="{{ url_for('static', filename='vendor/big-shoulders-display@5.3.1/big-shoulders-display-latin-900-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('static', filename='css/candidate.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+{% if fake_camera %}<script type="module" src="{{ url_for('static', filename='js/dev/fake-camera.js') }}"></script>
+{% endif %}<script type="module" src="{{ url_for('static', filename='js/candidate/main.js') }}"></script>
+{% endblock %}
+{% block body %}
+<header class="topbar">
+  <a class="brand" href="{{ url_for('pages.index') }}">
+    <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="28" height="28">
+    <span>IntelliProctor</span>
+  </a>
+  <nav aria-label="Check-in progress">
+    <ol class="steps" id="steps">
+      <li data-step="details" aria-current="step"><span class="steps__n">1</span><span class="steps__label">Your details</span></li>
+      <li data-step="check"><span class="steps__n">2</span><span class="steps__label">Setup check</span></li>
+      <li data-step="identity"><span class="steps__n">3</span><span class="steps__label">Identity</span></li>
+      <li data-step="idcheck" hidden><span class="steps__n">4</span><span class="steps__label">ID check</span></li>
+      <li data-step="calibrate"><span class="steps__n">4</span><span class="steps__label">Calibrate</span></li>
+      <li data-step="exam"><span class="steps__n">5</span><span class="steps__label">Exam</span></li>
+    </ol>
+    <p class="steps-compact" id="steps-compact">Step 1 of 5: Your details</p>
+  </nav>
+</header>
+
+<main id="main" tabindex="-1">
+  <!-- 1. Details and consent -->
+  <section class="step step--details" id="step-details" data-step="details" aria-labelledby="details-title">
+    <div class="details">
+      <div class="details__form">
+        <h1 id="details-title" class="display" tabindex="-1">Let’s check you in.</h1>
+        <p class="lede">This exam is proctored in your browser. First we’ll check your camera,
+          microphone and lighting, which takes about a minute.</p>
+        <p class="muted details__note">Questions are shown as pictures. If you use a screen reader, ask the exam’s admin for the text version first.</p>
+
+        <form id="details-form" class="form" novalidate>
+          <div class="field">
+            <label for="candidate-name">Full name</label>
+            <input class="input" id="candidate-name" name="candidate_name" autocomplete="name"
+                   maxlength="120" required aria-describedby="candidate-name-error">
+            <p class="field-error" id="candidate-name-error"></p>
+          </div>
+          <div class="field-row">
+            <div class="field">
+              <label for="candidate-id">Candidate ID</label>
+              <input class="input" id="candidate-id" name="candidate_id" autocomplete="off"
+                     maxlength="64" required spellcheck="false"
+                     aria-describedby="candidate-id-hint candidate-id-error">
+              <p class="hint" id="candidate-id-hint">As printed on your exam invitation</p>
+              <p class="field-error" id="candidate-id-error"></p>
+            </div>
+            <div class="field">
+              <label for="exam-code">Exam code</label>
+              <input class="input mono" id="exam-code" name="exam_code" autocomplete="off"
+                     maxlength="32" required spellcheck="false" autocapitalize="characters"
+                     value="{{ exam_code }}" aria-describedby="exam-code-error">
+              <p class="field-error" id="exam-code-error"></p>
+            </div>
+          </div>
+          <div class="field-row" id="email-fields">
+            <div class="field">
+              <label for="email">Email</label>
+              <input class="input" id="email" name="email" type="email" autocomplete="email"
+                     maxlength="254" required spellcheck="false" inputmode="email"
+                     aria-describedby="email-hint email-error">
+              <p class="hint" id="email-hint">Your result is emailed here after review.</p>
+              <p class="field-error" id="email-error"></p>
+            </div>
+            <div class="field">
+              <label for="email-confirm">Email again</label>
+              <input class="input" id="email-confirm" name="email_confirm" type="email"
+                     autocomplete="off" maxlength="254" required spellcheck="false"
+                     inputmode="email" aria-describedby="email-confirm-error">
+              <p class="field-error" id="email-confirm-error"></p>
+            </div>
+          </div>
+          <p class="listed" id="listed" role="status" hidden></p>
+
+          <!-- On a phone the notice is here, right above the consent; beside the form otherwise. -->
+          <details class="notice-toggle">
+            <summary class="notice-toggle__summary">What’s monitored, and what’s kept</summary>
+            {{ notice_items() }}
+          </details>
+
+          <label class="checkbox consent">
+            <input type="checkbox" id="consent" name="consent" required aria-describedby="consent-error notice-title">
+            <span>I’ve read what’s monitored and kept, and I agree to be proctored during this exam.</span>
+          </label>
+          <p class="field-error" id="consent-error"></p>
+
+          <p class="alert" id="details-error" role="alert"></p>
+          <button class="button button--wide" type="submit" id="details-submit"><span class="magnetic__label" id="details-submit-label">Continue to setup check</span></button>
+        </form>
+      </div>
+
+      <aside class="notice" aria-labelledby="notice-title">
+        <h2 id="notice-title" class="notice__title">What’s monitored, and what’s kept</h2>
+        {{ notice_items() }}
+      </aside>
+    </div>
+    <!-- In the first step only: opening it later would leave the setup, or the exam. It has to
+         stay inside #main (detectors/overlays.js). -->
+    <footer class="checkin-foot">
+      <a href="{{ url_for('pages.privacy') }}" target="_blank" rel="noopener">Privacy<span class="visually-hidden"> (opens in a new tab)</span></a>
+      <span class="muted">What we keep, who sees it and when it’s deleted.</span>
+    </footer>
+  </section>
+
+  <!-- 1b. Choosing a track (drives where candidates pick one). Part of step 1. -->
+  <section class="step step--track" id="step-track" data-step="track" aria-labelledby="track-title" hidden>
+    <h1 id="track-title" class="display" tabindex="-1">Choose your track.</h1>
+    <p class="lede">Pick the role you’re applying for. Your questions depend on it, and you can’t change it once the exam starts.</p>
+    <form id="track-form" novalidate>
+      <fieldset class="tracks-pick">
+        <legend class="visually-hidden">Tracks</legend>
+        <div class="tracks-pick__grid" id="track-cards"></div>
+      </fieldset>
+      <p class="alert" id="track-error" role="alert"></p>
+      <button class="button button--wide" type="submit" id="track-submit" disabled>Continue to setup check</button>
+    </form>
+  </section>
+
+  <!-- 2. System check -->
+  <section class="step step--check" id="step-check" data-step="check" aria-labelledby="check-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="viewfinder" data-guide="idle">
+        <video id="camera" class="viewfinder__video" playsinline muted></video>
+        <svg class="viewfinder__guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="200" cy="142" rx="74" ry="98"></ellipse>
+        </svg>
+        <div class="viewfinder__empty" id="viewfinder-empty">
+          <span class="spinner" aria-hidden="true"></span>
+          <span>Starting your camera</span>
+        </div>
+        <figcaption class="viewfinder__caption" id="guide-caption">Your camera preview appears here.</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="check-title" tabindex="-1">Check your setup</h1>
+        <p class="lede lede--small">Everything here runs on your device. Fix anything marked
+          with a cross, and the button unlocks.</p>
+
+        <ul class="checklist" id="checklist">
+          <li class="check-item" data-check="browser" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Browser <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="camera" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Camera <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting for permission…</p>
+              <button class="button button--quiet button--small" type="button" data-retry hidden>Try again</button>
+            </div>
+          </li>
+          <li class="check-item" data-check="microphone" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Microphone <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting for permission…</p>
+              <div class="meter" aria-hidden="true"><span class="meter__fill" id="mic-meter"></span></div>
+            </div>
+          </li>
+          <li class="check-item" data-check="lighting" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Lighting <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Needs your camera.</p>
+              <div class="meter meter--band" aria-hidden="true">
+                <span class="meter__band" id="light-band"></span>
+                <span class="meter__pin" id="light-pin"></span>
+              </div>
+            </div>
+          </li>
+          <li class="check-item" data-check="models" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Detection models <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Waiting to download…</p>
+              <!-- Starts by itself: the button is the progress bar, then says how it went. -->
+              <button class="button button--quiet button--small pbutton" type="button" id="models-button" data-retry disabled><span class="pbutton__face">Load models</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+            </div>
+          </li>
+          <li class="check-item" data-check="face" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Face in the frame <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Needs your camera and the models.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="fullscreen" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Fullscreen <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+        </ul>
+
+        <div class="check__actions">
+          <p class="check__summary" id="check-summary" aria-live="polite">0 of 7 checks done</p>
+          <button class="button button--wide" type="button" id="check-continue" disabled>Enter fullscreen and continue</button>
+          <p class="alert" id="check-error" role="alert"></p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. Identity: a liveness check, then the check-in reference. The server decides. -->
+  <section class="step step--check step--identity" id="step-identity" data-step="identity" aria-labelledby="identity-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="identity-viewfinder" data-guide="idle">
+        <video id="identity-video" class="viewfinder__video" playsinline muted></video>
+        <svg class="viewfinder__guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="200" cy="142" rx="74" ry="98"></ellipse>
+        </svg>
+        <figcaption class="viewfinder__caption viewfinder__caption--prompt" id="identity-caption">Center your face in the oval</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="identity-title" tabindex="-1">Confirm it’s you</h1>
+        <p class="lede lede--small">First a quick check that a real person is at the camera.
+          Then we save your check-in photo, and during the exam we compare your face with it
+          now and then.</p>
+
+        <ol class="checklist" id="identity-steps">
+          <li class="check-item" data-check="blink" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Blink twice <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Normal blinks are fine.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="turn" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Turn your head to the left <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Slowly, until this ticks.</p>
+            </div>
+          </li>
+          <li class="check-item" data-check="turn_back" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Now turn it to the right <span class="visually-hidden" data-sr>waiting</span></p>
+            </div>
+          </li>
+          <li class="check-item" data-check="center" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Look straight at the camera <span class="visually-hidden" data-sr>waiting</span></p>
+              <p class="check-item__detail">Hold still for a moment while we take your check-in photo.</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="check__actions">
+          <p class="identity__status" id="identity-status" role="status"></p>
+          <button class="button button--wide" type="button" id="identity-begin">Start the check</button>
+          <button class="button button--wide" type="button" id="identity-retry" hidden>Try again</button>
+          <button class="button button--quiet" type="button" id="identity-anyway" hidden>Continue without it</button>
+        </div>
+
+        <div class="identity-card" id="identity-card" hidden>
+          <!-- Only on drives without the ID check, which asks for the ID properly. -->
+          <div class="identity-card__optional" id="identity-card-optional">
+            <h2>Add a photo of your ID</h2>
+            <p class="muted">Optional. Hold your college ID next to your face, photo side to the
+              camera, then take the photo. Your reviewers can compare it with you.</p>
+            <div class="identity-card__row">
+              <img class="identity-card__preview" id="identity-card-preview" alt="The ID photo you took" hidden>
+              <button class="button button--quiet" type="button" id="identity-card-take">Take ID photo</button>
+            </div>
+            <p class="identity-card__status" id="identity-card-status" role="status"></p>
+          </div>
+          <button class="button button--wide" type="button" id="identity-continue">Continue to calibration</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3b. ID document: chosen, photographed close up and beside the face, from the camera
+       only (there is no file upload). The server decides. -->
+  <section class="step step--check step--idcheck" id="step-idcheck" data-step="idcheck" aria-labelledby="idcheck-title" hidden>
+    <div class="check">
+      <figure class="viewfinder" id="idcheck-viewfinder" data-guide="idle" data-stage="card">
+        <video id="idcheck-video" class="viewfinder__video" playsinline muted></video>
+        <div class="card-guide" id="idcheck-card-guide" aria-hidden="true"></div>
+        <svg class="viewfinder__guide together-guide" viewBox="0 0 400 300" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <ellipse cx="150" cy="138" rx="60" ry="82"></ellipse>
+          <rect x="242" y="150" width="100" height="63" rx="7"></rect>
+        </svg>
+        <figcaption class="viewfinder__caption viewfinder__caption--prompt" id="idcheck-caption">Hold your ID inside the frame</figcaption>
+      </figure>
+
+      <div class="check__panel">
+        <h1 id="idcheck-title" tabindex="-1">Show your ID</h1>
+        <p class="lede lede--small">This confirms the person taking the exam is the person on
+          the ID. Reviewers see the photos, and they’re deleted after results are released.</p>
+
+        <div class="id-capture" id="idcheck-capture">
+          <fieldset class="id-docs">
+            <legend>Which ID do you have with you?</legend>
+            <div class="id-docs__list" id="idcheck-doc-main"></div>
+            <details class="id-docs__more" id="idcheck-doc-more" hidden>
+              <summary>No college ID with you?</summary>
+              <div class="id-docs__list" id="idcheck-doc-others"></div>
+            </details>
+          </fieldset>
+
+          <div class="aadhaar" id="idcheck-aadhaar" hidden>
+            <svg class="aadhaar__card" viewBox="0 0 320 196" role="img" aria-labelledby="aadhaar-svg-title">
+              <title id="aadhaar-svg-title">An Aadhaar card with the first 8 digits of the number covered</title>
+              <rect class="aadhaar__body" x="2" y="2" width="316" height="192" rx="14"></rect>
+              <rect class="aadhaar__photo" x="22" y="40" width="70" height="86" rx="6"></rect>
+              <rect class="aadhaar__line" x="108" y="46" width="150" height="10" rx="5"></rect>
+              <rect class="aadhaar__line" x="108" y="68" width="110" height="10" rx="5"></rect>
+              <rect class="aadhaar__line" x="108" y="90" width="130" height="10" rx="5"></rect>
+              <!-- Only the last 4 digits are drawn: the first 8 sit under the cover, whatever the font. -->
+              <rect class="aadhaar__mask" x="40" y="144" width="150" height="32" rx="6"></rect>
+              <text class="aadhaar__mask-label" x="115" y="165" text-anchor="middle">first 8 digits covered</text>
+              <text class="aadhaar__number" x="202" y="168">9012</text>
+            </svg>
+            <p>Cover the first 8 digits of your Aadhaar number with your finger or a slip of
+              paper, or show a masked Aadhaar downloaded from UIDAI’s myAadhaar site.</p>
+            <label class="checkbox">
+              <input type="checkbox" id="idcheck-masked">
+              <span>My Aadhaar number is masked</span>
+            </label>
+          </div>
+
+          <ol class="checklist" id="idcheck-steps">
+            <li class="check-item" data-check="card" data-state="pending">
+              <span class="check-item__mark" aria-hidden="true"></span>
+              <div class="check-item__body">
+                <p class="check-item__title">Your ID, close up <span class="visually-hidden" data-sr>waiting</span></p>
+                <p class="check-item__detail">Fill the frame with the card, photo side to the camera.</p>
+              </div>
+            </li>
+            <li class="check-item" data-check="together" data-state="pending">
+              <span class="check-item__mark" aria-hidden="true"></span>
+              <div class="check-item__body">
+                <p class="check-item__title">You holding your ID <span class="visually-hidden" data-sr>waiting</span></p>
+                <p class="check-item__detail">Hold it beside your face, both in view.</p>
+              </div>
+            </li>
+          </ol>
+
+          <div class="id-shots" id="idcheck-shots" hidden>
+            <img class="id-shots__img" id="idcheck-card-preview" alt="The photo of your ID" hidden>
+            <img class="id-shots__img id-shots__img--mirror" id="idcheck-together-preview" alt="The photo of you holding your ID" hidden>
+          </div>
+
+          <div class="check__actions">
+            <p class="identity__status" id="idcheck-status" role="status"></p>
+            <button class="button button--wide" type="button" id="idcheck-take">Take photo of your ID</button>
+            <button class="button button--quiet" type="button" id="idcheck-unreadable" hidden>Send it for a person to check</button>
+          </div>
+        </div>
+
+        <div class="id-wait" id="idcheck-wait" hidden>
+          <span class="spinner id-wait__spinner" aria-hidden="true"></span>
+          <h2>Verifying your ID</h2>
+          <p>A person is checking your ID. This usually takes a few minutes. Keep this page
+            open: it carries on by itself.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. Calibration -->
+  <section class="step step--calibrate" id="step-calibrate" data-step="calibrate" aria-labelledby="calibrate-title" hidden>
+    <div class="calibrate">
+      <div class="calibrate__target" id="calibrate-target" data-state="idle" aria-hidden="true">
+        <svg viewBox="0 0 120 120" width="120" height="120">
+          <circle class="calibrate__track" cx="60" cy="60" r="46"></circle>
+          <circle class="calibrate__ring" id="calibrate-ring" cx="60" cy="60" r="46"></circle>
+          <circle class="calibrate__dot" cx="60" cy="60" r="9"></circle>
+        </svg>
+      </div>
+      <div aria-live="polite">
+        <h1 id="calibrate-title" tabindex="-1">Get comfortable, then look at the dot</h1>
+        <p class="lede" id="calibrate-text">Sit the way you’ll sit during the exam. We’ll take three
+          seconds to learn your normal position, so small movements aren’t flagged.</p>
+      </div>
+      <p class="alert" id="calibrate-error" role="alert"></p>
+      <button class="button" type="button" id="calibrate-begin">I’m looking at the dot</button>
+      <video class="calibrate__video" id="calibrate-video" playsinline muted aria-hidden="true"></video>
+    </div>
+  </section>
+
+  <!-- The last screen before the exam, and before going back to it: what locks it, then fullscreen
+       with nothing open beside the page. Start stays off until both checks pass. -->
+  <section class="step step--ready" id="step-ready" data-step="ready" aria-labelledby="ready-title" hidden>
+    <h1 id="ready-title" tabindex="-1">Before you start.</h1>
+    <p class="lede" id="ready-text"></p>
+    <div class="ready">
+      <section class="ready__rules" aria-labelledby="ready-rules-title">
+        <h2 id="ready-rules-title">These lock your exam</h2>
+        <ul>
+          <li><strong>Opening a side panel</strong> or AI assistant in your browser, such as Copilot, Gemini or Comet’s.</li>
+          <li><strong>Switching</strong> to another tab, window or app.</li>
+          <li><strong>A browser extension’s panel</strong> covering part of the page.</li>
+          <li><strong>A phone</strong> in view of the camera.</li>
+          <li><strong>Leaving fullscreen.</strong></li>
+          <li><strong>Reloading or closing</strong> this page.</li>
+        </ul>
+        <p id="ready-rules-text"></p>
+        <p class="muted">Turn off notifications and close your other apps now, so nothing pops up over the exam.</p>
+        <p class="muted">Questions are shown as pictures. If you use a screen reader, ask the exam’s admin for the text version before you start.</p>
+      </section>
+      <div class="ready__checks">
+        <ul class="checklist">
+          <li class="check-item" id="ready-check-fullscreen" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Fullscreen <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+          <li class="check-item" id="ready-check-beside" data-state="pending">
+            <span class="check-item__mark" aria-hidden="true"></span>
+            <div class="check-item__body">
+              <p class="check-item__title">Nothing beside or over the exam <span class="visually-hidden" data-sr>checking</span></p>
+              <p class="check-item__detail" data-detail>Checking…</p>
+            </div>
+          </li>
+        </ul>
+        <p class="alert" id="ready-error" role="alert"></p>
+        <button class="button button--wide" type="button" id="ready-fullscreen">Go fullscreen</button>
+        <button class="button button--wide" type="button" id="ready-start" disabled>Start exam</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. Exam -->
+  <section class="step step--exam" id="step-exam" data-step="exam" aria-labelledby="exam-name" hidden>
+    <div class="exam-bar">
+      <div class="exam-bar__who">
+        <h1 id="exam-name" tabindex="-1">Exam</h1>
+        <p class="muted" id="exam-candidate"></p>
+      </div>
+      <div class="timers">
+        <p class="timer" id="timer" role="timer"><span class="timer__value mono" id="time-left">--:--</span> <span class="timer__label">left</span></p>
+        <p class="timer timer--section" id="section-timer" role="timer" hidden><span class="timer__value mono" id="section-time-left">--:--</span> <span class="timer__label" id="section-timer-label">left in this section</span></p>
+        <p class="timer timer--section" id="question-timer" role="timer" hidden><span class="timer__value mono" id="question-time-left">--:--</span> <span class="timer__label">left for this question</span></p>
+      </div>
+      <button class="button button--quiet" type="button" id="exam-submit">Submit exam</button>
+    </div>
+    <p class="visually-hidden" id="exam-announce" aria-live="polite"></p>
+
+    <div class="submitting" id="submitting" role="status" hidden>
+      <p id="submitting-text">Submitting your answers…</p>
+      <button class="button" type="button" id="submit-retry" hidden>Submit again</button>
+    </div>
+
+    <div class="exam" id="exam-body">
+      <div class="question">
+        <canvas class="question__watermark" id="question-watermark" aria-hidden="true"></canvas>
+        <p class="question__section" id="question-section" hidden></p>
+        <p class="muted" id="question-count">Loading your questions…</p>
+        <div class="question__body handoff is-loading" id="question-body">
+          <div class="question__text rich" id="question-text" tabindex="-1"></div>
+          <canvas class="question__image" id="question-image" role="img" hidden></canvas>
+          <p class="question__marks muted" id="question-marks" hidden></p>
+          <p class="question__hint" id="question-hint" hidden>Choose every correct answer.</p>
+          <div class="options" id="question-options" role="radiogroup" aria-labelledby="question-text"></div>
+          <p class="question__closed" id="question-closed" hidden></p>
+          <div class="question__problem" id="question-problem" role="alert" hidden>
+            <p id="question-problem-text"></p>
+            <button class="button button--quiet button--small" type="button" id="question-retry">Try again</button>
+          </div>
+          <button class="question__clear" type="button" id="question-clear" hidden>Clear my answer</button>
+          <div class="handoff__skeleton question-skeleton" id="question-skeleton" aria-hidden="true">
+            <span class="sk sk--line"></span>
+            <span class="sk sk--short"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+            <span class="sk sk--option"></span>
+          </div>
+        </div>
+        <div class="gate" id="section-gate" hidden>
+          <h2 class="gate__title" id="gate-title" tabindex="-1"></h2>
+          <p id="gate-text"></p>
+          <p class="gate__note" id="gate-note"></p>
+          <button class="button" type="button" id="gate-open">Open this section</button>
+          <p class="field-error" id="gate-error" role="alert"></p>
+        </div>
+        <div class="question__nav">
+          <button class="button button--quiet" type="button" id="question-prev">Previous</button>
+          <button class="button" type="button" id="question-next">Next question</button>
+        </div>
+      </div>
+      <aside class="exam__side" aria-label="Answer sheet">
+        <!-- No self-view during the exam: it would show where the camera can't see. -->
+        <p class="proctoring-pill"><span class="proctoring-pill__dot" aria-hidden="true"></span>Proctoring active</p>
+        <div class="sheet">
+          <h2>Answer sheet</h2>
+          <ol class="sheet__rows" id="sheet"></ol>
+          <p class="muted" id="sheet-summary"></p>
+          <p class="save-state" id="save-state" role="status" data-state="saved"></p>
+        </div>
+      </aside>
+    </div>
+
+    <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+    <!-- The final warning: the server decides when to show it; the candidate must acknowledge it. -->
+    <dialog class="dialog dialog--warning" id="warning-dialog" aria-labelledby="warning-title" aria-describedby="warning-text">
+      <h2 id="warning-title">Final warning</h2>
+      <p id="warning-text">The proctoring system has noticed several problems. One more serious issue will end your exam.</p>
+      <ul class="warning__list">
+        <li>Keep your face in view of the camera.</li>
+        <li>Stay in fullscreen and on this page.</li>
+        <li>Don’t talk to anyone or use another device.</li>
+      </ul>
+      <div class="dialog__actions">
+        <button class="button" type="button" id="warning-ack">I understand</button>
+      </div>
+    </dialog>
+
+    <dialog class="dialog" id="submit-dialog" aria-labelledby="submit-dialog-title">
+      <h2 id="submit-dialog-title">Submit your exam?</h2>
+      <p id="submit-dialog-text"></p>
+      <p class="hint" id="submit-hold-hint">Press and hold the button for 1.2 seconds. Let go early to keep working.</p>
+      <div class="dialog__actions">
+        <button class="button button--quiet" type="button" id="submit-cancel">Keep working</button>
+        <button class="button hold" type="button" id="submit-confirm" data-hold-ms="1200" aria-describedby="submit-hold-hint"><span class="hold__fill" aria-hidden="true"></span><span class="hold__label">Hold to submit</span></button>
+      </div>
+    </dialog>
+  </section>
+
+  <!-- A brief exit, in a drive that forgives one: straight back to fullscreen, and the exam goes
+       on. When that takes too long, the locked page below takes over. -->
+  <section class="step step--done step--brief" id="step-brief" data-step="brief" aria-labelledby="brief-title" hidden>
+    <h1 id="brief-title" class="display" tabindex="-1">You left the exam for a moment.</h1>
+    <p class="lede" id="brief-text"></p>
+    <button class="button" type="button" id="brief-fullscreen">Go back to fullscreen</button>
+    <p class="done__note" id="brief-status" role="status"></p>
+    <p class="done__note">Your questions are hidden and the clock has stopped. Take too long, and an admin has to let you back in.</p>
+  </section>
+
+  <!-- Locked: the candidate left the exam. The questions are gone from the page, and the server
+       sends none until a reviewer unlocks it. -->
+  <section class="step step--done step--locked" id="step-locked" data-step="locked" aria-labelledby="locked-title" hidden>
+    <h1 id="locked-title" class="display" tabindex="-1">Exam locked.</h1>
+    <p class="lede" id="locked-text"></p>
+    <div class="emergency emergency--waiting" id="locked-waiting" role="status">
+      <span class="emergency__pulse" aria-hidden="true"></span>
+      <div>
+        <p class="emergency__title">Waiting for an admin to unlock it.</p>
+        <p class="muted">The clock has stopped and your saved answers are kept. Keep this page open: it moves on by itself. If nobody comes, contact whoever runs your exam.</p>
+      </div>
+    </div>
+    <p class="alert" id="locked-offline" role="alert" hidden>Can’t reach the exam server. Check your internet connection; we keep trying.</p>
+    <p class="done__note" id="locked-camera" hidden>Your camera is still on so you can carry on quickly, but nothing is being checked or recorded.</p>
+  </section>
+
+  <!-- Stopped by the server (repeated issues, or the connection was lost). The candidate can ask
+       a reviewer to let them continue; the page waits here for the answer. -->
+  <section class="step step--done step--stopped" id="step-stopped" data-step="stopped" aria-labelledby="stopped-title" hidden>
+    <h1 id="stopped-title" class="display" tabindex="-1">Exam stopped.</h1>
+    <p class="lede" id="stopped-text">Your exam has been stopped because of repeated proctoring issues.</p>
+    <p class="done__note">The answers you saved are kept. Your camera and microphone are off.</p>
+
+    <div class="emergency" id="emergency-declined" hidden>
+      <p class="emergency__title">A reviewer declined your request.</p>
+      <blockquote class="emergency__note" id="emergency-note"></blockquote>
+    </div>
+
+    <div class="emergency" id="emergency-start" hidden>
+      <p>If something outside your control caused this, such as a power cut or someone walking in, you can ask a reviewer to let you continue.</p>
+      <button class="button" type="button" id="emergency-open">Report an emergency</button>
+    </div>
+
+    <form class="emergency" id="emergency-form" novalidate hidden>
+      <div class="field">
+        <label for="emergency-reason">What happened?</label>
+        <textarea class="input" id="emergency-reason" rows="4" maxlength="300" aria-describedby="emergency-hint emergency-error" required></textarea>
+        <p class="hint" id="emergency-hint"><span id="emergency-chars" aria-live="polite">0 of 300 characters</span>. A reviewer reads this and decides whether you can continue.</p>
+        <p class="field-error" id="emergency-error" role="alert"></p>
+      </div>
+      <div class="emergency__actions">
+        <button class="button" type="submit" id="emergency-send">Send to a reviewer</button>
+        <button class="button button--quiet" type="button" id="emergency-cancel">Cancel</button>
+      </div>
+    </form>
+
+    <div class="emergency emergency--waiting" id="emergency-waiting" role="status" hidden>
+      <span class="emergency__pulse" aria-hidden="true"></span>
+      <div>
+        <p class="emergency__title">Request sent. Waiting for a reviewer.</p>
+        <p class="muted">Keep this tab open. If they let you continue, you’ll redo the camera check and pick up where you left off. The time you were stopped doesn’t count.</p>
+      </div>
+    </div>
+
+    <div class="emergency" id="emergency-resumed" role="status" hidden>
+      <p>You’ll redo the camera check and calibration first. Your saved answers and the time you had left are waiting.</p>
+      <button class="button" type="button" id="emergency-continue">Continue to the camera check</button>
+    </div>
+
+    <p class="muted" id="emergency-closed" hidden></p>
+    <p><button class="question__clear" type="button" id="stopped-new">Not you? Check in as someone else</button></p>
+  </section>
+
+  <!-- Turned away at check-in. It never says why: the reviewers see that. -->
+  <section class="step step--done step--refused" id="step-refused" data-step="refused" aria-labelledby="refused-title" hidden>
+    <h1 id="refused-title" class="display" tabindex="-1">You can’t take this exam right now.</h1>
+    <p class="lede" id="refused-text"></p>
+    <div class="reference" id="refused-reference" hidden>
+      <p class="label" id="refused-label">Quote this to the exam admin</p>
+      <p class="reference__code display" id="refused-code" aria-describedby="refused-label"></p>
+    </div>
+    <button class="button button--quiet" type="button" id="refused-back">Back to check-in</button>
+  </section>
+
+  <!-- Finished. Candidates never see marks here: results go by email, after review. -->
+  <section class="step step--done" id="step-done" data-step="done" aria-labelledby="done-title" hidden>
+    <h1 id="done-title" class="display" tabindex="-1">Submitted.</h1>
+    <p class="lede" id="done-text"></p>
+    <p class="done__note">Your camera and microphone are off and monitoring has stopped.
+      You can close this tab.</p>
+  </section>
+
+  <!-- The camera feed the detectors read during the exam, kept outside the steps so a hidden
+       step can never hide it. It's 1 px and transparent rather than hidden (see the CSS). -->
+  <video class="camera-feed" id="exam-camera" playsinline muted aria-hidden="true" tabindex="-1"></video>
+</main>
+<noscript><p class="noscript">This exam needs JavaScript. Turn it on in your browser settings, then reload the page.</p></noscript>
+{% endblock %}

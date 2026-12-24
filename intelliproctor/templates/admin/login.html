@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Sign in – IntelliProctor review{% endblock %}
+{% block body_class %}theme-admin{% endblock %}
+{% block head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/ui.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/login.js') }}"></script>
+{% endblock %}
+{% block body %}
+<main id="main" class="login" tabindex="-1">
+  <section class="login__statement">
+    <span class="ghost login__ghost" aria-hidden="true">Review</span>
+    <p class="label login__label">For exam reviewers</p>
+    <p class="login__claim display"><span>Review the evidence.</span> <span>You make the call.</span></p>
+  </section>
+  <div class="login__panel">
+    <p class="admin-brand">
+      <img src="{{ url_for('static', filename='img/mark.svg') }}" alt="" width="24" height="24">
+      <span>IntelliProctor</span>
+      <span class="admin-brand__area">Review</span>
+    </p>
+    <h1>Sign in to review exam sessions</h1>
+    <p class="alert alert--error" role="alert" id="login-error">{% if error %}{{ error }}{% endif %}</p>
+    <form method="post" class="login__form" novalidate>
+      {{ form.csrf_token }}
+      <div class="field">
+        <label for="email">Email</label>
+        {{ form.email(id="email", class="input", autocomplete="username", required=true, type="email", autofocus=true) }}
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        {{ form.password(id="password", class="input", autocomplete="current-password", required=true) }}
+      </div>
+      <button class="button" type="submit" id="sign-in"><span class="magnetic__label">Sign in</span></button>
+    </form>
+  </div>
+</main>
+{% endblock %}

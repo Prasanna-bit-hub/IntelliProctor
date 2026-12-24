@@ -1,0 +1,69 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'exams' %}
+{% block title %}Release results: {{ exam.name }} – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-release.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/release.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="release" id="release" data-exam-id="{{ exam.id }}" aria-busy="true">
+  <a class="back" href="{{ url_for('exam_admin.exam_page', exam_id=exam.id) }}">{{ exam.name }}</a>
+  <div class="page-head">
+    <div>
+      <h1>Release results</h1>
+      <p class="page-head__sub">
+        {% if exam.release_policy == 'auto_clear' %}
+        Clean results go out by themselves {{ auto_minutes }} minutes after the candidate submits. Everything else waits for you here.
+        {% else %}
+        Results go out when you release them. Each candidate gets their marks and whether they’re shortlisted, never their integrity score or flags.
+        {% endif %}
+      </p>
+    </div>
+    <div class="toolbar">
+      <label class="filter-select">
+        <span class="visually-hidden">Track</span>
+        <select class="input input--small" id="track-filter">
+          <option value="">All tracks</option>
+        </select>
+      </label>
+      <button class="button button--small" type="button" id="release-selected" disabled>Release results</button>
+    </div>
+  </div>
+
+  <p class="release__summary" id="summary">Loading candidates…</p>
+  <p class="field-error page-error" id="page-error" role="alert"></p>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <div class="table-shell">
+    <table class="sessions release-table" id="release-table" aria-describedby="summary">
+      <caption class="visually-hidden">Candidates in this drive. Tick the results to release.</caption>
+      <thead>
+        <tr>
+          <th scope="col" class="release__pick"><input type="checkbox" id="pick-all" aria-label="Choose every result that’s ready"></th>
+          <th scope="col">Candidate</th>
+          <th scope="col">Track</th>
+          <th scope="col" class="num">Marks</th>
+          <th scope="col">Outcome</th>
+          <th scope="col">Email</th>
+          <th scope="col">Result email</th>
+          <th scope="col"><span class="visually-hidden">Preview</span></th>
+        </tr>
+      </thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+</article>
+
+<dialog class="dialog" id="confirm-dialog" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">Release results?</h2>
+  <p id="confirm-text"></p>
+  <ul class="release__counts" id="confirm-counts"></ul>
+  <p class="muted">Once sent they can’t be taken back. If an outcome changes later, that candidate gets a correction.</p>
+  <p class="field-error" id="confirm-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="confirm-cancel">Cancel</button>
+    <button class="button" type="button" id="confirm-send">Send results</button>
+  </div>
+</dialog>
+{% endblock %}

@@ -1,0 +1,380 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'sessions' %}
+{% block title %}{{ session.candidate_name }} – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<script defer src="{{ url_for('static', filename='vendor/chart.js@4.6.3/chart.umd.min.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/admin/session.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="detail" id="detail" data-session-id="{{ session.id }}" aria-busy="true">
+  <a class="back" href="{{ url_for('admin.sessions_page') }}">All sessions</a>
+  <header class="page-head detail-head">
+    <div class="detail-head__who">
+      <p class="label">{{ session.candidate_id }}</p>
+      <h1>{{ session.candidate_name }}</h1>
+      <p class="facts">
+        <span>{{ session.exam_name }}</span>
+        <span id="fact-status">Loading…</span>
+        <span id="fact-when"></span>
+        <span id="fact-length" class="mono"></span>
+        <span id="fact-attempt"></span>
+        <span id="fact-text"></span>
+      </p>
+    </div>
+    <div class="toolbar">
+      <button class="button button--quiet button--small" type="button" id="resume-session" hidden>Resume exam</button>
+      <button class="button pbutton button--small" type="button" id="download-pdf" data-href="{{ url_for('admin.session_report', session_id=session.id) }}"><span class="pbutton__face">Download PDF</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+      <button class="more" type="button" id="session-menu" aria-label="More actions for {{ session.candidate_name }}"><span aria-hidden="true">⋯</span></button>
+    </div>
+  </header>
+
+  <div class="state state--boxed" id="state-error" role="alert" hidden>
+    <h2 id="error-title">This session didn’t load</h2>
+    <p class="muted" id="error-detail"></p>
+    <button class="button button--small" type="button" id="retry">Try again</button>
+  </div>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <div id="content">
+    <section class="requests" id="pending-lock" aria-labelledby="lock-h" hidden>
+      <div class="requests__head">
+        <h2 id="lock-h">Exam locked</h2>
+        <span class="muted" id="lock-when"></span>
+      </div>
+      <div class="request request--single">
+        <p class="request__reason" id="lock-reason"></p>
+        <p class="muted" id="lock-facts"></p>
+        <div class="request__actions">
+          <button class="button button--small" type="button" id="lock-unlock">Unlock</button>
+          <button class="button button--quiet button--small" type="button" id="lock-end">End exam</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="requests" id="pending-request" aria-labelledby="pending-h" hidden>
+      <div class="requests__head">
+        <h2 id="pending-h">Emergency request</h2>
+        <span class="muted" id="pending-when"></span>
+      </div>
+      <div class="request request--single">
+        <p class="request__reason" id="pending-reason"></p>
+        <p class="muted" id="pending-facts"></p>
+        <div class="request__actions">
+          <button class="button button--small" type="button" id="pending-resume"><span class="magnetic__label">Resume</span></button>
+          <button class="button button--quiet button--small" type="button" id="pending-decline">Decline</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- The three numbers a reviewer decides on, largest first. -->
+    <section class="hero handoff" id="hero" aria-label="Integrity, marks and outcome">
+      <div class="hero__cell hero__integrity">
+        <div class="hero__shield" id="hero-shield" aria-hidden="true"></div>
+        <div class="hero__body">
+          <h2 class="label" id="score-h">Integrity</h2>
+          <p class="hero__figure"><span class="hero__num display" id="score">––</span><span class="hero__of mono">/ 100</span></p>
+          <p class="annotation" id="score-remark" hidden>below the line!</p>
+          <div class="score__verdict">
+            <span class="verdict" id="verdict">…</span>
+            <button class="button button--quiet button--small" type="button" id="change-verdict" disabled>Change verdict</button>
+          </div>
+          <p class="score__rule muted" id="verdict-rule"></p>
+          <blockquote class="override" id="override" hidden>
+            <p id="override-note"></p>
+            <footer class="muted" id="override-meta"></footer>
+          </blockquote>
+        </div>
+      </div>
+
+      <div class="hero__cell hero__marks">
+        <h2 class="label" id="marks-h">Marks</h2>
+        <p class="hero__figure"><span class="hero__num hero__num--marks display" id="marks-percent">––</span></p>
+        <p class="muted" id="marks-of"></p>
+        <div class="gauge" aria-hidden="true" id="marks-gauge">
+          <div class="integrity__bar integrity__bar--marks" id="marks-bar"><span class="integrity__fill" id="marks-fill"></span></div>
+          <span class="gauge__tick mono" id="pass-tick"></span>
+        </div>
+        <p class="marks__result"><span class="pass" id="pass-result"></span> <span class="muted" id="marks-counts"></span></p>
+        <p class="score__rule muted" id="marks-rule"></p>
+      </div>
+
+      <div class="hero__cell hero__outcome">
+        <h2 class="label" id="outcome-h">Outcome</h2>
+        <p class="decision__value"><span class="outcome" id="outcome">…</span></p>
+        <p class="decision__reason" id="outcome-reason"></p>
+        <button class="button button--quiet button--small" type="button" id="change-outcome" disabled>Change outcome</button>
+        <blockquote class="override" id="outcome-override" hidden>
+          <p id="outcome-note"></p>
+          <footer class="muted" id="outcome-meta"></footer>
+        </blockquote>
+      </div>
+
+      <div class="handoff__skeleton hero-skeleton" id="hero-skeleton" aria-hidden="true">
+        <div class="hero-skeleton__cell"><span class="sk sk--shield"></span><span class="sk sk--hero"></span></div>
+        <div class="hero-skeleton__cell"><span class="sk sk--short"></span><span class="sk sk--big"></span><span class="sk sk--line"></span></div>
+        <div class="hero-skeleton__cell"><span class="sk sk--short"></span><span class="sk sk--big"></span><span class="sk sk--line"></span></div>
+      </div>
+    </section>
+
+    <!-- The candidate ID across its attempts: whether they can check in again, what a reviewer
+         can do about it, and what was decided. Hidden while there's nothing to say. -->
+    <section class="access" id="access" aria-labelledby="access-h" hidden>
+      <div class="access__head">
+        <h2 id="access-h">Check-in access</h2>
+        <span class="label">Reference <span id="access-ref"></span></span>
+      </div>
+      <p class="access__state" id="access-state"></p>
+      <p class="muted" id="access-refused" hidden></p>
+      <blockquote class="override" id="access-reason" hidden></blockquote>
+      <div class="access__choice" id="access-choice" hidden>
+        <div class="access__option">
+          <h3>Resume this attempt</h3>
+          <p>They redo the camera check, then carry on with the answers they saved. The time they were stopped is given back.</p>
+          <button class="button button--small" type="button" id="access-resume">Resume attempt</button>
+        </div>
+        <span class="access__or label" aria-hidden="true">or</span>
+        <div class="access__option">
+          <h3>Allow a fresh attempt</h3>
+          <p>They check in again from the start, with a new paper. This attempt stays as it is.</p>
+          <button class="button button--small" type="button" id="access-fresh">Allow fresh attempt</button>
+        </div>
+      </div>
+      <div class="toolbar access__actions" id="access-actions"></div>
+      <ol class="attempts" id="access-chain" hidden></ol>
+      <details class="access__history" id="access-history" hidden>
+        <summary>Access history <span class="count" id="access-history-count"></span></summary>
+        <ol class="audit" id="access-history-list"></ol>
+      </details>
+    </section>
+
+    <div class="detail-tabs-row">
+      <div class="pill-group detail-tabs" role="tablist" aria-label="Session details" id="detail-tabs">
+        <span class="pill-group__pill" aria-hidden="true"></span>
+        <button type="button" role="tab" id="tab-overview" aria-controls="panel-overview" aria-selected="true">Score and timeline</button>
+        <button type="button" role="tab" id="tab-evidence" aria-controls="panel-evidence" aria-selected="false" tabindex="-1">Evidence <span class="count" id="count-evidence"></span></button>
+        <button type="button" role="tab" id="tab-identity" aria-controls="panel-identity" aria-selected="false" tabindex="-1">Identity</button>
+        <button type="button" role="tab" id="tab-answers" aria-controls="panel-answers" aria-selected="false" tabindex="-1">Answers and device</button>
+        <button type="button" role="tab" id="tab-emails" aria-controls="panel-emails" aria-selected="false" tabindex="-1">Emails</button>
+      </div>
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="panel-emails" aria-labelledby="tab-emails" tabindex="0" hidden>
+    <section class="band emails" id="emails" aria-labelledby="emails-h" hidden>
+      <div class="band__head">
+        <div>
+          <h2 id="emails-h">Emails</h2>
+          <p class="muted" id="emails-lead"></p>
+        </div>
+        <div class="toolbar">
+          <a class="button button--quiet button--small" id="result-preview" target="_blank" rel="noopener" hidden>Preview result email</a>
+          <button class="button button--small" type="button" id="release-result" hidden>Release result</button>
+        </div>
+      </div>
+      <p class="field-error" id="emails-error" role="alert"></p>
+      <div class="table-shell">
+        <table class="emails-table" id="emails-table" hidden>
+          <caption class="visually-hidden">Emails to this candidate, newest first</caption>
+          <thead>
+            <tr><th scope="col">Email</th><th scope="col">To</th><th scope="col">Status</th><th scope="col">When</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr>
+          </thead>
+          <tbody id="emails-rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="panel-identity" aria-labelledby="tab-identity" tabindex="0" hidden>
+    <section class="band identity" id="identity" aria-labelledby="identity-h" hidden>
+      <div class="band__head">
+        <h2 id="identity-h">Identity</h2>
+        <span class="idstate" id="identity-state"></span>
+      </div>
+      <p class="identity__claim" id="identity-claim"></p>
+      <ul class="identity__issues" id="identity-issues"></ul>
+      <div class="identity__body">
+        <div class="identity__photos" id="identity-photos"></div>
+        <dl class="identity__facts" id="identity-facts"></dl>
+      </div>
+      <figure class="simchart" id="identity-chart" hidden>
+        <figcaption>Face similarity to the check-in, during the exam</figcaption>
+        <div class="simchart__plot" id="simchart-plot"></div>
+        <p class="legend simchart__legend" aria-hidden="true">
+          <span class="simchart__key simchart__key--dot">Matched</span>
+          <span class="simchart__key simchart__key--miss">Didn’t match</span>
+          <span class="simchart__key simchart__key--skip">Skipped</span>
+          <span class="simchart__key simchart__key--band">Identity mismatch open</span>
+        </p>
+        <details class="simchart__details">
+          <summary>Show the checks as a table</summary>
+          <div id="simchart-table"></div>
+        </details>
+      </figure>
+    </section>
+
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview" tabindex="0">
+    <section class="band why" aria-labelledby="why-h">
+      <h2 id="why-h">Why this integrity score</h2>
+      <p class="muted" id="why-summary">Loading the events…</p>
+      <div class="why__body" id="why-body" hidden>
+        <ul class="why__list" id="why-list"></ul>
+        <figure class="breakdown" id="why-chart">
+          <figcaption>Points lost by event type</figcaption>
+          <div class="breakdown__canvas" id="breakdown-box"><canvas id="breakdown" role="img" aria-label="Bar chart of points lost by event type. The list next to it has the same figures."></canvas></div>
+          <p class="legend" aria-hidden="true"><span class="sev sev--high">High</span> <span class="sev sev--medium">Medium</span> <span class="sev sev--low">Low</span></p>
+        </figure>
+      </div>
+    </section>
+
+    <section class="band" aria-labelledby="timeline-h">
+      <div class="band__head">
+        <h2 id="timeline-h">Timeline</h2>
+        <p class="muted" id="timeline-help" hidden>Each bar starts when the event began and is as long as it lasted. Select one to see its snapshot; arrow keys move between events.</p>
+      </div>
+      <div id="timeline" class="tl"><span class="skeleton sk-timeline"></span></div>
+    </section>
+
+    <section class="band" aria-labelledby="locks-title" id="locks" hidden>
+      <h2 id="locks-title">Locks</h2>
+      <p class="muted">Each time the candidate left the exam or something opened over it, what the drive did then, and who settled it.</p>
+      <ol class="audit" id="locks-history"></ol>
+    </section>
+
+    <section class="band" aria-labelledby="audit-h" id="audit" hidden>
+      <h2 id="audit-h">Warnings and decisions</h2>
+      <p class="muted" id="audit-summary"></p>
+      <ol class="audit" id="audit-list"></ol>
+    </section>
+
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="panel-evidence" aria-labelledby="tab-evidence" tabindex="0" hidden>
+    <div class="band band--evidence">
+      <section aria-labelledby="log-h">
+        <h2 id="log-h">Event log</h2>
+        <p class="muted" id="log-empty" hidden></p>
+        <div class="table-shell log-shell" id="log-shell" tabindex="-1">
+          <table class="sessions log">
+            <thead>
+              <tr>
+                <th scope="col">At</th>
+                <th scope="col">Event</th>
+                <th scope="col">Severity</th>
+                <th scope="col" class="num">Lasted</th>
+                <th scope="col">Snapshot</th>
+              </tr>
+            </thead>
+            <tbody id="log"></tbody>
+          </table>
+        </div>
+      </section>
+      <section aria-labelledby="gallery-h">
+        <h2 id="gallery-h">Snapshots</h2>
+        <p class="muted" id="gallery-empty" hidden></p>
+        <ul class="gallery" id="gallery"></ul>
+      </section>
+    </div>
+
+    </div>
+
+    <div class="tabpanel" role="tabpanel" id="panel-answers" aria-labelledby="tab-answers" tabindex="0" hidden>
+    <div class="band band--context">
+      <section aria-labelledby="answers-h">
+        <h2 id="answers-h">Answers</h2>
+        <p class="muted" id="answers-note"></p>
+        <ol class="qa" id="answers"></ol>
+      </section>
+      <section aria-labelledby="device-h">
+        <h2 id="device-h">Candidate’s device</h2>
+        <dl class="device" id="device"></dl>
+      </section>
+    </div>
+    </div>
+  </div>
+</article>
+
+<dialog class="dialog lightbox" id="lightbox" aria-labelledby="lightbox-title">
+  <div class="lightbox__head">
+    <h2 id="lightbox-title"></h2>
+    <button class="button button--quiet button--small" type="button" id="lightbox-close">Close</button>
+  </div>
+  <div class="lightbox__stage">
+    <img id="lightbox-img" alt="">
+    <p class="lightbox__error" id="lightbox-error" hidden>This snapshot didn’t load. It may have been deleted, or storage isn’t reachable.</p>
+  </div>
+  <div class="lightbox__foot">
+    <p id="lightbox-meta" class="muted"></p>
+    <div class="toolbar">
+      <span class="mono muted" id="lightbox-count"></span>
+      <button class="button button--quiet button--small" type="button" id="lightbox-prev">Previous</button>
+      <button class="button button--quiet button--small" type="button" id="lightbox-next">Next</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="verdict-dialog" aria-labelledby="verdict-title">
+  <form id="verdict-form" novalidate>
+    <h2 id="verdict-title">Change verdict</h2>
+    <p class="muted" id="verdict-calculated"></p>
+    <p class="access-effect" id="verdict-effect" hidden>This attempt ended early, so changing Flagged to another verdict also lets them check in for a fresh attempt.</p>
+    <fieldset class="choices">
+      <legend>Your verdict</legend>
+      <label><input type="radio" name="verdict" value="CLEAN"> <span class="verdict verdict--CLEAN">Clean</span></label>
+      <label><input type="radio" name="verdict" value="REVIEW"> <span class="verdict verdict--REVIEW">Review</span></label>
+      <label><input type="radio" name="verdict" value="FLAGGED"> <span class="verdict verdict--FLAGGED">Flagged</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="verdict-note">Why?</label>
+      <textarea class="input" id="verdict-note" rows="4" maxlength="1000" aria-describedby="verdict-hint verdict-error"></textarea>
+      <p class="hint" id="verdict-hint">Other reviewers see this note, and it’s printed in the PDF report.</p>
+      <p class="field-error" id="verdict-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="verdict-reset" hidden>Use the calculated verdict</button>
+      <button class="button button--quiet" type="button" id="verdict-cancel">Cancel</button>
+      <button class="button" type="submit" id="verdict-save">Save verdict</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="release-dialog" aria-labelledby="release-title">
+  <h2 id="release-title">Release this result?</h2>
+  <p id="release-dialog-text"></p>
+  <p class="field-error" id="release-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="release-cancel">Cancel</button>
+    <button class="button" type="button" id="release-confirm">Send result</button>
+  </div>
+</dialog>
+
+<dialog class="dialog" id="outcome-dialog" aria-labelledby="outcome-title">
+  <form id="outcome-form" novalidate>
+    <h2 id="outcome-title">Change outcome</h2>
+    <p class="muted" id="outcome-calculated"></p>
+    <fieldset class="choices">
+      <legend>Your decision</legend>
+      <label><input type="radio" name="outcome" value="eligible"> <span class="outcome outcome--eligible">Eligible</span></label>
+      <label><input type="radio" name="outcome" value="needs_review"> <span class="outcome outcome--needs_review">Needs review</span></label>
+      <label><input type="radio" name="outcome" value="not_eligible"> <span class="outcome outcome--not_eligible">Not eligible</span></label>
+    </fieldset>
+    <div class="field">
+      <label for="outcome-note-input">Why?</label>
+      <textarea class="input" id="outcome-note-input" rows="4" maxlength="1000" aria-describedby="outcome-hint outcome-error"></textarea>
+      <p class="hint" id="outcome-hint">Other reviewers see this note with your email and the time. It’s printed in the PDF report, and the CSV export shows who set the outcome.</p>
+      <p class="field-error" id="outcome-error" role="alert"></p>
+    </div>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="outcome-reset" hidden>Use the calculated outcome</button>
+      <button class="button button--quiet" type="button" id="outcome-cancel">Cancel</button>
+      <button class="button" type="submit" id="outcome-save">Save outcome</button>
+    </div>
+  </form>
+</dialog>
+
+{% include "admin/_decision_dialog.html" %}
+{% include "admin/_access_dialog.html" %}
+
+{% endblock %}

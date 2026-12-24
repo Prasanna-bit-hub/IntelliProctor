@@ -1,0 +1,9 @@
+{
+  "name": "intelliproctor-client",
+  "private": true,
+  "type": "module",
+  "description": "Browser-side detection engine. No build step: these are plain ES modules.",
+  "scripts": {
+    "test": "node --test \"tests/js/*.test.mjs\""
+  }
+}

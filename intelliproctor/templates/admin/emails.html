@@ -1,0 +1,56 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'emails' %}
+{% block title %}Emails – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-emails.css') }}">
+{% endblock %}
+{% block main %}
+<div class="page-head">
+  <div>
+    <h1>Emails to candidates</h1>
+    <p class="page-head__sub">What candidates receive, with made-up details. Real emails use each candidate’s own.</p>
+  </div>
+</div>
+
+<div class="email-layout">
+  <section class="email-preview" aria-labelledby="preview-title">
+    <h2 class="visually-hidden" id="preview-title">Preview</h2>
+    <div class="email-toolbar">
+      <nav class="pill-group" data-pill aria-label="Which email">
+        {% for key, label in samples.items() %}
+        <a href="{{ url_for('email_admin.preview_page', sample=key, dark='1' if dark else None) }}"{% if key == sample %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+      </nav>
+      <nav class="pill-group" data-pill aria-label="Colours">
+        <a href="{{ url_for('email_admin.preview_page', sample=sample) }}"{% if not dark %} aria-current="page"{% endif %}>Light</a>
+        <a href="{{ url_for('email_admin.preview_page', sample=sample, dark='1') }}"{% if dark %} aria-current="page"{% endif %}>Dark</a>
+      </nav>
+    </div>
+    <p class="email-subject"><span class="muted">Subject</span> {{ subject }}</p>
+    <iframe class="email-frame{% if dark %} email-frame--dark{% endif %}" src="{{ frame_url }}" title="Email preview: {{ samples[sample] }}" sandbox loading="lazy"></iframe>
+    <details class="email-text">
+      <summary>Plain-text version</summary>
+      <pre>{{ text }}</pre>
+    </details>
+  </section>
+
+  <aside class="email-settings" aria-labelledby="settings-title">
+    <h2 id="settings-title">Sending</h2>
+    <dl class="email-facts">
+      <div><dt>Provider</dt><dd class="mono">{{ provider }}</dd></div>
+      <div><dt>From</dt><dd>{% if sender %}{{ sender_name }} &lt;{{ sender }}&gt;{% else %}<span class="muted">Not set</span>{% endif %}</dd></div>
+    </dl>
+    <dl class="email-counts">
+      <div><dt class="label">Waiting</dt><dd class="bignum display">{{ counts.get('queued', 0) }}</dd></div>
+      <div><dt class="label">Sent</dt><dd class="bignum display">{{ counts.get('sent', 0) }}</dd></div>
+      <div><dt class="label">Failed</dt><dd class="bignum display{% if counts.get('failed', 0) %} bignum--alert{% endif %}">{{ counts.get('failed', 0) }}</dd></div>
+    </dl>
+    {% if problem %}
+    <p class="alert">{{ problem }}</p>
+    {% elif provider == 'console' %}
+    <p class="muted">Emails are written to files in the server’s outbox folder, not sent. Set EMAIL_PROVIDER to send them.</p>
+    {% endif %}
+    <p class="muted">Results never include the integrity score, flags, photos or identity checks.</p>
+  </aside>
+</div>
+{% endblock %}

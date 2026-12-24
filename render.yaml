@@ -1,0 +1,56 @@
+# Render Blueprint: one free web service. The database and snapshot bucket live in Supabase.
+# Field reference: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: intelliproctor
+    runtime: python
+    plan: free
+    # Pick the region nearest your Supabase project. It can't be changed later.
+    region: singapore
+    buildCommand: pip install -r requirements.txt
+    # One worker only: live updates and rate limits are kept in its memory.
+    startCommand: gunicorn -w 1 --threads 32 app:app
+    healthCheckPath: /healthz
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      - key: APP_ENV
+        value: production
+      - key: SECRET_KEY
+        generateValue: true
+      - key: STORAGE_BACKEND
+        value: supabase
+      - key: SUPABASE_BUCKET
+        value: snapshots
+      - key: RETENTION_DAYS
+        value: "30"
+      # Render's traffic arrives through Cloudflare, which sets this header itself.
+      - key: CLIENT_IP_HEADER
+        value: CF-Connecting-IP
+      # Render asks for these when you create the Blueprint. They are never stored in git.
+      - key: DATABASE_URL
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: EXAM_CODES
+        sync: false
+      # Email to candidates; see README, "Set up email with Mailjet". Mailjet's API key and its
+      # secret key; Brevo and Resend only have a key. On a service that exists already, Render
+      # doesn't ask for a new value here: add it under Environment by hand.
+      - key: EMAIL_PROVIDER
+        value: mailjet
+      - key: EMAIL_API_KEY
+        sync: false
+      - key: EMAIL_API_SECRET
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+      - key: EMAIL_FROM_NAME
+        sync: false

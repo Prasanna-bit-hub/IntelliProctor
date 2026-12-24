@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Detector check (dev){% endblock %}
+{% block body %}
+<main>
+  <h1>Detector check</h1>
+  <p id="status">Loading models…</p>
+  <img id="face-sample" src="{{ url_for('dev.sample', name='zidane.jpg') }}" alt="sample: two people" width="640">
+  <img id="bus-sample" src="{{ url_for('dev.sample', name='bus.jpg') }}" alt="sample: bus stop" width="320">
+  <pre id="out"></pre>
+</main>
+<script type="module" src="{{ url_for('static', filename='js/dev/detectors.js') }}"></script>
+{% endblock %}

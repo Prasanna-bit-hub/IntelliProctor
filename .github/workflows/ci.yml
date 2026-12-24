@@ -1,0 +1,76 @@
+name: CI
+
+on:
+  push:
+    branches: [main, v2]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint and tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: pip install -r requirements-dev.txt
+      - run: ruff check .
+      - run: pytest
+
+  production:
+    name: Postgres and Gunicorn
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: pip install -r requirements-dev.txt
+
+      - name: Tests on Postgres
+        run: pytest --ignore tests/test_js_engine.py
+        env:
+          TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+
+      - name: One whole exam against the production server
+        env:
+          APP_ENV: production
+          SECRET_KEY: only-used-inside-this-job
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/postgres
+          ADMIN_EMAIL: ci@example.test
+          ADMIN_PASSWORD: only-used-inside-this-job
+          SMOKE_ADMIN_EMAIL: ci@example.test
+          SMOKE_ADMIN_PASSWORD: only-used-inside-this-job
+          APP_ORIGIN: http://127.0.0.1:10000
+          EXAM_CODES: DEMO-101=Sample Exam:20
+          # What Render adds by itself.
+          GUNICORN_CMD_ARGS: --preload --access-logfile - --bind=0.0.0.0:10000
+        run: |
+          gunicorn -w 1 --threads 32 app:app > gunicorn.log 2>&1 &
+          for _ in $(seq 60); do
+            curl -sf http://127.0.0.1:10000/healthz && break
+            sleep 1
+          done
+          python scripts/smoke_test.py http://127.0.0.1:10000 || { cat gunicorn.log; exit 1; }

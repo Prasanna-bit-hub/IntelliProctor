@@ -1,0 +1,487 @@
+{
+  "version": 1,
+  "scoring": {
+    "base": 100,
+    "points_per_second": {
+      "low": 0.25,
+      "medium": 0.5,
+      "high": 1.5
+    },
+    "verdict": {
+      "clean_min": 90,
+      "review_min": 70
+    }
+  },
+  "calibration": {
+    "duration_ms": 3000,
+    "max_duration_ms": 9000,
+    "min_samples": 15,
+    "max_yaw_deg": 30
+  },
+  "detection": {
+    "face_interval_ms": 100,
+    "yolo_interval_ms": 500,
+    "yolo_interval_mobile_ms": 1000,
+    "yolo_input_size": 320,
+    "yolo_score_threshold": 0.45,
+    "yolo_iou_threshold": 0.45,
+    "yolo_person_class": 0,
+    "yolo_phone_class": 67,
+    "head_yaw_deg": 25,
+    "head_pitch_down_deg": 20,
+    "gaze_away_threshold": 0.45,
+    "talk_window_ms": 1500,
+    "talk_jaw_std": 0.06,
+    "audio_band_hz": [
+      300,
+      3400
+    ],
+    "audio_voice_ratio": 0.55,
+    "audio_rms_over_floor": 2.5,
+    "devtools_gap_px": 160,
+    "event_end_grace_ms": 600,
+    "talk_min_crossings": 3,
+    "devtools_height_gap_px": 260,
+    "face_center_tolerance": 0.18,
+    "min_brightness": 60,
+    "max_brightness": 220
+  },
+  "identity": {
+    "check_interval_ms": 45000,
+    "grace_ms": 15000,
+    "max_yaw_deg": 25,
+    "min_face_width": 0.12,
+    "enroll_frames": 3,
+    "liveness": {
+      "blinks": 2,
+      "turn_deg": 20,
+      "timeout_ms": 30000,
+      "max_attempts": 3,
+      "blink_closed": 0.5,
+      "blink_open": 0.25
+    },
+    "id_card": {
+      "max_tries": 3,
+      "guide_width": 0.6,
+      "metric_width": 480,
+      "min_sharpness": 100,
+      "glare_level": 250,
+      "max_glare": 0.015,
+      "min_face_height": 0.18,
+      "face_score": 0.7
+    }
+  },
+  "lock": {
+    "recheck_ms": 500,
+    "screen_tolerance": 0.05,
+    "shrink_tolerance": 0.05,
+    "poll_ms": 3000,
+    "overlay_share": 0.1,
+    "phone_score": 0.65,
+    "phone_frames": 4
+  },
+  "heartbeat": {
+    "interval_ms": 15000,
+    "flag_after_ms": 60000
+  },
+  "grace": {
+    "grace_away_seconds": 8,
+    "grace_per_session": 1,
+    "grace_penalty": 3
+  },
+  "outage": {
+    "outage_min_sessions": 5,
+    "outage_window_seconds": 60
+  },
+  "looks": {
+    "min_ms": 3000,
+    "repeats": 3,
+    "window_ms": 180000,
+    "gaze_deg": 35,
+    "spot_deg": 15
+  },
+  "answers": {
+    "fast_base_s": 5,
+    "read_wpm": 300,
+    "fast_min": 2,
+    "rhythm_min": 8,
+    "rhythm_spread": 0.2
+  },
+  "ai_browsers": {
+    "Comet": [
+      "comet",
+      "perplexity"
+    ],
+    "ChatGPT Atlas": [
+      "atlas",
+      "chatgpt"
+    ],
+    "Dia": [
+      "dia"
+    ],
+    "Opera Neon": [
+      "opera neon",
+      "neon"
+    ],
+    "Genspark": [
+      "genspark"
+    ],
+    "Fellou": [
+      "fellou"
+    ],
+    "BrowserOS": [
+      "browseros"
+    ]
+  },
+  "rules": {
+    "no_face": {
+      "label": "No face visible",
+      "severity": "high",
+      "persist_ms": 3000,
+      "cooldown_ms": 5000,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "We can’t see your face. Please move back into view."
+    },
+    "multiple_faces": {
+      "label": "More than one face",
+      "severity": "high",
+      "persist_ms": 2000,
+      "cooldown_ms": 10000,
+      "min_seconds": 2,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "It looks like someone else is in view. Please make sure you’re alone."
+    },
+    "multiple_people": {
+      "label": "More than one person",
+      "severity": "high",
+      "persist_ms": 2000,
+      "cooldown_ms": 10000,
+      "min_seconds": 2,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "It looks like someone else is in view. Please make sure you’re alone."
+    },
+    "phone_detected": {
+      "label": "Phone detected",
+      "severity": "high",
+      "persist_ms": 1000,
+      "cooldown_ms": 15000,
+      "min_seconds": 5,
+      "max_points": 15,
+      "snapshot": true,
+      "toast": "Please put any phones or other devices away."
+    },
+    "phone_confirmed": {
+      "label": "Phone clearly in view",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true
+    },
+    "gaze_away": {
+      "label": "Looking away from screen",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please keep your eyes on the screen."
+    },
+    "head_turned": {
+      "label": "Head turned away",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please face the screen."
+    },
+    "head_down": {
+      "label": "Head down",
+      "severity": "medium",
+      "persist_ms": 2000,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "Please keep your head up and face the screen."
+    },
+    "repeated_looks": {
+      "label": "Repeated long looks",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 10,
+      "max_points": 5,
+      "snapshot": true,
+      "toast": ""
+    },
+    "talking": {
+      "label": "Talking",
+      "severity": "low",
+      "persist_ms": 2000,
+      "cooldown_ms": 8000,
+      "min_seconds": 2,
+      "max_points": 5,
+      "snapshot": true,
+      "toast": "Please avoid talking during the exam."
+    },
+    "speech_audio": {
+      "label": "Speech-like audio",
+      "severity": "low",
+      "persist_ms": 2000,
+      "cooldown_ms": 8000,
+      "min_seconds": 2,
+      "max_points": 5,
+      "snapshot": false,
+      "toast": "We’re picking up voices. Please make sure your room is quiet."
+    },
+    "tab_hidden": {
+      "label": "Left the exam tab",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "fullscreen_exit": {
+      "label": "Exited fullscreen",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "window_blur": {
+      "label": "Switched to another window",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "viewport_shrunk": {
+      "label": "Side panel suspected",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true
+    },
+    "page_overlay": {
+      "label": "Overlay on the exam page",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 3,
+      "max_points": 20,
+      "snapshot": true,
+      "toast": "",
+      "locks_exam": true
+    },
+    "page_reloaded": {
+      "label": "Reloaded or reopened exam",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 2,
+      "max_points": 10,
+      "snapshot": false,
+      "toast": "",
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "copy_paste": {
+      "label": "Copy / paste attempt",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 3000,
+      "min_seconds": 4,
+      "max_points": 4,
+      "snapshot": false,
+      "toast": "Copying and pasting is turned off during the exam."
+    },
+    "context_menu": {
+      "label": "Right-click attempt",
+      "severity": "low",
+      "persist_ms": 0,
+      "cooldown_ms": 5000,
+      "min_seconds": 2,
+      "max_points": 1,
+      "snapshot": false,
+      "toast": "Right-click is turned off during the exam."
+    },
+    "devtools_open": {
+      "label": "Developer tools suspected",
+      "severity": "medium",
+      "persist_ms": 1000,
+      "cooldown_ms": 10000,
+      "min_seconds": 4,
+      "max_points": 10,
+      "snapshot": false,
+      "toast": "Please close any developer tools or side panels."
+    },
+    "page_injection": {
+      "label": "Added to the page",
+      "severity": "low",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": ""
+    },
+    "focus_blip": {
+      "label": "Lost focus for a moment",
+      "severity": "low",
+      "persist_ms": 0,
+      "cooldown_ms": 2000,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": ""
+    },
+    "identity_mismatch": {
+      "label": "Identity mismatch",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 10,
+      "max_points": 15,
+      "snapshot": true,
+      "toast": "",
+      "server_only": true,
+      "flags_session": true
+    },
+    "roster_mismatch": {
+      "label": "Check-in face doesn’t match roster photo",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 10,
+      "max_points": 15,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "flags_session": true
+    },
+    "id_mismatch": {
+      "label": "ID mismatch",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 10,
+      "max_points": 15,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "flags_session": true
+    },
+    "id_check_review": {
+      "label": "ID check needs review",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
+    },
+    "heartbeat_gap": {
+      "label": "Lost contact with the exam page",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "needs_review": true,
+      "locks_exam": true,
+      "forgivable": true
+    },
+    "brief_exit": {
+      "label": "Brief exit, auto-resumed",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
+    },
+    "ai_browser": {
+      "label": "AI browser",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
+    },
+    "fast_hard_answer": {
+      "label": "Fast on a hard question",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "needs_review": true
+    },
+    "steady_rhythm": {
+      "label": "Answers at a steady pace",
+      "severity": "medium",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true,
+      "needs_review": true
+    },
+    "duplicate_checkin": {
+      "label": "Duplicate check-in attempt",
+      "severity": "high",
+      "persist_ms": 0,
+      "cooldown_ms": 0,
+      "min_seconds": 0,
+      "max_points": 0,
+      "snapshot": false,
+      "toast": "",
+      "server_only": true
+    }
+  }
+}

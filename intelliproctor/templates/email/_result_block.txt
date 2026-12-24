@@ -1,0 +1,7 @@
+{{ SHORTLISTED if d.shortlisted else NOT_SHORTLISTED }}
+
+{{ d.awarded }} of {{ d.total }} marks ({{ d.percent }}%){% if d.track %}, {{ d.track }}{% endif %}
+{% if d.sections %}
+{% for s in d.sections %}- {{ s.name }}: {{ s.awarded }} of {{ s.total }} ({{ s.percent }}%)
+{% endfor %}{% endif %}
+{% if d.shortlisted %}The team running this drive will contact you about the next round.{% else %}Thank you for taking part.{% endif %}

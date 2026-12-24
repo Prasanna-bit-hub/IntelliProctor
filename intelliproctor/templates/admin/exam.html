@@ -1,0 +1,601 @@
+{% extends "admin/_layout.html" %}
+{% set active = 'exams' %}
+{% block title %}{{ exam.name }} – IntelliProctor review{% endblock %}
+{% block admin_head %}
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-session.css') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/admin-exams.css') }}">
+<script type="module" src="{{ url_for('static', filename='js/admin/exam.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/admin/track-stats.js') }}"></script>
+{% endblock %}
+{% block main %}
+<article class="exam-edit" id="exam-edit" data-exam-id="{{ exam.id }}" aria-busy="true">
+  <a class="back" href="{{ url_for('exam_admin.exams_page') }}">All drives</a>
+  <div class="page-head detail-head">
+    <div class="detail-head__who">
+      <p class="label" id="fact-code">{{ exam.code }}</p>
+      <h1 id="exam-title">{{ exam.name }}</h1>
+      <p class="facts">
+        <span id="fact-checkin"></span>
+        <span id="fact-tracks"></span>
+        <span id="fact-questions"></span>
+        <span id="fact-sessions"></span>
+      </p>
+    </div>
+    <div class="toolbar">
+      <button class="button button--quiet button--small" type="button" id="copy-link" hidden>Copy candidate link</button>
+      <button class="button button--quiet button--small pbutton" type="button" id="download-csv" data-href="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}"><span class="pbutton__face">Download results (CSV)</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+      <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
+      <button class="toggle" type="button" role="switch" aria-checked="false" id="toggle-active" disabled><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Open for check-in</span></button>
+      <button class="more" type="button" id="exam-menu" aria-label="More actions for {{ exam.name }}"><span aria-hidden="true">⋯</span></button>
+    </div>
+  </div>
+
+  <p class="alert lock-note" id="lock-note" hidden></p>
+  <div class="alert readiness" id="readiness" hidden>
+    <p class="readiness__lead" id="readiness-lead"></p>
+    <ul class="readiness__list" id="readiness-list"></ul>
+  </div>
+  <p class="field-error page-error" id="page-error" role="alert"></p>
+  <p class="visually-hidden" id="announce" aria-live="polite"></p>
+
+  <section class="band" aria-labelledby="questions-h">
+    <div class="band__head">
+      <div>
+        <h2 id="questions-h">Tracks and questions</h2>
+        <p id="questions-sum">Loading…</p>
+      </div>
+      <div class="toolbar">
+        <a class="button button--quiet button--small" href="{{ url_for('exam_admin.question_template') }}" download>Download template</a>
+        <a class="button button--quiet button--small" id="export-questions" href="{{ url_for('exam_admin.exam_questions_csv', exam_id=exam.id) }}" download>Export questions</a>
+        <button class="button button--quiet button--small" type="button" id="import-questions" hidden>Import questions</button>
+        <button class="button button--quiet button--small" type="button" id="add-track" hidden>Add track</button>
+      </div>
+    </div>
+    <p class="muted bank-note">Each candidate sits one track. A section gives every candidate its own random draw from its questions, and a section can draw from another track’s section, like one Aptitude bank for every role. Code between lines of three backticks (<span class="mono">```</span>) is shown as code.</p>
+    <div class="tracks" id="tracks"></div>
+  </section>
+
+  <section class="band track-results" id="track-results" aria-labelledby="track-results-h" hidden>
+    <div class="band__head">
+      <div>
+        <h2 id="track-results-h">Results by track</h2>
+        <p>Shortlisted means the outcome is Eligible, out of the candidates marked so far.</p>
+      </div>
+      <div class="toolbar">
+        <a class="button button--quiet button--small" href="{{ url_for('email_admin.release_page', exam_id=exam.id) }}">Release results</a>
+      </div>
+    </div>
+    <div class="table-shell">
+      <table class="stats-table" data-csv="{{ url_for('exam_admin.exam_results_csv', exam_id=exam.id) }}">
+        <caption class="visually-hidden">Candidates, average marks and shortlisted, per track</caption>
+        <thead>
+          <tr>
+            <th scope="col">Track</th>
+            <th scope="col" class="num">Candidates</th>
+            <th scope="col" class="num">Average marks</th>
+            <th scope="col" class="num">Shortlisted</th>
+            <th scope="col"><span class="visually-hidden">Download</span></th>
+          </tr>
+        </thead>
+        <tbody id="track-results-rows"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="band" aria-labelledby="settings-h">
+    <div class="band__head">
+      <div>
+        <h2 id="settings-h">Settings</h2>
+        <p>Candidates keep the settings they checked in with, so a change only affects later check-ins.</p>
+      </div>
+    </div>
+    <form class="settings" id="settings-form" novalidate>
+      <fieldset>
+        <legend>Exam</legend>
+        <div class="field">
+          <label for="s-name">Name</label>
+          <input class="input" id="s-name" name="name" maxlength="120" autocomplete="off" required>
+          <p class="field-error" id="s-name-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-code">Exam code</label>
+          <input class="input mono" id="s-code" name="code" maxlength="32" autocomplete="off" spellcheck="false" required>
+          <p class="field-error" id="s-code-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-duration_min">Time limit</label>
+          <div class="duration">
+            <div class="tilt" data-for="s-duration_min"><input class="tilt__input" id="s-duration-slider" type="range" min="5" max="180" step="5" data-unit=" min" aria-label="Time limit, in steps of 5 minutes"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-duration-slider"></output></div>
+            <div class="unit"><input class="input mono" id="s-duration_min" name="duration_min" type="number" inputmode="numeric" min="1" max="600" required><span>min</span></div>
+          </div>
+          <p class="field-error" id="s-duration_min-error"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Passing and eligibility</legend>
+        <div class="field">
+          <label for="s-pass_percent">Pass mark for new tracks</label>
+          <div class="tilt"><input class="tilt__input" id="s-pass_percent" name="pass_percent" type="range" min="0" max="100" data-unit="%" aria-describedby="s-pass_percent-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-pass_percent"></output></div>
+          <p class="hint" id="s-pass_percent-hint">Each track has its own pass mark; set it in the track.</p>
+          <p class="field-error" id="s-pass_percent-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-eligibility_min_integrity">Integrity needed for the next round</label>
+          <div class="tilt"><input class="tilt__input" id="s-eligibility_min_integrity" name="eligibility_min_integrity" type="range" min="0" max="100"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-eligibility_min_integrity"></output></div>
+          <p class="field-error" id="s-eligibility_min_integrity-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-auto_end_below">End the exam when integrity falls below</label>
+          <div class="tilt"><input class="tilt__input" id="s-auto_end_below" name="auto_end_below" type="range" min="0" max="59" data-zero="Never" aria-describedby="s-auto_end_below-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-auto_end_below"></output></div>
+          <p class="hint" id="s-auto_end_below-hint">Candidates are warned at 70 and 60 first. Slide to 0 to never end an exam this way.</p>
+          <p class="field-error" id="s-auto_end_below-error"></p>
+        </div>
+        <div class="field">
+          <label for="s-max_resumes">Emergency resumes per candidate</label>
+          <div class="tilt"><input class="tilt__input" id="s-max_resumes" name="max_resumes" type="range" min="0" max="5" data-zero="None"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-max_resumes"></output></div>
+          <p class="field-error" id="s-max_resumes-error"></p>
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>When a candidate leaves the exam</legend>
+        <div class="modes" role="radiogroup" aria-label="When a candidate leaves the exam">
+          <label class="modes__option"><input type="radio" name="lock_mode" value="strict"><span class="modes__body"><strong>Strict</strong><span>Every lock waits for you. For high-stakes drives.</span></span></label>
+          <label class="modes__option"><input type="radio" name="lock_mode" value="grace"><span class="modes__body"><strong>Grace</strong><span>One brief exit is forgiven. Every other lock waits for you.</span></span></label>
+          <label class="modes__option"><input type="radio" name="lock_mode" value="flag_only"><span class="modes__body"><strong>Flag only</strong><span>Nothing locks. Each exit is recorded for you to review.</span></span></label>
+        </div>
+        <p class="hint">Side panels, extension panels and phones are never forgiven. Unlike the other settings, this one also applies to candidates who are in the exam now, from their next lock on. Candidates read the rule before they start.</p>
+        <p class="field-error" id="s-lock_mode-error"></p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Delivery</legend>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_questions" id="s-shuffle_questions"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the question order for each candidate</span></label>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="shuffle_options" id="s-shuffle_options"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Shuffle the options of each question</span></label>
+        <p class="hint">A candidate’s order stays the same if they reload the page.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Who can check in</legend>
+        <div class="field">
+          <label for="s-attempts_allowed">Attempts for each candidate ID</label>
+          <div class="tilt"><input class="tilt__input" id="s-attempts_allowed" name="attempts_allowed" type="range" min="1" max="5" aria-describedby="s-attempts_allowed-hint"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-attempts_allowed"></output></div>
+          <p class="hint" id="s-attempts_allowed-hint">After a flagged or stopped attempt, they wait for you to unflag it or allow a retake, whatever this says.</p>
+          <p class="field-error" id="s-attempts_allowed-error"></p>
+        </div>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="roster_only" id="s-roster_only" aria-describedby="s-roster_only-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Roster only</span></label>
+        <p class="hint" id="s-roster_only-hint">Only IDs on the candidate list, or with a roster photo, can check in. Without it, someone who’s blocked or out of attempts can get in by typing a different ID.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>Who sits which track</legend>
+        <label class="radio"><input type="radio" name="selection_mode" value="candidate_picks"><span>Candidates choose their track at check-in. It’s fixed once they start.</span></label>
+        <label class="radio"><input type="radio" name="selection_mode" value="assigned"><span>Each candidate sits the track the candidate list gives them. Only listed candidates can check in.</span></label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Results by email</legend>
+        <label class="radio"><input type="radio" name="release_policy" value="manual"><span>Send each result when you release it.</span></label>
+        <label class="radio"><input type="radio" name="release_policy" value="auto_clear"><span>Send clear results 30 minutes after submission. Anything flagged, with an identity problem or needing review waits for you.</span></label>
+        <p class="hint">Candidates never see marks on screen. They get a receipt when they submit, and their result by email.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>ID check</legend>
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" name="id_check" id="s-id_check" aria-describedby="s-id_check-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Ask each candidate to show an ID after the face check-in</span></label>
+        <p class="hint" id="s-id_check-hint">They photograph it close up, then beside their face, from the camera. The face on the ID is compared with theirs, and you decide the ones that don’t match on the ID checks page.</p>
+        <p class="settings__sub" id="s-id_documents-label">IDs accepted</p>
+        <div class="settings__group" role="group" aria-labelledby="s-id_documents-label">
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="college_id"><span>College ID card (shown first)</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="aadhaar"><span>Aadhaar, masked: candidates cover the first 8 digits</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="driving_licence"><span>Driving licence</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="pan"><span>PAN card</span></label>
+          <label class="checkbox"><input type="checkbox" name="id_documents" value="passport"><span>Passport</span></label>
+        </div>
+        <p class="field-error" id="s-id_documents-error"></p>
+        <p class="settings__sub">When the face on the ID doesn’t match</p>
+        <label class="radio"><input type="radio" name="id_policy" value="hold_for_approval"><span>The candidate waits until a reviewer approves or rejects them.</span></label>
+        <label class="radio"><input type="radio" name="id_policy" value="allow_and_flag"><span>The candidate carries on, and the session is flagged for a reviewer.</span></label>
+        <div class="field">
+          <label for="s-id_approval_timeout_min">If nobody decides, the candidate carries on, flagged, after</label>
+          <div class="tilt"><input class="tilt__input" id="s-id_approval_timeout_min" name="id_approval_timeout_min" type="range" min="1" max="60" data-unit=" min"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="s-id_approval_timeout_min"></output></div>
+          <p class="field-error" id="s-id_approval_timeout_min-error"></p>
+        </div>
+      </fieldset>
+
+      <div class="settings__actions">
+        <button class="button" type="submit" id="settings-save">Save settings</button>
+        <p class="muted" id="settings-status" role="status"></p>
+      </div>
+    </form>
+  </section>
+
+  <section class="band candidates" aria-labelledby="candidates-h">
+    <div class="band__head">
+      <div>
+        <h2 id="candidates-h">Candidate list</h2>
+        <p>Who you expect, the email their result goes to, and the track they sit if you assign tracks. A listed email can’t be changed at check-in. Columns: <span class="mono">candidate_id, name, email, track</span>.</p>
+      </div>
+      <p class="muted" id="candidates-count"></p>
+    </div>
+    <div class="candidates__upload">
+      <div class="field">
+        <label for="candidates-file">Upload a list (.csv or .xlsx)</label>
+        <input class="input" id="candidates-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="candidates-hint">
+        <p class="hint" id="candidates-hint">New candidates are added and listed ones updated, matched by candidate ID. Nobody is removed.</p>
+        <p class="field-error" id="candidates-file-error"></p>
+      </div>
+    </div>
+    <div class="preview" id="candidates-preview" hidden>
+      <p class="preview__summary" id="candidates-summary" role="status"></p>
+      <div class="table-shell preview__table">
+        <table class="sessions">
+          <thead><tr><th scope="col">Row</th><th scope="col">Candidate ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Track</th><th scope="col">Check</th></tr></thead>
+          <tbody id="candidates-rows"></tbody>
+        </table>
+      </div>
+      <div class="preview__actions">
+        <button class="button button--quiet button--small" type="button" id="candidates-cancel">Cancel</button>
+        <button class="button button--small" type="button" id="candidates-save">Save list</button>
+      </div>
+    </div>
+    <div class="table-shell candidates__table" id="candidates-table" hidden>
+      <table class="sessions">
+        <thead><tr><th scope="col">Candidate ID</th><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Track</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+        <tbody id="candidates-list"></tbody>
+      </table>
+    </div>
+    <p class="candidates__actions"><button class="button button--quiet button--small" type="button" id="candidates-clear" hidden>Remove everyone</button></p>
+  </section>
+
+  <section class="band text-version" aria-labelledby="text-version-h">
+    <div class="band__head">
+      <div>
+        <h2 id="text-version-h">Text version</h2>
+        <p>Questions are shown as pictures, so they’re harder to copy or hand to an AI tool. A screen reader can’t read a picture. Add the ID of a candidate who needs one, and they get normal text in this drive. You can add someone during their exam too: it applies from the next question they open.</p>
+      </div>
+      <p class="muted" id="text-version-count"></p>
+    </div>
+    <form class="text-version__add" id="text-version-form" novalidate>
+      <div class="field">
+        <label for="text-version-id">Candidate ID</label>
+        <input class="input mono" id="text-version-id" maxlength="64" autocomplete="off" spellcheck="false">
+        <p class="field-error" id="text-version-error" role="alert"></p>
+      </div>
+      <button class="button button--small" type="submit">Give text version</button>
+    </form>
+    <div class="table-shell candidates__table" id="text-version-table" hidden>
+      <table class="sessions">
+        <thead><tr><th scope="col">Candidate ID</th><th scope="col">Turned on</th><th scope="col"><span class="visually-hidden">Remove</span></th></tr></thead>
+        <tbody id="text-version-list"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="band roster" aria-labelledby="roster-h">
+    <div class="band__head">
+      <div>
+        <h2 id="roster-h">Roster photos</h2>
+        <p>A reference photo for each candidate ID. A candidate with one must match it at check-in, or their session is flagged “Check-in face doesn’t match roster photo”. Use a clear, face-on photo of the candidate alone.</p>
+      </div>
+      <p class="muted" id="roster-count"></p>
+    </div>
+
+    <div class="roster__add">
+      <form class="roster__one" id="roster-one" novalidate>
+        <div class="field">
+          <label for="roster-id">Candidate ID</label>
+          <input class="input mono" id="roster-id" maxlength="64" autocomplete="off" spellcheck="false">
+          <p class="field-error" id="roster-id-error"></p>
+        </div>
+        <div class="field">
+          <label for="roster-file">Photo</label>
+          <input class="input" id="roster-file" type="file" accept="image/jpeg,image/png,image/webp">
+          <p class="field-error" id="roster-file-error"></p>
+        </div>
+        <button class="button button--small" type="submit" id="roster-add">Add photo</button>
+      </form>
+      <div class="field roster__many">
+        <span class="roster__many-label" id="roster-many-label">Or add many at once</span>
+        <button class="button button--quiet pbutton" type="button" id="roster-many-button" aria-describedby="roster-many-hint"><span class="pbutton__face">Choose photos or a ZIP</span><span class="pbutton__bar" aria-hidden="true"><span class="pbutton__fill"></span></span><span class="pbutton__status visually-hidden" role="status"></span></button>
+        <input class="visually-hidden" id="roster-many" tabindex="-1" aria-hidden="true" type="file" multiple accept=".jpg,.jpeg,.png,.webp,.zip,image/jpeg,image/png,image/webp,application/zip">
+        <p class="hint" id="roster-many-hint">Photos named after the candidate ID, like <span class="mono">S-1001.jpg</span>, or a ZIP of them. A new photo replaces the one for that ID.</p>
+      </div>
+    </div>
+    <p class="roster__status" id="roster-status" role="status"></p>
+    <ul class="roster__problems" id="roster-problems"></ul>
+    <ul class="roster__list" id="roster-list"></ul>
+    <p class="muted roster__note" id="roster-retention"></p>
+    <p class="muted roster__note">Faces are found and measured in this browser; the server keeps a crop of the face and the measurement, never the original photo.</p>
+  </section>
+</article>
+
+<dialog class="dialog dialog--wide" id="q-dialog" aria-labelledby="q-title">
+  <form id="q-form" novalidate>
+    <h2 id="q-title">Add a question</h2>
+    <p class="q-where" id="q-where"></p>
+    <div class="form-stack">
+      <fieldset class="segmented" aria-describedby="q-kind-hint">
+        <legend>Answers</legend>
+        <label><input type="radio" name="q-kind" value="single" checked><span>One correct</span></label>
+        <label><input type="radio" name="q-kind" value="multi"><span>Several correct</span></label>
+      </fieldset>
+      <div class="field">
+        <label for="q-text">Question</label>
+        <textarea class="input mono-ok" id="q-text" rows="5" maxlength="4000" aria-describedby="q-text-hint" required></textarea>
+        <p class="hint" id="q-text-hint">Put code between two lines of three backticks (<span class="mono">```</span>). Candidates see it as code. Without them, lines that look like code or table rows are shown as code too.</p>
+        <p class="field-error" id="q-text-error"></p>
+        <div class="q-preview" id="q-preview" hidden>
+          <p class="q-preview__label">How candidates see it</p>
+          <div class="rich" id="q-preview-body"></div>
+        </div>
+      </div>
+      <fieldset class="q-edit-options" aria-describedby="q-options-hint">
+        <legend>Options</legend>
+        <p class="hint" id="q-options-hint">Select the one correct answer. 2 to 6 options.</p>
+        <ol id="q-options"></ol>
+        <button class="button button--quiet button--small" type="button" id="q-add-option">Add option</button>
+        <p class="field-error" id="q-options-error"></p>
+        <p class="field-error" id="q-correct-error"></p>
+        <label class="checkbox" id="q-partial-row" hidden><input type="checkbox" id="q-partial"><span>Give a share of the marks for some correct options and no wrong ones</span></label>
+      </fieldset>
+      <div class="field-row">
+        <div class="field">
+          <label for="q-marks">Marks</label>
+          <input class="input mono" id="q-marks" type="number" inputmode="decimal" min="0.01" max="100" step="0.01" required>
+          <p class="field-error" id="q-marks-error"></p>
+        </div>
+        <div class="field">
+          <label for="q-negative">Taken off for a wrong answer</label>
+          <input class="input mono" id="q-negative" type="number" inputmode="decimal" min="0" max="100" step="0.01" aria-describedby="q-negative-hint">
+          <p class="hint" id="q-negative-hint">0 for no negative marking. A blank answer always scores 0.</p>
+          <p class="field-error" id="q-negative_marks-error"></p>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="q-difficulty">Difficulty</label>
+          <select class="input" id="q-difficulty">
+            <option value="">Not set</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+            <option value="expert">Expert</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="q-topic">Topic</label>
+          <input class="input" id="q-topic" maxlength="80" autocomplete="off" list="q-topics" aria-describedby="q-topic-hint">
+          <datalist id="q-topics"></datalist>
+          <p class="hint" id="q-topic-hint">Papers are spread across the topics of a section.</p>
+          <p class="field-error" id="q-topic-error"></p>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="q-tags">Tags</label>
+          <input class="input" id="q-tags" maxlength="300" autocomplete="off" aria-describedby="q-tags-hint">
+          <p class="hint" id="q-tags-hint">Separate them with commas.</p>
+          <p class="field-error" id="q-tags-error"></p>
+        </div>
+      </div>
+      <div class="field">
+        <label for="q-explanation">Explanation</label>
+        <textarea class="input" id="q-explanation" rows="2" maxlength="4000" aria-describedby="q-explanation-hint"></textarea>
+        <p class="hint" id="q-explanation-hint">Only admins see this.</p>
+        <p class="field-error" id="q-explanation-error"></p>
+      </div>
+      <div class="field">
+        <label for="q-source">Source</label>
+        <input class="input" id="q-source" maxlength="255" autocomplete="off" aria-describedby="q-source-hint">
+        <p class="hint" id="q-source-hint">Where the question came from. Only admins see this.</p>
+        <p class="field-error" id="q-source-error"></p>
+      </div>
+      <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" id="q-active" aria-describedby="q-active-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Draw this question for candidates</span></label>
+      <p class="hint" id="q-active-hint">Turn it off to retire the question but keep it: it stays on the papers that used it.</p>
+      <p class="field-error" id="q-active-error"></p>
+      <div class="field q-image">
+        <label for="q-image">Image</label>
+        <img class="q-image__current" id="q-image-current" alt="The question’s current image" hidden>
+        <input class="input" id="q-image" type="file" accept="image/jpeg,image/png,image/webp" aria-describedby="q-image-hint">
+        <p class="hint" id="q-image-hint">One JPEG, PNG or WebP under 2 MB, such as a diagram. Shown under the question.</p>
+        <label class="checkbox" id="q-image-remove-row" hidden><input type="checkbox" id="q-image-remove"><span>Remove the image</span></label>
+        <p class="field-error" id="q-image-error"></p>
+      </div>
+    </div>
+    <p class="field-error" id="q-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="q-cancel">Cancel</button>
+      <button class="button" type="submit" id="q-save">Save question</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="track-dialog" aria-labelledby="track-title">
+  <form id="track-form" novalidate>
+    <h2 id="track-title">Add a track</h2>
+    <div class="form-stack">
+      <div class="field">
+        <label for="t-name">Name</label>
+        <input class="input" id="t-name" maxlength="80" autocomplete="off" required>
+        <p class="field-error" id="t-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="t-pass_percent">Pass mark</label>
+        <div class="tilt"><input class="tilt__input" id="t-pass_percent" type="range" min="0" max="100" data-unit="%"><span class="tilt__fill" aria-hidden="true"></span><output class="tilt__bubble" for="t-pass_percent"></output></div>
+        <p class="field-error" id="t-pass_percent-error"></p>
+      </div>
+      <div id="t-enabled-row">
+        <label class="toggle"><input class="toggle__input" type="checkbox" role="switch" id="t-enabled" aria-describedby="t-enabled-hint"><span class="toggle__track" aria-hidden="true"><span class="toggle__knob"></span></span><span class="toggle__label">Offer this track to candidates</span></label>
+        <p class="hint" id="t-enabled-hint"></p>
+        <p class="field-error" id="t-enabled-error"></p>
+      </div>
+    </div>
+    <p class="field-error" id="t-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="t-cancel">Cancel</button>
+      <button class="button" type="submit">Save track</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog dialog--wide" id="section-dialog" aria-labelledby="section-title">
+  <form id="section-form" novalidate>
+    <h2 id="section-title">Add a section</h2>
+    <p class="q-where" id="sec-where"></p>
+    <div class="form-stack">
+      <div class="field">
+        <label for="sec-name">Name</label>
+        <input class="input" id="sec-name" maxlength="80" autocomplete="off" required>
+        <p class="field-error" id="sec-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="sec-shares">Questions</label>
+        <select class="input" id="sec-shares"></select>
+        <p class="field-error" id="sec-shares_section_id-error"></p>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="sec-draw_count">Questions per candidate</label>
+          <input class="input mono" id="sec-draw_count" type="number" inputmode="numeric" min="1" max="500" aria-describedby="sec-draw_count-hint">
+          <p class="hint" id="sec-draw_count-hint">Blank: every question in the pool.</p>
+          <p class="field-error" id="sec-draw_count-error"></p>
+        </div>
+        <div class="field">
+          <label for="sec-time_limit_min">Time limit</label>
+          <div class="unit"><input class="input mono" id="sec-time_limit_min" type="number" inputmode="numeric" min="1" max="600" aria-describedby="sec-time_limit_min-hint"><span>min</span></div>
+          <p class="hint" id="sec-time_limit_min-hint">Blank: no separate limit.</p>
+          <p class="field-error" id="sec-time_limit_min-error"></p>
+        </div>
+        <div class="field">
+          <label for="sec-question_limit_s">Time per question</label>
+          <div class="unit"><input class="input mono" id="sec-question_limit_s" type="number" inputmode="numeric" min="10" max="3600" aria-describedby="sec-question_limit_s-hint"><span>sec</span></div>
+          <p class="hint" id="sec-question_limit_s-hint">Blank: no limit. Starts when they open the question.</p>
+          <p class="field-error" id="sec-question_limit_s-error"></p>
+        </div>
+        <div class="field">
+          <label for="sec-cutoff_percent">Cut-off</label>
+          <div class="unit"><input class="input mono" id="sec-cutoff_percent" type="number" inputmode="numeric" min="0" max="100" aria-describedby="sec-cutoff_percent-hint"><span>%</span></div>
+          <p class="hint" id="sec-cutoff_percent-hint">Blank: none. Below it means Not eligible.</p>
+          <p class="field-error" id="sec-cutoff_percent-error"></p>
+        </div>
+      </div>
+      <fieldset class="spread-fields" id="sec-spread" aria-describedby="sec-spread-hint">
+        <legend>Spread across topics</legend>
+        <p class="hint" id="sec-spread-hint">When a section draws part of its pool, each paper gets the same number from every topic, as far as the topics’ sizes allow. Fix a topic’s count here; the topics you leave blank share the rest evenly. 0 leaves a topic out.</p>
+        <div class="field">
+          <label for="sec-topic_cap">At most per topic</label>
+          <input class="input mono input--narrow" id="sec-topic_cap" type="number" inputmode="numeric" min="1" max="500" aria-describedby="sec-topic_cap-hint">
+          <p class="hint" id="sec-topic_cap-hint">Blank: as even as the topics allow. Applies to the topics left blank below.</p>
+          <p class="field-error" id="sec-topic_cap-error"></p>
+        </div>
+        <div class="table-shell spread-fields__table">
+          <table class="sessions">
+            <thead><tr><th scope="col">Topic</th><th scope="col">In the pool</th><th scope="col">Questions per paper</th></tr></thead>
+            <tbody id="sec-topics"></tbody>
+          </table>
+        </div>
+        <p class="field-error" id="sec-topic_quotas-error"></p>
+      </fieldset>
+      <fieldset class="spread-fields" aria-describedby="sec-mix-hint">
+        <legend>Difficulty mix</legend>
+        <p class="hint" id="sec-mix-hint">Blank: any mix. The shares add up to 100%. The topic spread comes first, so the mix is met as closely as it allows.</p>
+        <div class="mix">
+          <div class="field">
+            <label for="sec-mix-easy">Easy</label>
+            <div class="unit"><input class="input mono" id="sec-mix-easy" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-easy-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-medium">Medium</label>
+            <div class="unit"><input class="input mono" id="sec-mix-medium" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-medium-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-hard">Hard</label>
+            <div class="unit"><input class="input mono" id="sec-mix-hard" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-hard-count"></p>
+          </div>
+          <div class="field">
+            <label for="sec-mix-expert">Expert</label>
+            <div class="unit"><input class="input mono" id="sec-mix-expert" type="number" inputmode="numeric" min="0" max="100"><span>%</span></div>
+            <p class="hint" id="sec-mix-expert-count"></p>
+          </div>
+        </div>
+        <p class="field-error" id="sec-difficulty_mix-error"></p>
+      </fieldset>
+    </div>
+    <p class="field-error" id="sec-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="sec-cancel">Cancel</button>
+      <button class="button" type="submit">Save section</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog dialog--wider" id="import-dialog" aria-labelledby="import-title">
+  <form id="import-form" novalidate>
+    <h2 id="import-title">Import questions</h2>
+    <p>Use the template’s columns, or a question bank file’s: <span class="mono">ID, Track, Topic, Difficulty, Question, Option A–D, Correct Option, Correct Answer, Explanation, Source</span>. Every row is checked first, and nothing is saved until you import. A track must already exist; a new section is created.</p>
+    <p class="hint">Rows with an ID update the question with that ID, so you can import a file again after changing it. Questions of the same section whose ID is no longer in the file are marked inactive: they aren’t drawn any more, but stay on the papers that used them. Real questions replace a section’s placeholders.</p>
+    <div class="form-stack">
+      <div class="field">
+        <label for="import-file">File (.csv or .xlsx)</label>
+        <input class="input" id="import-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
+        <p class="field-error" id="import-file-error"></p>
+      </div>
+    </div>
+    <div class="preview" id="import-preview" hidden>
+      <dl class="preview__counts" id="import-counts"></dl>
+      <p class="preview__summary" id="import-summary" role="status"></p>
+      <div class="table-shell preview__table">
+        <table class="sessions">
+          <thead><tr><th scope="col">Row</th><th scope="col">ID</th><th scope="col">Track › section</th><th scope="col">Question</th><th scope="col">Check</th></tr></thead>
+          <tbody id="import-rows"></tbody>
+        </table>
+      </div>
+      <label class="checkbox" id="import-skip-row"><input type="checkbox" id="import-skip" checked><span>Leave out duplicates</span></label>
+    </div>
+    <p class="field-error" id="import-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="import-cancel">Cancel</button>
+      <button class="button" type="submit" id="import-save" disabled>Import</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="dup-dialog" aria-labelledby="dup-title">
+  <form id="dup-form" novalidate>
+    <h2 id="dup-title">Duplicate this drive</h2>
+    <p>The copy has the same tracks, questions and settings, but no candidates. It starts closed, and you can edit it freely.</p>
+    <div class="form-stack">
+      <div class="field">
+        <label for="dup-name">Name</label>
+        <input class="input" id="dup-name" maxlength="120" autocomplete="off" required>
+        <p class="field-error" id="dup-name-error"></p>
+      </div>
+      <div class="field">
+        <label for="dup-code">Exam code</label>
+        <input class="input mono" id="dup-code" maxlength="32" autocomplete="off" spellcheck="false" required>
+        <p class="field-error" id="dup-code-error"></p>
+      </div>
+    </div>
+    <p class="field-error" id="dup-error" role="alert"></p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" id="dup-cancel">Cancel</button>
+      <button class="button" type="submit">Duplicate</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <h2 id="confirm-title"></h2>
+  <p id="confirm-text"></p>
+  <p class="field-error" id="confirm-error" role="alert"></p>
+  <div class="dialog__actions">
+    <button class="button button--quiet" type="button" id="confirm-no"></button>
+    <button class="button button--danger" type="button" id="confirm-yes"></button>
+  </div>
+</dialog>
+{% endblock %}

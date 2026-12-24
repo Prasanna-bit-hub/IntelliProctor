@@ -1,0 +1,165 @@
+/* ID checks page: one sheet per ID that needs a reviewer, the photos side by side.
+ * A candidate waiting now shows the time they have left as a big clock. The photo and fact
+ * styles come from the session page's Identity card (admin-session.css). */
+
+.idq__summary:empty,
+.idq .page-error:empty {
+  display: none;
+}
+
+.idq__summary {
+  margin-bottom: var(--space-4);
+  color: var(--text-muted);
+}
+
+.idq__list {
+  display: grid;
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.idq__item {
+  display: grid;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  border: 1px solid var(--edge);
+  border-left: 8px solid var(--highlighter);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
+}
+
+/* Didn't match, and carried on flagged: a problem rather than a question. */
+.idq__item--flagged {
+  border-left-color: var(--red-pen);
+}
+
+.idq__head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: start;
+  gap: var(--space-3) var(--space-6);
+}
+
+.idq__head h2 {
+  margin-top: var(--space-1);
+  font-family: var(--font-display);
+  font-size: var(--display-s);
+  font-weight: 900;
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+.idq__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.idq__chip {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.idq__head > .idq__chip {
+  grid-column: -2;
+  grid-row: 1;
+}
+
+.idq__chip--waiting,
+.idq__chip--review {
+  border-color: var(--ink);
+  background: var(--highlighter);
+  color: var(--ink);
+}
+
+.idq__chip--waiting {
+  border-width: 2px;
+  font-weight: 700;
+}
+
+.idq__chip--flagged {
+  border-color: var(--red-pen);
+  color: var(--red-pen);
+}
+
+.idq__countdown {
+  display: grid;
+  grid-column: 2;
+  grid-row: 1;
+  justify-items: end;
+  max-width: 16rem;
+  text-align: right;
+}
+
+.idq__clock {
+  font-size: var(--display-m);
+  line-height: 0.85;
+}
+
+.idq__until {
+  margin-top: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--step--1);
+}
+
+.idq__photos {
+  grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+}
+
+.idq__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.idq .field-error:empty {
+  display: none;
+}
+
+.idq__facts {
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-2) var(--space-5);
+}
+
+.idq__facts dd {
+  margin: 0;
+}
+
+@media (max-width: 640px) {
+  .idq__head {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .idq__countdown {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-items: start;
+    text-align: left;
+  }
+
+  .idq__facts {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-1);
+  }
+
+  .idq__facts dd {
+    margin-bottom: var(--space-2);
+  }
+}
+
+#reject-form .field {
+  margin-top: var(--space-4);
+}
