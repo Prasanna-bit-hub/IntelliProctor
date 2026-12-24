@@ -56,6 +56,7 @@ node --test tests/js/rules-engine.test.mjs                         # one JS test
 
 ### Browser (`intelliproctor/static/js/`, plain ES modules, no build step)
 
+- `templates/candidate/privacy.html` (`/privacy`, public) says the README's Privacy section to candidates. Change both when what's kept or deleted changes.
 - The candidate flow is one page (`templates/candidate/index.html`). `candidate/main.js` steps through details → setup check → identity → calibrate → exam, so the camera stream and the loaded models carry through every step.
 - `proctor.js` wires everything together. The detectors (`detectors/`: MediaPipe face landmarks on the main thread; YOLOv8n and SFace in `vision-worker.js` via ONNX Runtime Web; Web Audio; browser events) produce per-frame conditions in `engine/signals.js`. `engine/rules-engine.js` turns those into start, end and instant events. `uploader.js` delivers them in order with retry, and sends a snapshot only after its event exists on the server. Open events are re-sent with their duration so far on a 15 s heartbeat.
 - `engine/leave-watch.js` decides when the exam locks, from what `detectors/browser-events.js` and `detectors/overlays.js` measure. The candidate page has only `.skip-link`, `.topbar` and `#main` in its body, and no frames, custom elements or shadow roots: anything else counts as added by an extension, so extend `OURS` in `overlays.js` if you add a top-level part.

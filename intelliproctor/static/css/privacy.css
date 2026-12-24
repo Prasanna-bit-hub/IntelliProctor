@@ -1,0 +1,189 @@
+/* The public privacy page: the check-in notice's ledger at reading size, with the numbers people
+ * look for set large above it. */
+
+.topbar__link {
+  font-size: var(--step--1);
+  font-weight: 600;
+}
+
+.privacy {
+  max-width: 58rem;
+}
+
+.privacy__figures {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-top: var(--space-6);
+  border-top: 2px solid var(--ink);
+  border-bottom: 1px solid var(--line);
+  background: var(--paper);
+}
+
+.privacy__figures > div {
+  display: flex;
+  flex-direction: column-reverse; /* the number first, and read as what it's for */
+  justify-content: flex-end;
+  gap: var(--space-2);
+  padding: var(--space-5) var(--space-5) var(--space-5) 0;
+}
+
+.privacy__figures > div + div {
+  padding-left: var(--space-5);
+  border-left: 1px solid var(--line);
+}
+
+.privacy__figures dd {
+  font-size: clamp(2.5rem, 1.6rem + 2.6vw, 3.75rem);
+}
+
+.privacy__figures dt {
+  max-width: 17rem;
+  color: var(--text-muted);
+  font-size: var(--step--1);
+  line-height: 1.45;
+}
+
+.privacy__sheet,
+.privacy__when,
+.privacy__ask {
+  margin-top: var(--space-6);
+  padding: var(--space-3) var(--space-6);
+  border: 1px solid var(--edge);
+  border-radius: var(--radius-l);
+  background: var(--surface);
+  box-shadow: var(--machined);
+}
+
+.privacy__when,
+.privacy__ask {
+  padding-block: var(--space-5);
+}
+
+.privacy .ledger > li {
+  grid-template-columns: 4.25rem 11rem minmax(0, 1fr);
+  padding: var(--space-5) 0;
+}
+
+.privacy .ledger__term {
+  font-size: var(--step-0);
+}
+
+.privacy .ledger__text {
+  max-width: 62ch;
+  color: var(--text);
+  font-size: var(--step-0);
+}
+
+.privacy .ledger__text p + p,
+.privacy__ask p,
+.privacy__when .muted {
+  margin-top: var(--space-3);
+}
+
+.privacy__ask p,
+.privacy__when .muted {
+  max-width: 68ch;
+}
+
+.privacy__when .muted {
+  font-size: var(--step--1);
+}
+
+.privacy__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.privacy__table th,
+.privacy__table td {
+  padding: var(--space-4) var(--space-5) var(--space-4) 0;
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+  vertical-align: top;
+}
+
+.privacy__table thead th {
+  padding-block: var(--space-3);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--label);
+  font-weight: 500;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.privacy__table tbody th {
+  width: 55%;
+  font-weight: 400;
+}
+
+.privacy__table td {
+  padding-right: 0;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .privacy__figures {
+    grid-template-columns: 1fr;
+  }
+
+  .privacy__figures > div,
+  .privacy__figures > div + div {
+    padding: var(--space-4) 0;
+    border-left: 0;
+  }
+
+  .privacy__figures > div + div {
+    border-top: 1px solid var(--line);
+  }
+
+  .privacy__sheet,
+  .privacy__when,
+  .privacy__ask {
+    padding-inline: var(--space-4);
+  }
+
+  .privacy .ledger > li {
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+    row-gap: var(--space-2);
+  }
+
+  .privacy .ledger__text {
+    grid-column: 1 / -1;
+  }
+
+  /* Each row becomes a short paragraph: what, then until when. */
+  .privacy__table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+
+  .privacy__table tr {
+    display: block;
+    padding: var(--space-4) 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .privacy__table tbody th,
+  .privacy__table td {
+    display: block;
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+
+  .privacy__table td::before {
+    content: "Kept until: ";
+    color: var(--text-muted);
+    font-weight: 400;
+  }
+}
+
+@media print {
+  .topbar__link {
+    display: none;
+  }
+}

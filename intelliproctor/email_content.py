@@ -105,12 +105,19 @@ def subject(kind: str, data: dict) -> str:
             "correction": f"Correction to your result: {drive}"}[kind]
 
 
+def privacy_url() -> str | None:
+    """The privacy page's public address, for the footer. The sender runs outside a request, so
+    it comes from APP_ORIGIN. None without one (locally): a wrong link is worse than none."""
+    origin = current_app.config["APP_ORIGIN"]
+    return f"{origin}/privacy" if origin else None
+
+
 def render(kind: str, data: dict) -> tuple[str, str, str]:
     """(subject, html, text) for one email. Needs an app context."""
     if kind not in KINDS:
         raise ValueError(kind)
     context = {"kind": kind, "d": data, "subject": subject(kind, data), "font": FONT,
-               "display": DISPLAY, "mono": MONO,
+               "display": DISPLAY, "mono": MONO, "privacy_url": privacy_url(),
                "sender_name": current_app.config["EMAIL_FROM_NAME"] or "IntelliProctor",
                "SHORTLISTED": SHORTLISTED, "NOT_SHORTLISTED": NOT_SHORTLISTED}
     # Straight from the template environment: no page context processors (they need a

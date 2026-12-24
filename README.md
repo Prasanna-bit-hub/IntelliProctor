@@ -426,6 +426,8 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 
 ## Privacy
 
+The site says this to candidates on a public page, `/privacy`, which check-in and every email link to. Its numbers follow `RETENTION_DAYS` and `ID_RETENTION_DAYS`. The emails take its address from `APP_ORIGIN`, which Render fills in; without one they leave the link out.
+
 - Candidates see what is watched, what is saved, why, and for how long, and must agree before the camera starts.
 - Audio is measured on the device and never recorded or sent. Video isn't recorded either; an event saves one still photo.
 - Snapshots are private. Only a signed-in admin can open them. In production that is through a link that expires after five minutes.
@@ -440,7 +442,7 @@ This checks in as "Smoke test", sends an event with a snapshot and submits. Its 
 - **Blocked IDs** outlive the sessions they came from: the ID, the reason, who blocked it and when are kept until someone unblocks it or the drive is deleted.
 - While an exam is going on, the candidate's browser keeps the exam's access token so they can come back after closing the tab. It's removed when the exam ends.
 
-You are responsible for having a lawful basis to proctor people where you are.
+You are responsible for having a lawful basis to proctor people where you are. The page isn't a complete legal notice: it doesn't name your organisation, give a contact address, state a lawful basis, or list the services you use, such as Render, Supabase and your email provider. Add what your law asks for in `templates/candidate/privacy.html`.
 
 ## Limitations
 

@@ -9,12 +9,18 @@ bp = Blueprint("pages", __name__)
 @bp.get("/")
 def index():
     code = (request.args.get("code") or "").strip().upper()[:32]
-    return render_template(
-        "candidate/index.html",
-        exam_code=code,
-        retention_days=current_app.config["RETENTION_DAYS"],
-        id_retention_days=current_app.config["ID_RETENTION_DAYS"],
-    )
+    return render_template("candidate/index.html", exam_code=code, **_retention())
+
+
+@bp.get("/privacy")
+def privacy():
+    """What an exam sees and keeps, for anyone: linked from check-in and from every email."""
+    return render_template("candidate/privacy.html", **_retention())
+
+
+def _retention() -> dict:
+    return {"retention_days": current_app.config["RETENTION_DAYS"],
+            "id_retention_days": current_app.config["ID_RETENTION_DAYS"]}
 
 
 @bp.get("/favicon.ico")

@@ -131,6 +131,12 @@
         {{ notice_items() }}
       </aside>
     </div>
+    <!-- In the first step only: opening it later would leave the setup, or the exam. It has to
+         stay inside #main (detectors/overlays.js). -->
+    <footer class="checkin-foot">
+      <a href="{{ url_for('pages.privacy') }}" target="_blank" rel="noopener">Privacy<span class="visually-hidden"> (opens in a new tab)</span></a>
+      <span class="muted">What we keep, who sees it and when it’s deleted.</span>
+    </footer>
   </section>
 
   <!-- 1b. Choosing a track (drives where candidates pick one). Part of step 1. -->

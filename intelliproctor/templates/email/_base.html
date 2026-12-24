@@ -43,6 +43,9 @@
   </td></tr>
   <tr><td class="muted" style="padding:16px 2px 0;{{ font }}font-size:12px;line-height:18px;color:#5e6480;">
     You received this because you took {{ d.drive }} on {{ d.date }}.
+    {%- if privacy_url %}<br>
+    <a href="{{ privacy_url }}" class="muted" style="{{ font }}font-size:12px;line-height:18px;color:#5e6480;text-decoration:underline;">Privacy: what we keep, and for how long</a>
+    {%- endif %}
   </td></tr>
 </table>
 <!--[if mso]></td></tr></table><![endif]-->

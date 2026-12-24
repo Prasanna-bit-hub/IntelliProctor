@@ -378,6 +378,22 @@
   padding-top: var(--space-2);
 }
 
+.checkin-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  align-items: baseline;
+  margin-top: var(--space-7);
+  padding: var(--space-4) 0;
+  border-top: 1px solid var(--line);
+  background: var(--paper);
+  font-size: var(--step--1);
+}
+
+.checkin-foot a {
+  font-weight: 600;
+}
+
 /* The notice is printed, not boxed: a title over a hairline, then seven numbered entries
  * between hairlines. */
 .notice {
